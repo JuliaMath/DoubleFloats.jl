@@ -1,11 +1,13 @@
 # Checkpoint
 
 Progress record for the 2.0 transformation. The plan is `apothic.md`; the
-design is `apothecary.md`. Updated at the end of each work item.
+design is `apothecary.md`; what the source still lacks is in
+`apoth_remains.md`; the working sequence of steps is `apoth_completing.md`.
+Updated at the end of each work item.
 
 ## State
 
-- Date: 2026-11-25
+- Date: 2026-11-26
 - Branches: `stage0` (draft pull request #328 against `main`, all checks
   green) and `stage1`, stacked on it
 - `main`: 1.13.3 (pull request #327 merged as `9c61406a`)
@@ -44,8 +46,8 @@ left in that file.
 | W1.1 Conformance suite | done | `86911e12` | 266 properties written; 112 did not hold |
 | W1.3a Pair constructor normalizes | done | `9e2f00b4` | Nine properties now hold; corpus changed on four subjects, each explained; benchmarks 0.94 to 1.07 |
 | modf (found on the way) | done | `4f6f1288` | Three properties now hold; corpus changed on `modf` only |
-| W1.3b Exact construction from integers, rationals, `BigFloat` | next | | |
-| W1.3c Nested-type methods | | | |
+| W1.3c Nested-type methods; bound the struct | next | | |
+| W1.3b Exact construction from integers, rationals, `BigFloat` | | | |
 | W1.2a Comparison on one type | | | |
 | W1.4a `decompose`, `Rational` | | | |
 | W1.4b `hash` | | | |
@@ -56,6 +58,53 @@ left in that file.
 | W1.8 Promotion | | | |
 | W1.7 `isapprox`, random numbers, macros | | | |
 | W1.9 Aqua, ambiguities, piracy | | | |
+
+## Audit of the source (2026-11-26)
+
+No source change. Two documents were written.
+
+- `apoth_remains.md`: every requirement of the two plans checked against
+  `src/` on `stage1`, by running a probe where behaviour is observable and
+  by search where it is not. It agrees with all 103 keys of
+  `test/conformance/broken.txt`. Of the ledger rows that concern `src/`,
+  F2 is done and F3, F4, F17 are partly done; nothing of Stages 2 to 4 is
+  started.
+- `apoth_completing.md`: forty steps from here to the release candidate,
+  each with design, implementation sites, tests to write first, the
+  predicted corpus change, and what a reviewer checks.
+
+Found by the audit, in neither plan (rows N1 to N10 of
+`apoth_completing.md` §3.2):
+
+- `Float32(x::Double64)` rounds twice: `Float32(Double64(1 + 2^-24, 2^-80))`
+  is `1.0` and should be `1.0000001`. Apothecary §4.2 says it is correct.
+- `Double32(x::Double64)` and `Double16(x)` keep only the high word.
+- `hi = F(x)`, `lo = F(x - hi)` (apothecary §3.3) is not always a
+  normalized pair; the words must pass through the normalizing constructor.
+- `Double32(1) == Double64(1)` is an ambiguity error.
+- `_tan_wide` is an eighth `Float128` path in the core, with no work item.
+- `normalize(x, y)` in the source scales two values to unit hypotenuse; the
+  plans list `normalize` as if it normalized a pair.
+- The "Algorithm 12, at most 5u²" comment heads commented-out code; the
+  live `mul_fpdd_dd` is a different algorithm with no citation.
+- `convert(DoubleFloat{T}, ::Tuple{T,T})` builds a value from client words
+  without normalizing.
+- 17 of 18 `DomainError` throws pass the message as the offending value.
+- `Base.decompose` throws for all three types, not only `Double64`.
+
+Prototypes run for the sequence, all against `BigFloat`: correct rounding
+to a narrower float and the narrowing constructor (0 wrong of 200,000
+each); `round` with ties to even (0 of 200,000); `<=` (0 of 289 pairs);
+the `rand` grid from integer bits for `Float64` and `Float16`.
+
+Order changed from `apothic.md`: the struct parameter is bounded and the
+nested-type methods dropped (W1.3c) before exact construction (W1.3b), so
+the steps after it do not have to work around those methods. Two steps
+are new in Stage 1: conversion between widths, and `round`.
+
+The ignored root `Manifest.toml` pins a GenericLinearAlgebra that does not
+precompile on Julia 1.13.3; `julia --project=.` cannot load the package
+until it is deleted or updated.
 
 ## Findings so far
 
@@ -196,6 +245,11 @@ Decisions that are the maintainer's:
 2. Merging #328 (`stage0`) into `main`, which makes `main` the 2.0
    development line (R5). Gate 0 holds.
 
+3. Rulings D17 to D20 of `apoth_completing.md` §3.1: the name
+   `normalize`; the constructors and `convert` from a tuple;
+   `DoubleFloat(::Integer, ::Integer)`; the default tolerance of
+   `isapprox`. Each has a recommendation; steps 2 and 12 wait on them.
+
 Still to confirm: the `5u²` multiplication bound; a target without
 hardware FMA.
 
@@ -203,6 +257,8 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 
 ## Next
 
-W1.3b: exact construction from `Integer`, `Rational`, and `BigFloat`, by
-one method per argument kind in place of the per-type copies and the
-`@eval` loop in `core/type.jl`.
+Step 1 of `apoth_completing.md` (W1.3c): bound the struct parameter to
+`IEEEFloat` and drop the nested-type methods. Then step 2 (W1.3b): exact
+construction from `Integer`, `Rational`, and `BigFloat`, by one method per
+argument kind in place of the per-type copies and the `@eval` loops in
+`core/type.jl` and `core/constructors.jl`.
