@@ -39,7 +39,7 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 353 properties, 310 hold, 43 listed in
+Conformance: 353 properties, 322 hold, 31 listed in
 `test/conformance/broken.txt`. The stage is done when no Stage 1 key is
 left in that file.
 
@@ -66,7 +66,7 @@ left in that file.
 | M2 Error-free transformations with ranges; `two_sum_ord_` | done | this commit | Docstrings state the exact range of each core in both underflow modes; `test/eft32.jl` passes for `Float32`, `Float64`, `Float16`, and again in a child process with subnormals flushed; that run fails, as it should, when given the gradual ranges |
 | M3 Exact oracle, special-value table, grid keys | done for arithmetic | this commit | `test/conformance/arith.jl`: `+ - * /` on a grid of special, top-binade, and threshold-crossing operands, judged by exact rationals; `floor`, `ceil`, `trunc`, `round`. 27 properties, 17 keyed broken (56 keys in all). The special-value table for elementary functions is written with M8 |
 | Rounding on the exact pair (step 8; the rounding half of M4a) | done | this commit | New `arith/totals.jl`: `floor_w`, `ceil_w`, `trunc_w`, `round_w` and two tie rules, generic in the word type, no branch. 13 keys gone (43 left). Corpus: `floor`, `ceil`, `trunc`, `round`, and `mod`, `rem` with their mixed forms, all three types |
-| M4a Total `+ * /` | next | | Prototype: 0 NaN, 0 wrong class in 4,000,000. `div_w` must also scale the numerator (M3 finding) |
+| M4a Total `+ * /` | done for two pairs | this commit | `add_w`, `mul_w`, `div_w` and guarded `add_g`, `mul_g`, `div_g` in `arith/totals.jl`; operators of all three types on the guarded forms. 12 keys gone (31 left). 200,000 random operands per operation and word type: 0 NaN, 0 wrong class, guarded equal to select-only in every bit. Corpus: 2,104 signs of zero, 2,680 non-finite forms, 685 NaN to a value, 29 class corrections, 1,142 last-bit changes, all of the last in division by lifted numerators. `Double64` chains 37 to 40% faster than 1.13 |
 | M5a Integer conversion from the pair | | | |
 
 ## Audit of the source (2026-11-26)
@@ -272,6 +272,31 @@ Files changed for D30: apothecary (R10, D30, §9, §11, ledger, §13),
 (§5.2, §6, §7, §8).
 
 ## Findings so far
+
+- M4a, three corrections to `gpu32_meld.md` §3.2 made in the source:
+  (1) Scaling for `+` and `*` is applied only where the high words alone
+  overflow, not from `floatmax/8` up. The earlier rule scaled operands
+  that needed none and lost a low word far below a large high word:
+  `floatmax + 2^-1074` came back without its low word.
+  (2) `div_w` scales numerator and divisor by the same power of two and
+  does not scale the quotient back. Scaling the numerator alone
+  overflowed the quotient for `Float16`, which has 29 binades.
+  (3) The lift threshold is `floatmin * 2^(p+2)`, what `two_prod_` needs
+  with gradual underflow, not `2^(2p+2)`. A flushing device needs the
+  larger one; it is a parameter of the device carrier, not of the host.
+- The guarded forms must keep the total form out of line. With it inlined
+  a chain of `Double64` additions took 681 ns against 436 ns in 1.13;
+  out of line, and with the unordered sum of the high words on the fast
+  path, 264 ns. The unordered sum cannot give an ordinary wrong result:
+  where it overflows inside, the result is NaN and the total form runs.
+- Select-only rounding is slow on the host after an operation the
+  compiler cannot vectorize: `floor(x / y)` took 9.6 ns against 2.7 ns in
+  1.13. The host takes a guarded form, one rounding of the high word
+  when it has a fraction: 3.7 ns. The device will take the select form.
+- Not yet on the total forms: the operators that take a pair and one
+  machine word (`add_dbfp_db` and its relatives), `sqrt`, `inv`, `fma`.
+  Their non-finite results still store the high word in the low word.
+  They are M5b work, and need grid properties first.
 
 - Step 8. The old `ceil` and `trunc` were wrong at zero: `ceil(0.0)` and
   `trunc(-0.0)` returned `1.0`, because a zero low word counted as a

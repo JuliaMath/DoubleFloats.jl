@@ -90,6 +90,20 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   change with them. `mod(x, y)` fell outside `[0, y)` on about 4% of
   ordinary operands and now does on about 0.5%, where the quotient rounds
   to an integer; `mod(Double64(0.0), y)` was `y` and is `0.0`.
+- `+`, `-`, `*`, and `/` of two pairs are defined on the whole range.
+  A product or sum that overflows is a signed infinity, and a finite one
+  near `floatmax` is finite; before, `*` returned NaN for most overflowing
+  products and `+` could return NaN for a finite sum. `floatmax(Double64) / 3`
+  was `-Inf` and is `5.99e307`.
+- A zero result has the sign `Float64` arithmetic gives it: `-0.0 + -0.0`,
+  `0.0 * -1.0`, and `-0.0 / 1.0` are `-0.0`. They were `+0.0`.
+- An infinite or NaN result of these operations has a zero low word.
+- Division of a numerator within about `2^55` of `floatmin` (`2^26` for
+  `Double32`; below `0.5` for `Double16`) keeps full precision. It lost
+  half: the last bits of such quotients change.
+- Chains of `Double64` additions and multiplications run about 40% faster
+  than in 1.13; single operations cost the same, division about a third
+  more.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.

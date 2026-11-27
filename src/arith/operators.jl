@@ -167,33 +167,16 @@ Base.:(*)(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double
 Base.:(/)(x::DoubleFloat{T}, y::Tuple{T,T}) where {T<:IEEEFloat} = x / unsafe_double(T, y[1], y[2])
 Base.:(/)(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double(T, x[1], x[2]) / y
 
-@inline function add_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    (isnotfinite(x) | isnotfinite(y)) && return add_dbdb_db_nonfinite(x, y)
-    zhi, zlo = add_dddd_dd_((x.hi, x.lo), (y.hi, y.lo))
-    isfinite(zhi) || return unsafe_double(T, add_dddd_dd((x.hi, x.lo), (y.hi, y.lo))...)
-    return unsafe_double(T, zhi, zlo)
-end
-
-@inline function sub_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    (isnotfinite(x) | isnotfinite(y)) && return sub_dbdb_db_nonfinite(x, y)
-    zhi, zlo = sub_dddd_dd_((x.hi, x.lo), (y.hi, y.lo))
-    isfinite(zhi) || return unsafe_double(T, sub_dddd_dd((x.hi, x.lo), (y.hi, y.lo))...)
-    return unsafe_double(T, zhi, zlo)
-end
-
-@inline function mul_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    (isnotfinite(x) | isnotfinite(y)) && return mul_dbdb_db_nonfinite(x, y)
-    zhi, zlo = mul_dddd_dd_((x.hi, x.lo), (y.hi, y.lo))
-    isfinite(zhi) || return unsafe_double(T, mul_dddd_dd((x.hi, x.lo), (y.hi, y.lo))...)
-    return unsafe_double(T, zhi, zlo)
-end
-
-@inline function dvi_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    (iszero(HI(y)) | isnotfinite(x) | isnotfinite(y)) && return dvi_dbdb_db_nonfinite(x, y)
-    zhi, zlo = dvi_dddd_dd_((x.hi, x.lo), (y.hi, y.lo))
-    isfinite(zhi) || return unsafe_double(T, dvi_dddd_dd((x.hi, x.lo), (y.hi, y.lo))...)
-    return unsafe_double(T, zhi, zlo)
-end
+# The four operations on two pairs are the total word functions of
+# totals.jl, in their guarded form.
+@inline add_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
+    unsafe_double(T, add_g(x.hi, x.lo, y.hi, y.lo)...)
+@inline sub_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
+    unsafe_double(T, add_g(x.hi, x.lo, -y.hi, -y.lo)...)
+@inline mul_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
+    unsafe_double(T, mul_g(x.hi, x.lo, y.hi, y.lo)...)
+@inline dvi_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
+    unsafe_double(T, div_g(x.hi, x.lo, y.hi, y.lo)...)
 
 @inline function add_dbdb_db_nonfinite(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
     z = HI(x) + HI(y)
