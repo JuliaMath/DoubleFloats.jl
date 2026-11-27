@@ -121,6 +121,13 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   `val` and a message in `msg`. Before, the message was put where the
   value belongs.
 - `@via_df32` with three arrays returns `Float32`; it returned `Float64`.
+- `rand(Double64)` is uniform on the multiples of `2^-106` in `[0, 1)`
+  (`2^-48` for `Double32`, `2^-22` for `Double16`), drawn from the
+  generator's integer bits. The stream of values for a given seed differs
+  from 1.x, where the low word was scaled from a second float and given a
+  random sign.
+- `randpm` accepts any generator, and its vector form any integer length.
+  It accepted only `MersenneTwister`.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.

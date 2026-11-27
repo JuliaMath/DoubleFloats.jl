@@ -107,7 +107,7 @@ using LinearAlgebra:
 using Printf: Printf
 import Quadmath
 using Quadmath: Float128
-using Random: Random, AbstractRNG, MersenneTwister
+using Random: Random, AbstractRNG
 using SpecialFunctions:
     SpecialFunctions, erf, erfc, gamma, logabsgamma, besselj0, besselj1, besselj, bessely0, bessely1, bessely, ellipk
 

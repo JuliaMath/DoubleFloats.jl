@@ -1,89 +1,68 @@
-function Base.rand(rng::AbstractRNG, ::Random.SamplerTrivial{Random.CloseOpen01{DoubleFloat{T}}}) where {T<:IEEEFloat}
-    hi = rand(rng, T)
-    lo = rand(rng, T)
-    if hi === zero(T)
-        if lo === zero(T)
-            return DoubleFloat(zero(T))
-        end
-        hi, lo = lo, hi
-    end
-    frlo, xplo = frexp(lo)
-    xplo = Base.exponent(hi) - min(1, fld(xplo, 4)) - abs(Base.exponent(eps(hi)))
-    lo = ldexp(frlo, xplo)
-    lo = rand(rng, Bool) ? lo : -lo
+# Uniform random pairs.
 
-    DoubleFloat(hi, lo)
+# `p` random bits as an integer, drawn from the generator's integer stream.
+# The number of random bits in `rand(rng, Float64)` depends on the
+# generator; the number here does not.
+@inline _randbits(rng::AbstractRNG, ::Type{Float64}) = rand(rng, UInt64) >>> 11     # 53 bits
+@inline _randbits(rng::AbstractRNG, ::Type{Float32}) = rand(rng, UInt32) >>> 8      # 24 bits
+@inline _randbits(rng::AbstractRNG, ::Type{Float16}) = rand(rng, UInt16) >>> 5      # 11 bits
+
+"""
+    rand([rng], DoubleFloat{F})
+
+Uniform on the multiples of `2^-2p` in `[0, 1)`, `p = precision(F)`: two
+draws of `p` bits, the first for the bits above `2^-p` and the second
+for those below. Every such multiple is a pair, and each is equally
+likely.
+
+The value is below one. Its high word can be exactly one, with a
+negative low word, so `x < 1` holds where `Float64(x) < 1` may not.
+"""
+function Base.rand(rng::AbstractRNG, ::Random.SamplerTrivial{Random.CloseOpen01{DoubleFloat{F}}}) where {F<:IEEEFloat}
+    p = precision(F)
+    hi = ldexp(F(_randbits(rng, F)), -p)
+    lo = ldexp(F(_randbits(rng, F)), -2p)
+    return DoubleFloat{F}(hi, lo)
 end
 
 function Base.rand(
     rng::AbstractRNG,
-    ::Random.SamplerTrivial{Random.CloseOpen01{Complex{DoubleFloat{T}}}},
-) where {T<:IEEEFloat}
-    re = rand(rng, DoubleFloat{T})
-    im = rand(rng, DoubleFloat{T})
-    return Complex{DoubleFloat{T}}(re, im)
+    ::Random.SamplerTrivial{Random.CloseOpen01{Complex{DoubleFloat{F}}}},
+) where {F<:IEEEFloat}
+    re = rand(rng, DoubleFloat{F})
+    im = rand(rng, DoubleFloat{F})
+    return Complex{DoubleFloat{F}}(re, im)
 end
 
-function randpm(rng::MersenneTwister, ::Type{DoubleFloat{T}}) where {T<:IEEEFloat}
-    r = rand(rng, DoubleFloat{T})
-    r = rand(rng, Bool) ? r : -r
-    return r
-end
+"""
+    randpm([rng], T)
+    randpm([rng], T, n)
 
-function randpm(::Type{DoubleFloat{T}}) where {T<:IEEEFloat}
-    r = rand(DoubleFloat{T})
-    r = rand(Bool) ? r : -r
-    return r
+A value of `rand` with a random sign, uniform on `(-1, 1)`; for a complex
+type, in each part. With `n`, a vector of them.
+"""
+function randpm(rng::AbstractRNG, ::Type{DoubleFloat{F}}) where {F<:IEEEFloat}
+    r = rand(rng, DoubleFloat{F})
+    return rand(rng, Bool) ? r : -r
 end
-
-function randpm(::Type{Complex{DoubleFloat{T}}}) where {T<:IEEEFloat}
-    re = randpm(DoubleFloat{T})
-    im = randpm(DoubleFloat{T})
-    return Complex{DoubleFloat{T}}(re, im)
-end
-
-function randpm(rng::MersenneTwister, ::Type{Complex{DoubleFloat{T}}}) where {T<:IEEEFloat}
-    re = randpm(rng, DoubleFloat{T})
-    im = randpm(rng, DoubleFloat{T})
-    return Complex{DoubleFloat{T}}(re, im)
-end
-
-function randpm(::Type{DoubleFloat{T}}, n::Int) where {T<:IEEEFloat}
-    rs = rand(DoubleFloat{T}, n)
-    sgns = ones(n) .- (2 .* rand(Bool, n))
-    return rs .* sgns
-end
-
-function randpm(::Type{Complex{DoubleFloat{T}}}, n::Int) where {T<:IEEEFloat}
-    res = rand(DoubleFloat{T}, n)
-    ims = rand(DoubleFloat{T}, n)
-    o = ones(n)
-    rsgns = o .- (2 .* rand(Bool, n))
-    isgns = o .- (2 .* rand(Bool, n))
-    res = res .* rsgns
-    ims = ims .* isgns
-    return map((re, im)->Complex{DoubleFloat{T}}(re, im), res, ims)
-end
-
-function randpm(rng::MersenneTwister, ::Type{DoubleFloat{T}}, n::Int) where {T<:IEEEFloat}
-    rs = rand(rng, DoubleFloat{T}, n)
-    sgns = ones(n) .- (2 .* rand(rng, Bool, n))
-    return rs .* sgns
-end
-
-function randpm(rng::MersenneTwister, ::Type{Complex{DoubleFloat{T}}}, n::Int) where {T<:IEEEFloat}
-    res = rand(rng, DoubleFloat{T}, n)
-    ims = rand(rng, DoubleFloat{T}, n)
-    o = ones(n)
-    rsgns = o .- (2 .* rand(rng, Bool, n))
-    isgns = o .- (2 .* rand(rng, Bool, n))
-    res = res .* rsgns
-    ims = ims .* isgns
-    return map((re, im)->Complex{DoubleFloat{T}}(re, im), res, ims)
-end
+randpm(rng::AbstractRNG, ::Type{Complex{DoubleFloat{F}}}) where {F<:IEEEFloat} =
+    Complex{DoubleFloat{F}}(randpm(rng, DoubleFloat{F}), randpm(rng, DoubleFloat{F}))
+randpm(rng::AbstractRNG, ::Type{T}, n::Integer) where {T<:Union{DoubleFloat,Complex{<:DoubleFloat}}} =
+    T[randpm(rng, T) for _ in 1:n]
+randpm(::Type{T}) where {T<:Union{DoubleFloat,Complex{<:DoubleFloat}}} = randpm(Random.default_rng(), T)
+randpm(::Type{T}, n::Integer) where {T<:Union{DoubleFloat,Complex{<:DoubleFloat}}} = randpm(Random.default_rng(), T, n)
 
 # normal variates
 
+"""
+    randn([rng], DoubleFloat{F})
+
+A standard normal variate by the polar method: a point uniform in the unit
+disc gives two independent normal variates of variance one half, and this
+is their sum. The uniform draws are those of `rand`, on a grid of
+`2^-2p`. Its tails are those of the method at that grid and are not
+otherwise characterized.
+"""
 function Base.randn(rng::AbstractRNG, ::Type{DoubleFloat{T}}) where {T<:IEEEFloat}
     urand1, urand2, s = ntuple(i -> zero(DoubleFloat{T}), Val{3}())
 
@@ -94,7 +73,7 @@ function Base.randn(rng::AbstractRNG, ::Type{DoubleFloat{T}}) where {T<:IEEEFloa
         urand2 = urand2 + urand2 - 1
         s = urand1*urand1 + urand2*urand2
 
-        (s >= 1 | iszero(s)) || break
+        ((s >= 1) | iszero(s)) || break
     end
 
     s = sqrt(-log(s) / s)

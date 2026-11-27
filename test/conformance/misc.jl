@@ -29,6 +29,24 @@
                 rand(Random.MersenneTwister(1), T) isa T &&
                 rand(Random.Xoshiro(1), T) == rand(Random.Xoshiro(1), T)
         end
+        property("misc/rand is uniform on its grid/" * name) do
+            p = precision(F)
+            v = rand(Random.Xoshiro(7), T, 100_000)
+            grid = all(x -> isinteger(exact(x) * big(2)^(2p)), v)
+            m = Float64(sum(exact, v) / length(v))
+            var = Float64(sum(x -> (exact(x) - 1 // 2)^2, v) / length(v))
+            # five standard errors of the mean (sd 1/sqrt(12)) and of the variance (sd about 0.075)
+            grid && abs(m - 0.5) < 5 * 0.2887 / sqrt(1e5) && abs(var - 1 / 12) < 5 * 0.0745 / sqrt(1e5)
+        end
+        property("misc/rand fills arrays and complex values/" * name) do
+            a = rand(Random.Xoshiro(1), T, 3)
+            b = Vector{T}(undef, 4)
+            Random.rand!(Random.Xoshiro(1), b)
+            a isa Vector{T} && all(x -> 0 <= x < 1, b) && rand(Random.Xoshiro(1), Complex{T}) isa Complex{T} &&
+                length(DoubleFloats.randpm(Random.Xoshiro(1), T, 5)) == 5 &&
+                DoubleFloats.randpm(Random.MersenneTwister(1), Complex{T}) isa Complex{T} &&
+                all(x -> -1 < x < 1, DoubleFloats.randpm(T, 50))
+        end
         property("misc/randn/" * name) do
             randn(Random.Xoshiro(1), T) isa T && isfinite(randn(Random.Xoshiro(2), T))
         end

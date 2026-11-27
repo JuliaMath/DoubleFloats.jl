@@ -4,9 +4,6 @@ misc/isapprox default tolerance/Double64
 misc/isapprox with NaN/Double16
 misc/isapprox with NaN/Double32
 misc/isapprox with NaN/Double64
-misc/randpm accepts any generator/Double16
-misc/randpm accepts any generator/Double32
-misc/randpm accepts any generator/Double64
 promote/Double16 with Float32 gives Double32
 promote/Double16 with Float64 gives Double64
 promote/Double32 with Float64 gives Double64
