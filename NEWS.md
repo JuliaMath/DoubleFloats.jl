@@ -31,6 +31,25 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
 - A pair is no longer comparable with a tuple of words: `x == HILO(x)` is
   `false` and `x < (hi, lo)` is a `MethodError`. Compare with
   `Double64(hi, lo)`.
+- Integers, rationals, `BigFloat` values, irrationals, and machine floats
+  of another width convert to the nearest pair. `Double64(2^62 + 1)` and
+  `Double64(typemax(Int64))` are exact; before, an integer was rounded to
+  one `Float64` first.
+- Converting a `Double32` or `Double16` to a wider pair keeps the sign of
+  zero. Functions of those types that compute in `Double64` now return
+  `-0.0` where `Base` does (`sin(Double32(-0.0))`), and `cot(Double32(-0.0))`
+  is `-Inf`; it was `Inf`.
+- `Double32` and `Double16` results that are computed in a wider type are
+  normalized pairs. Some had a low word of exactly half a unit of the
+  high word, or (for `Double16`) larger; their value is unchanged.
+- A value converted from another type has a low word of `+0.0` when its
+  low word is zero. It could be `-0.0`.
+- Constructing from an integer costs about one nanosecond where it cost a
+  third of one, and constructing a `Double32` from a `Float64` likewise:
+  the price of the exact low word.
+- A value that is not finite has a zero low word however it was made:
+  `Double64(Inf)` stores `(Inf, 0.0)`, where it stored `(Inf, Inf)`.
+  Nothing that reads only the value can tell.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.

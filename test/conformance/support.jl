@@ -127,6 +127,7 @@ function nearestpair(::Type{T}, r::Rational{BigInt}) where {T}
     hi = F(BigFloat(r; precision = 4096))
     isfinite(hi) || return T(hi)
     lo = F(BigFloat(r - Rational{BigInt}(hi); precision = 4096))
+    iszero(lo) && return T(hi)             # a remainder that underflows is a zero low word, stored as +0
     return T(hi, lo)
 end
 sameword(x::T, y::T) where {T<:DoubleFloat} = HI(x) === HI(y) && LO(x) === LO(y)

@@ -1,18 +1,9 @@
-construct/2^62 + 1 is exact/Double64
 construct/Rational of a pair is exact/Double16
 construct/Rational of a pair is exact/Double32
 construct/Rational of a pair is exact/Double64
 construct/decompose is exact/Double16
 construct/decompose is exact/Double32
 construct/decompose is exact/Double64
-construct/from a Rational of machine integers is the nearest pair/Double16
-construct/from a wide integer is the nearest pair/Double32
-construct/from a wide integer is the nearest pair/Double64
-construct/from a wider machine float is the nearest pair/Double16
-construct/integers wider than a word are exact/Double16
-construct/integers wider than a word are exact/Double32
-construct/integers wider than a word are exact/Double64
-construct/typemax(Int64) is exact/Double64
 convert/Int64 of a fraction throws InexactError/Double16
 convert/Int64 of a fraction throws InexactError/Double32
 convert/Int64 of a fraction throws InexactError/Double64
@@ -27,7 +18,6 @@ convert/round rounds ties to even/Double64
 convert/round to Int rounds ties to even/Double16
 convert/round to Int rounds ties to even/Double32
 convert/round to Int rounds ties to even/Double64
-convert/typemax(Int64) round trip/Double64
 misc/@via_df32 returns Float32 for one, two, and three arrays
 misc/csc and sec are Base methods/Double16
 misc/csc and sec are Base methods/Double32
@@ -56,9 +46,6 @@ order/hash equals that of an equal BigFloat/Double64
 order/hash equals that of an equal Float64/Double16
 order/hash equals that of an equal Float64/Double32
 order/hash equals that of an equal Float64/Double64
-order/hash follows isequal/Double16
-order/hash follows isequal/Double32
-order/hash follows isequal/Double64
 order/mixed </Double16
 order/mixed <=/Double16
 order/mixed ==/Double16

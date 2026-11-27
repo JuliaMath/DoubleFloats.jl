@@ -65,13 +65,6 @@ const ComplexDF16 = Complex{DoubleFloat{Float16}}
 DoubleFloat(x::T1, y::T2) where {T1<:Real,T2<:Real} = DoubleFloat(promote(x, y)...)
 DoubleFloat(x::T, y::T) where {T<:Integer} = DoubleFloat{Float64}(BigFloat(x) + BigFloat(y))
 
-DoubleFloat(x::DoubleFloat{T}) where {T<:IEEEFloat} = x
-DoubleFloat{T}(x::DoubleFloat{T}) where {T<:IEEEFloat} = x
-function DoubleFloat{T1}(x::DoubleFloat{T2}) where {T1<:IEEEFloat,T2<:IEEEFloat}
-    hi, lo = two_sum(T1(HI(x)), T1(LO(x)))
-    return unsafe_double(T1, hi, lo)
-end
-
 ComplexDF64(x::T) where {T<:Real} = ComplexDF64(x, zero(T))
 ComplexDF32(x::T) where {T<:Real} = ComplexDF32(x, zero(T))
 ComplexDF16(x::T) where {T<:Real} = ComplexDF16(x, zero(T))
@@ -115,74 +108,6 @@ Convert a tuple `x` of `Float16`s to a `Double16`.
 @inline Double16(x::Tuple{T,T}) where {T<:IEEEFloat} = DoubleFloat(Float16(x[1]), Float16(x[2]))
 @inline DoubleFloat(x::Tuple{T,T}) where {T<:IEEEFloat} = unsafe_double(T, x[1], x[2])
 
-"""
-    Double64(::Real)
-
-Convert `x` to an extended precision `Double64`.
-"""
-@inline function Double64(x::T) where {T<:Real}
-    if isfinite(x)
-        hi = Float64(x)
-        lo = Float64(x - Float64(hi))
-    else
-        hi = Float64(x)
-        lo = hi
-    end
-    return unsafe_double(Float64, hi, lo)
-end
-"""
-    Double32(::Real}
-
-Convert `x` to an extended precision `Double32`.
-"""
-@inline function Double32(x::T) where {T<:Real}
-    if isfinite(x)
-        hi = Float32(x)
-        lo = Float32(x - Float32(hi))
-    else
-        hi = Float32(x)
-        lo = hi
-    end
-    return unsafe_double(Float32, hi, lo)
-end
-
-"""
-    Double16(::Real)
-
-Convert `x` to an extended precision `Double16`.
-"""
-@inline function Double16(x::T) where {T<:Real}
-    if isfinite(x)
-        hi = Float16(x)
-        lo = Float16(x - Float16(hi))
-    else
-        hi = Float16(x)
-        lo = hi
-    end
-    return unsafe_double(Float16, hi, lo)
-end
-
-"""
-    Double64(hi::T) where {T <: Integer}
-
-Promote `hi` to a `Float64` then convert to `Double64`.
-"""
-@inline Double64(hi::T) where {T<:Integer} = Double64(Float64(hi))
-
-"""
-    Double32(hi::T) where {T <: Integer}
-
-Promote `hi` to a `Float32` then convert to `Double32`.
-"""
-@inline Double32(hi::T) where {T<:Integer} = Double32(Float32(hi))
-
-"""
-    Double16(hi::T) where {T <: Integer}
-
-Promote `hi` to a `Float16` then convert to `Double16`.
-"""
-@inline Double16(hi::T) where {T<:Integer} = Double16(Float16(hi))
-
 for (F, D, U) in (
     (:Float64, :Double64, :(Union{Float32,Float16})),
     (:Float32, :Double32, :(Union{Float64,Float16})),
@@ -199,41 +124,9 @@ end
 DoubleFloat{T}(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = DoubleFloat(x, DoubleFloat(y))
 DoubleFloat{T}(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = DoubleFloat(DoubleFloat(x), y)
 
-Double64(x::Double64) = x
-Double32(x::Double32) = x
-Double16(x::Double16) = x
-
 ComplexDF64(x::ComplexDF64) = x
 ComplexDF32(x::ComplexDF32) = x
 ComplexDF16(x::ComplexDF16) = x
-
-"""
-    Double64(x::Double32)
-
-Promote a `Double32` to a `Double64` by converting the `hi` and `lo` attributes
-of `x` to `Double64`s and adding in extended precision.
-"""
-Double64(x::Double32) = isfinite(x) ? Double64(two_sum(Float64(HI(x)), Float64(LO(x)))) : Double64(Float64(x))
-Double64(x::Double16) = isfinite(x) ? Double64(two_sum(Float64(HI(x)), Float64(LO(x)))) : Double64(Float64(x))
-"""
-    Double32(x::Double16)
-
-Promote a `Double16` to a `Double32` by converting the `hi` and `lo` attributes
-of `x` to `Double32`s and adding in extended precision.
-"""
-Double32(x::Double16) = isfinite(x) ? Double32(two_sum(Float32(HI(x)), Float32(LO(x)))) : Double32(Float32(x))
-Double32(x::Double64) = Double32(HI(x))
-Double16(x::Double64) = Double16(HI(x))
-Double16(x::Double32) = Double16(HI(x))
-
-# cleanup to support other pkgs
-DoubleFloat(x::Float64) = unsafe_double(Float64, x, 0.0)
-DoubleFloat(x::Float32) = unsafe_double(Float32, x, 0.0f0)
-DoubleFloat(x::Float16) = unsafe_double(Float16, x, zero(Float16))
-# more coverage
-DoubleFloat(x::Int64) = unsafe_double(Float64, x, zero(Int64))
-DoubleFloat(x::Int32) = unsafe_double(Float32, x, zero(Int32))
-DoubleFloat(x::Int16) = unsafe_double(Float16, x, zero(Int16))
 
 # overload Base._precision_with_base_2 or Base._precision to support the base keyword in Julia 1.8
 let precision =

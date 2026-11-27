@@ -39,7 +39,7 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 302 properties, 226 hold, 76 listed in
+Conformance: 305 properties, 242 hold, 63 listed in
 `test/conformance/broken.txt`. The stage is done when no Stage 1 key is
 left in that file.
 
@@ -49,7 +49,7 @@ left in that file.
 | W1.3a Pair constructor normalizes | done | `9e2f00b4` | Nine properties now hold; corpus changed on four subjects, each explained; benchmarks 0.94 to 1.07 |
 | modf (found on the way) | done | `4f6f1288` | Three properties now hold; corpus changed on `modf` only |
 | W1.3c Nested-type methods; bound the struct (step 1) | done | `4db4dae7` drop, then the fix | Three keys gone (100 left); corpus unchanged; suite passes |
-| W1.3b Exact construction from integers, rationals, `BigFloat` | | | |
+| W1.3b Exact construction from integers, rationals, `BigFloat` (step 2) | fix done; drop of per-type and tuple forms, D17 rename to follow | `b80189fd` add, move, this fix | 13 keys gone (63 left); 10 new properties; corpus: `fromint`, sign of zero through widening, normalized `Double16`/`Double32` narrowing, `+0` low words; suite passes |
 | W1.2a Comparison on one type (step 4, done before step 2) | done | `d8c048cd` fix, then the drop of tuple comparisons | 28 keys gone (76 left, with 4 added for step 2); corpus changed on comparison subjects only; suite passes |
 | W1.4a `decompose`, `Rational` | | | |
 | W1.4b `hash` | | | |

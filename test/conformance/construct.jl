@@ -112,6 +112,17 @@
             f(3)
             (@allocated f(Int64(2)^40 + 1)) == 0
         end
+        property("construct/just below the overflow threshold is the largest pair/" * name) do
+            top = Rational{BigInt}(floatmax(F)) + Rational{BigInt}(eps(floatmax(F))) / 2    # rounds to Inf
+            r = top - top / big(2)^200
+            want = (floatmax(F), prevfloat(eps(floatmax(F)) / 2))
+            HILO(T(r)) === want &&
+                HILO(T(-r)) === (-want[1], -want[2]) &&
+                HILO(T(BigFloat(r; precision = 400))) === want &&
+                isinf(T(top)) &&
+                (F === Float64 || HILO(T(prevfloat(Float64(top)))) === want) &&
+                HILO(floatmax(T)) === want
+        end
         property("construct/nested pair type cannot be named/" * name) do
             throws(() -> DoubleFloat{T}, TypeError)
         end

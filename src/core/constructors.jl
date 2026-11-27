@@ -1,26 +1,102 @@
-for (F, D) in ((:Float64, :Double64), (:Float32, :Double32), (:Float16, :Double16))
-    @eval begin
-        function $D(x::BigFloat)
-            hi = $F(x)
-            lo = $F(x - hi)
-            return $D(hi, lo)
-        end
-        $D(x::BigInt) = $D(BigFloat(x))
-    end
+# Construction of a pair from one real value. The result is the normalized
+# pair nearest to the value: the high word is the value rounded to nearest
+# and the low word is the exact remainder rounded to nearest. There is one
+# method for each kind of argument, and each forms the remainder exactly in
+# the argument's own arithmetic.
+
+# The pair for a finite high word `hi = RN(x)` and `lo = RN(x - hi)`.
+# The two words are normalized already unless the remainder is exactly half
+# a unit of `hi`; then the sum rounds to the even neighbour. At the top of
+# the range that sum would overflow although `x` is below the overflow
+# threshold (the remainder was rounded up to the half unit), and the nearest
+# pair has the largest high word and the low word next below.
+@inline function _nearest_pair(::Type{F}, hi::F, lo::F) where {F<:IEEEFloat}
+    iszero(lo) && return unsafe_double(F, hi, zero(F))
+    s = hi + lo
+    isfinite(s) || return unsafe_double(F, hi, copysign(prevfloat(abs(lo)), lo))
+    return unsafe_double(F, s, lo - (s - hi))
 end
 
-Double64(x::Int128) = Double64(BigInt(x))
-Double32(x::Int128) = Double32(BigInt(x))
-Double16(x::Int128) = Double16(BigInt(x))
+DoubleFloat{F}(x::DoubleFloat{F}) where {F<:IEEEFloat} = x
+DoubleFloat(x::DoubleFloat) = x
 
-# constants for BigFloat precision are > 2*significandbits(DoubleT)
-Double64(x::Irrational{S}) where {S} = Double64(BigFloat(x; precision = 250))
-Double32(x::Irrational{S}) where {S} = Double32(BigFloat(x; precision = 122))
-Double16(x::Irrational{S}) where {S} = Double16(BigFloat(x; precision = 60))
+DoubleFloat{F}(x::F) where {F<:IEEEFloat} = unsafe_double(F, x, zero(F))
+DoubleFloat(x::F) where {F<:IEEEFloat} = DoubleFloat{F}(x)
 
-Double64(x::Rational{S}) where {S} = Double64(BigFloat(x; precision = 250))
-Double32(x::Rational{S}) where {S} = Double32(BigFloat(x; precision = 122))
-Double16(x::Rational{S}) where {S} = Double16(BigFloat(x; precision = 60))
+# A machine float of another width. A narrower one is a word; a wider one
+# leaves a remainder that the wider type holds exactly.
+@inline function DoubleFloat{F}(x::W) where {F<:IEEEFloat,W<:IEEEFloat}
+    hi = F(x)
+    (precision(W) <= precision(F)) | !isfinite(hi) && return unsafe_double(F, hi, zero(F))
+    return _nearest_pair(F, hi, F(x - W(hi)))
+end
+
+DoubleFloat{F}(x::Bool) where {F<:IEEEFloat} = unsafe_double(F, F(x), zero(F))
+
+@inline function DoubleFloat{F}(x::Integer) where {F<:IEEEFloat}
+    hi = F(x)
+    # An integer below 2^p in magnitude is a word. The rest is kept out of
+    # line so that this common case stays small where it is inlined.
+    abs(hi) < maxintfloat(F) && return unsafe_double(F, hi, zero(F))
+    return _from_wide_integer(F, x, hi)
+end
+@noinline function _from_wide_integer(::Type{F}, x::Integer, hi::F) where {F<:IEEEFloat}
+    isfinite(hi) || return unsafe_double(F, hi, zero(F))
+    return _nearest_pair(F, hi, F(_exact_diff(x, hi)))
+end
+# `x - hi` with no rounding. For an integer of at most 64 bits the high word
+# is below 2^127 in magnitude, so both terms are exact in `Int128`.
+@inline _exact_diff(x::Base.BitInteger64, hi::IEEEFloat) = Int128(x) - Int128(hi)
+_exact_diff(x::Integer, hi::IEEEFloat) = BigInt(x) - BigInt(hi)
+
+# A 64-bit integer is the sum of two 32-bit parts, each a `Float64`, and the
+# error-free sum of those is the pair.
+@inline function DoubleFloat{Float64}(x::Union{Int64,UInt64})
+    hi, lo = two_sum(Float64(x >> 32) * 4294967296.0, Float64(x % UInt32))
+    return unsafe_double(Float64, hi, lo)
+end
+
+# The integer type whose values the word type of the same size holds.
+DoubleFloat(x::Int64) = DoubleFloat{Float64}(x)
+DoubleFloat(x::Int32) = DoubleFloat{Float32}(x)
+DoubleFloat(x::Int16) = DoubleFloat{Float16}(x)
+
+function DoubleFloat{F}(x::BigFloat) where {F<:IEEEFloat}
+    hi = F(x)
+    isfinite(hi) || return unsafe_double(F, hi, zero(F))
+    # The remainder has no more significant bits than `x`. Subtraction at the
+    # current precision is therefore exact when that precision is not less
+    # than the precision of `x`; otherwise the remainder is formed as a
+    # rational. Either way the result does not depend on the current precision.
+    lo = precision(x) <= precision(BigFloat) ? F(x - hi) : F(Rational{BigInt}(x) - Rational{BigInt}(hi))
+    return _nearest_pair(F, hi, lo)
+end
+
+function DoubleFloat{F}(x::Rational) where {F<:IEEEFloat}
+    r = Rational{BigInt}(x)
+    hi = F(r)
+    isfinite(hi) || return unsafe_double(F, hi, zero(F))
+    return _nearest_pair(F, hi, F(r - Rational{BigInt}(hi)))
+end
+
+# 4p + 64 bits: twice the precision of the pair, and a margin against a
+# value that lies close to the midpoint of two pairs.
+DoubleFloat{F}(x::AbstractIrrational) where {F<:IEEEFloat} =
+    DoubleFloat{F}(BigFloat(x; precision = 4 * precision(F) + 64))
+
+# Any other real number, through its own conversion and subtraction.
+function DoubleFloat{F}(x::Real) where {F<:IEEEFloat}
+    hi = F(x)
+    isfinite(hi) || return unsafe_double(F, hi, zero(F))
+    return _nearest_pair(F, hi, F(x - hi))
+end
+
+# From a pair of another width. A wider type holds both words exactly.
+# Narrowing keeps the high word only.
+@inline function DoubleFloat{F}(x::DoubleFloat{W}) where {F<:IEEEFloat,W<:IEEEFloat}
+    precision(W) <= precision(F) && return DoubleFloat{F}(F(HI(x)), F(LO(x)))
+    return DoubleFloat{F}(HI(x))
+end
 
 Complex{Double64}(x::T) where {T<:AbstractIrrational} = Complex(Double64(x))
 Complex{Double32}(x::T) where {T<:AbstractIrrational} = Complex(Double32(x))
