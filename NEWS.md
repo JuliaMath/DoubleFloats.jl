@@ -55,6 +55,16 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   write `Double64(hi, lo)`, which normalizes.
 - `DoubleFloat(m, n)` with two integers is removed: it returned a
   `Double64` whatever the integers were. Write `Double64(m) + n`.
+- Converting a `Double64` to `Double32` or `Double16`, or a `Double32` to
+  `Double16`, gives the nearest pair of the narrower type. Before, only
+  the high word of the argument was used and its low word ignored, so
+  the result was the nearest pair to a 53-bit value and not to the
+  argument. Results of `Double32` functions that are computed in
+  `Double64` change in the last bit on many inputs; measured error falls
+  from 0.131 to 0.125 units of `2^-46`.
+- `Float32(x)` and `Float16(x)` of a wider pair are correctly rounded.
+  They rounded twice: `Float32(Double64(1 + 2^-24, 2^-80))` was `1.0` and
+  is `1.0000001`.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.

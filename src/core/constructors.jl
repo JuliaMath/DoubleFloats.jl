@@ -17,6 +17,29 @@
     return unsafe_double(F, s, lo - (s - hi))
 end
 
+"""
+    _round_to(F, hi, lo)
+
+The value `hi + lo` of a normalized pair of a wider type, rounded to
+nearest in `F`. Rounding `hi` alone is right unless `hi` lies exactly
+midway between two values of `F`; the low word then decides.
+"""
+@inline function _round_to(::Type{F}, hi::W, lo::W) where {F<:IEEEFloat,W<:IEEEFloat}
+    r = F(hi)
+    iszero(lo) | !isfinite(hi) && return r
+    if !isfinite(r)
+        # `hi` is at or beyond the overflow threshold of `F`. Exactly at it,
+        # a low word of the opposite sign leaves the value below.
+        top = W(floatmax(F)) + W(eps(floatmax(F))) / 2
+        return (abs(hi) == top) & (signbit(lo) != signbit(hi)) ? copysign(floatmax(F), r) : r
+    end
+    d = hi - W(r)                                  # exact
+    iszero(d) && return r
+    n = d > 0 ? nextfloat(r) : prevfloat(r)
+    # `hi` is midway between `r` and `n`, and `lo` lies on the side of `n`.
+    return (W(n) - hi == d) & (signbit(lo) == signbit(d)) ? n : r
+end
+
 DoubleFloat{F}(x::DoubleFloat{F}) where {F<:IEEEFloat} = x
 DoubleFloat(x::DoubleFloat) = x
 
@@ -91,11 +114,17 @@ function DoubleFloat{F}(x::Real) where {F<:IEEEFloat}
     return _nearest_pair(F, hi, F(x - hi))
 end
 
-# From a pair of another width. A wider type holds both words exactly.
-# Narrowing keeps the high word only.
+# From a pair of another width. A wider type holds both words exactly. A
+# narrower one takes the value rounded to its word as the high word, and
+# what is left, formed exactly in the wider type and rounded, as the low
+# word.
 @inline function DoubleFloat{F}(x::DoubleFloat{W}) where {F<:IEEEFloat,W<:IEEEFloat}
     precision(W) <= precision(F) && return DoubleFloat{F}(F(HI(x)), F(LO(x)))
-    return DoubleFloat{F}(HI(x))
+    isfinite(HI(x)) || return unsafe_double(F, F(HI(x)), zero(F))
+    hi = _round_to(F, HI(x), LO(x))
+    isfinite(hi) || return unsafe_double(F, hi, zero(F))
+    a, b = two_sum(HI(x) - W(hi), LO(x))
+    return _nearest_pair(F, hi, _round_to(F, a, b))
 end
 
 Complex{Double64}(x::T) where {T<:AbstractIrrational} = Complex(Double64(x))

@@ -39,7 +39,7 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 305 properties, 242 hold, 63 listed in
+Conformance: 317 properties, 254 hold, 63 listed in
 `test/conformance/broken.txt`. The stage is done when no Stage 1 key is
 left in that file.
 
@@ -51,6 +51,7 @@ left in that file.
 | W1.3c Nested-type methods; bound the struct (step 1) | done | `4db4dae7` drop, then the fix | Three keys gone (100 left); corpus unchanged; suite passes |
 | W1.3b Exact construction from integers, rationals, `BigFloat` (step 2) | done | `b80189fd` add, `548fee62` fix, `ae957aee` drop, then the `normalize` rename | 13 keys gone (63 left); 11 new properties; corpus: `fromint`, sign of zero through widening, normalized narrowing, `+0` low words; tuple and two-integer forms removed (D18, D19); `normalize` is `_unit_pair` with an alias (D17); suite passes. `Double64(::Int)` costs 1.0 ns, was 0.28 |
 | W1.2a Comparison on one type (step 4, done before step 2) | done | `d8c048cd` fix, then the drop of tuple comparisons | 28 keys gone (76 left, with 4 added for step 2); corpus changed on comparison subjects only; suite passes |
+| Conversion between widths (step 3) | done | add, then this fix | Four keys added and gone (63 left); `_round_to` and the narrowing constructor; corpus: 50 `Double32` subjects, every one computed in `Double64` or a conversion, none for `Double16` or `Double64`; suite passes; `Double32` elementary error 0.131 to 0.125 |
 | W1.4a `decompose`, `Rational` | | | |
 | W1.4b `hash` | | | |
 | W1.2b Exact mixed comparison | | | |
@@ -270,6 +271,37 @@ Files changed for D30: apothecary (R10, D30, §9, §11, ledger, §13),
 (§5.2, §6, §7, §8).
 
 ## Findings so far
+
+- Stage 1 work, 2026-11-27. Step 4 was done before step 2: exact
+  construction stores a zero low word in every non-finite value, and the
+  old `<=` read that word, so two NaN values became ordered. Fixing
+  comparison first removed the interaction.
+- The plans said `Double32(x::Double64)` kept "only the high word" and
+  that its low word was zero. It kept the high `Float64` word, as a full
+  `Double32` pair: 48 bits of a 53-bit value. Step 3 therefore improves
+  the last bit, not the last 24. The measured `Double32` error was
+  already 0.131 units and is now 0.125.
+- Widening a pair lost the sign of zero (`two_sum(-0.0, 0.0)` is `+0.0`).
+  Every `Double32` and `Double16` function computed in `Double64`
+  therefore returned `+0.0` at `-0.0`, and `cot(-0.0)` returned `Inf`.
+  Fixed with exact construction.
+- A value just below the overflow threshold must convert to the largest
+  finite pair. The remainder rounds up to half a unit of the largest
+  word, and the normalizing constructor then, rightly for those two
+  words, returns infinity. Conversions go through `_nearest_pair`, which
+  takes the low word next below. This is the "plateau" of
+  `gpu32_meld.md` §3.2, met first on the host.
+- Branch-free `<` and `isless` are right and slow in a sort: a sort of 64
+  values took 0.69 μs against 0.26 μs in 1.13. Deciding on the high
+  words first gives 0.33 μs. Elementwise `<` costs 0.65 ns against 0.49.
+  The device carrier will want the branch-free forms.
+- Benchmarks after step 2 against `release-1.13`: seven ratios above 1.2,
+  all comparison (`<`, `isless`, `sort`) before the change just above,
+  and `Double32` `acosh`, `atanh` at 1.24 and 1.28, not yet explained.
+- Dropping the tuple constructors found three internal users the search
+  pattern missed, two through the corpus and one (`rem2pi`) only through
+  a unit test. A call with a tuple held in a variable cannot be found by
+  text search. JET at step 15 is the check that none remains.
 
 - Versions 1.13.0 to 1.13.3 had never been pushed. They are now on `main`.
 - Quadmath works on ARM macOS (the test suite passes there). That *confirm*

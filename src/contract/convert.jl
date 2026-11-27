@@ -1,10 +1,18 @@
-# For Double64 the hi limb IS the correctly rounded Float64; for the narrower
-# types Float64 can hold both limbs, so dropping lo would lose up to 2^-24
-# (2^-11) of relative accuracy for Double32 (Double16).
-@inline Base.Float64(x::DoubleFloat{Float64}) = HI(x)
-@inline Base.Float64(x::DoubleFloat{T}) where {T<:IEEEFloat} = Float64(HI(x)) + Float64(LO(x))
-@inline Base.Float32(x::DoubleFloat{T}) where {T<:IEEEFloat} = Float32(Float64(x))
-@inline Base.Float16(x::DoubleFloat{T}) where {T<:IEEEFloat} = Float16(Float64(x))
+# Conversion of a pair to a machine float, correctly rounded in every case.
+#
+#   to its own word type    the high word, which is the value rounded
+#   to a wider type         both words are exact there; one addition rounds once
+#   to a narrower type      `_round_to`, defined with the constructors
+
+@inline Base.Float64(x::DoubleFloat{F}) where {F<:IEEEFloat} = _machine(Float64, x)
+@inline Base.Float32(x::DoubleFloat{F}) where {F<:IEEEFloat} = _machine(Float32, x)
+@inline Base.Float16(x::DoubleFloat{F}) where {F<:IEEEFloat} = _machine(Float16, x)
+
+@inline _machine(::Type{F}, x::DoubleFloat{F}) where {F<:IEEEFloat} = HI(x)
+@inline function _machine(::Type{G}, x::DoubleFloat{F}) where {G<:IEEEFloat,F<:IEEEFloat}
+    precision(G) > precision(F) && return G(HI(x)) + G(LO(x))
+    return _round_to(G, HI(x), LO(x))
+end
 
 Base.Int128(x::DoubleFloat{T}) where {T<:IEEEFloat} = Int128(round(BigInt, BigFloat(HI(x)) + BigFloat(LO(x))))
 Base.Int64(x::DoubleFloat{T}) where {T<:IEEEFloat} = Int64(round(BigInt, BigFloat(HI(x)) + BigFloat(LO(x))))
@@ -22,10 +30,6 @@ Base.convert(::Type{Double16}, x::Double16) = x
 Base.convert(::Type{ComplexDF64}, x::ComplexDF64) = x
 Base.convert(::Type{ComplexDF32}, x::ComplexDF32) = x
 Base.convert(::Type{ComplexDF16}, x::ComplexDF16) = x
-
-Base.convert(::Type{Float64}, x::Double64) = HI(x)
-Base.convert(::Type{Float32}, x::Double32) = HI(x)
-Base.convert(::Type{Float16}, x::Double16) = HI(x)
 
 function Base.convert(::Type{I}, x::DoubleFloat{T}) where {T<:IEEEFloat,I<:Integer}
     bi = trunc(BigInt, BigFloat(HI(x)) + BigFloat(LO(x)))
