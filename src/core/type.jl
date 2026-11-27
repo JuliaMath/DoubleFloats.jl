@@ -76,10 +76,6 @@ ComplexDF16(x::T) where {T<:Real} = ComplexDF16(x, zero(T))
 @inline LO(x::Tuple{T,T}) where {T<:IEEEFloat} = x[2]
 @inline HILO(x::Tuple{T,T}) where {T<:IEEEFloat} = x
 
-@inline HI(x::Tuple{T,T}) where {F<:IEEEFloat,T<:DoubleFloat{F}} = x[1]
-@inline LO(x::Tuple{T,T}) where {F<:IEEEFloat,T<:DoubleFloat{F}} = x[2]
-@inline HILO(x::Tuple{T,T}) where {F<:IEEEFloat,T<:DoubleFloat{F}} = x
-
 @inline HI(x::Tuple{T1,T2}) where {T1,T2} = x[1]
 @inline LO(x::Tuple{T1,T2}) where {T1,T2} = x[2]
 @inline HILO(x::Tuple{T1,T2}) where {T1,T2} = x
@@ -246,11 +242,6 @@ const hash_double_lo = (UInt === UInt64) ? 0x9bad5ebab034fe78 : 0x72da40cb
 const hash_0_double_lo = hash(zero(UInt), hash_double_lo)
 
 @inline Base.hash(z::DoubleFloat{T}, h::UInt) where {T<:IEEEFloat} = hash(z.hi, h) ⊻ hash(z.lo)
-
-@inline Base.hash(z::DoubleFloat{T}, h::UInt) where {F<:IEEEFloat,T<:DoubleFloat{F}} = hash(z.hi) ⊻ hash(z.lo)
-
-@inline Base.hash(z::DoubleFloat{T}, h::UInt) where {F<:IEEEFloat,G<:DoubleFloat{F},T<:DoubleFloat{G}} =
-    hash(z.hi) ⊻ hash(z.lo)
 
 Base.precision(::DoubleFloat{T}) where {T<:IEEEFloat} = 2 * precision(T)
 

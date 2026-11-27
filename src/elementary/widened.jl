@@ -36,7 +36,5 @@ for F in (# :mod2pi, :square, :cube, :sqrt,
             $G(x::Double32) = Double32($F(Double64(x)))
         end
         $G(x::Double16) = Double16($F(Double64(x)))
-        $G(x::DoubleFloat{Double32}) = DoubleFloat{Double32}($F(DoubleFloat{Double64}(x)))
-        $G(x::DoubleFloat{Double16}) = DoubleFloat{Double16}($F(DoubleFloat{Double64}(x)))
     end
 end
