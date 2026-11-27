@@ -1,27 +1,22 @@
-@inline posnegzeros(x::Float64, y::Float64) =
-    (reinterpret(UInt64, x) | reinterpret(UInt64, y)) === 0x8000_0000_0000_0000
-@inline posnegzeros(x::Float32, y::Float32) = (reinterpret(UInt32, x) | reinterpret(UInt32, y)) === 0x8000_0000
-@inline posnegzeros(x::Float16, y::Float16) = (reinterpret(UInt16, x) | reinterpret(UInt16, y)) === 0x8000
+# Comparison of two pairs of one type. A normalized pair is a unique
+# representation of its value, so equal values have equal words and order
+# is lexicographic. The low word of a value that is not finite is never
+# read: such a value is its high word. All five are free of branches.
 
-@inline function (Base.:(==))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    if isinf(HI(x)) && isinf(HI(y))
-        return signbit(HI(x)) == signbit(HI(y))
-    end
-    return (LO(x) === LO(y)) && (HI(x) === HI(y) || posnegzeros(HI(x), HI(y)))
-end
-@inline function (Base.:(<))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    return (HI(x) < HI(y)) || (HI(x) === HI(y) && LO(x) < LO(y))
-end
-@inline function (Base.:(<=))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    return (HI(x) < HI(y)) || (HI(x) === HI(y) && LO(x) <= LO(y)) || posnegzeros(HI(x), HI(y))
-end
+@inline Base.:(==)(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
+    (x.hi == y.hi) & ((x.lo == y.lo) | !isfinite(x.hi))
 
-@inline function Base.isequal(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    return x == y || (isnan(x) && isnan(y))
-end
-@inline function Base.isless(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    return x < y
-end
+@inline Base.:(<)(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
+    (x.hi < y.hi) | ((x.hi == y.hi) & isfinite(x.hi) & (x.lo < y.lo))
+
+@inline Base.:(<=)(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
+    (x.hi < y.hi) | ((x.hi == y.hi) & (!isfinite(x.hi) | (x.lo <= y.lo)))
+
+@inline Base.isequal(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
+    isequal(x.hi, y.hi) & ((x.lo == y.lo) | !isfinite(x.hi))
+
+@inline Base.isless(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
+    isless(x.hi, y.hi) | (isequal(x.hi, y.hi) & isfinite(x.hi) & (x.lo < y.lo))
 
 @inline function (Base.:(==))(x::DoubleFloat{T}, y::F) where {T<:IEEEFloat,F<:AbstractFloat}
     return (==)(x, DoubleFloat{T}(y))

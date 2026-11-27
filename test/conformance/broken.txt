@@ -41,24 +41,9 @@ misc/isapprox with NaN/Double64
 misc/randpm accepts any generator/Double16
 misc/randpm accepts any generator/Double32
 misc/randpm accepts any generator/Double64
-order/!=/Double16
-order/!=/Double32
-order/!=/Double64
-order/</Double16
-order/</Double32
-order/</Double64
-order/<=/Double16
-order/<=/Double32
-order/<=/Double64
-order/==/Double16
-order/==/Double32
-order/==/Double64
 order/Dict lookup by an equal Float64/Double16
 order/Dict lookup by an equal Float64/Double32
 order/Dict lookup by an equal Float64/Double64
-order/NaN is not equal to itself/Double16
-order/NaN is not equal to itself/Double32
-order/NaN is not equal to itself/Double64
 order/Set merges equal values of two types/Double16
 order/Set merges equal values of two types/Double32
 order/Set merges equal values of two types/Double64
@@ -74,22 +59,9 @@ order/hash equals that of an equal Float64/Double64
 order/hash follows isequal/Double16
 order/hash follows isequal/Double32
 order/hash follows isequal/Double64
-order/isequal/Double16
-order/isequal/Double32
-order/isequal/Double64
-order/isless/Double16
-order/isless/Double32
-order/isless/Double64
 order/mixed </Double16
-order/mixed </Double32
-order/mixed </Double64
 order/mixed <=/Double16
 order/mixed ==/Double16
-order/mixed ==/Double32
-order/mixed ==/Double64
-order/sort/Double16
-order/sort/Double32
-order/sort/Double64
 parse/digits beyond the head are kept/Double32
 parse/parse of bad text throws ArgumentError/Double16
 parse/parse of bad text throws ArgumentError/Double32

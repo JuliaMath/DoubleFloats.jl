@@ -23,6 +23,11 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   an integer, such as `Double64(1.0, -1.0e-17)`, gave the integer `1` and a
   negative fraction, and the integer part of a negative fraction was `0.0`
   where `Base` gives `-0.0`.
+- `NaN == NaN` is `false` for the pair types, as for `Float64`. `isless`
+  orders `-0.0` before `0.0` and NaN last, and `isequal` distinguishes the
+  two zeros, so `sort`, `unique`, and `Dict` treat these values as they
+  treat machine floats. Comparison of infinities and of NaN no longer
+  depends on what the low word holds.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.
