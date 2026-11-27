@@ -39,7 +39,7 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 353 properties, 297 hold, 56 listed in
+Conformance: 353 properties, 310 hold, 43 listed in
 `test/conformance/broken.txt`. The stage is done when no Stage 1 key is
 left in that file.
 
@@ -65,7 +65,8 @@ left in that file.
 | M1 Device probe, survey file, P-F32 harness | | | |
 | M2 Error-free transformations with ranges; `two_sum_ord_` | done | this commit | Docstrings state the exact range of each core in both underflow modes; `test/eft32.jl` passes for `Float32`, `Float64`, `Float16`, and again in a child process with subnormals flushed; that run fails, as it should, when given the gradual ranges |
 | M3 Exact oracle, special-value table, grid keys | done for arithmetic | this commit | `test/conformance/arith.jl`: `+ - * /` on a grid of special, top-binade, and threshold-crossing operands, judged by exact rationals; `floor`, `ceil`, `trunc`, `round`. 27 properties, 17 keyed broken (56 keys in all). The special-value table for elementary functions is written with M8 |
-| M4a Total `+ * /`; rounding on the exact pair | | | Prototype: 0 NaN, 0 wrong class in 4,000,000; rounding 0 wrong of 400,000 each |
+| Rounding on the exact pair (step 8; the rounding half of M4a) | done | this commit | New `arith/totals.jl`: `floor_w`, `ceil_w`, `trunc_w`, `round_w` and two tie rules, generic in the word type, no branch. 13 keys gone (43 left). Corpus: `floor`, `ceil`, `trunc`, `round`, and `mod`, `rem` with their mixed forms, all three types |
+| M4a Total `+ * /` | next | | Prototype: 0 NaN, 0 wrong class in 4,000,000. `div_w` must also scale the numerator (M3 finding) |
 | M5a Integer conversion from the pair | | | |
 
 ## Audit of the source (2026-11-26)
@@ -271,6 +272,24 @@ Files changed for D30: apothecary (R10, D30, §9, §11, ledger, §13),
 (§5.2, §6, §7, §8).
 
 ## Findings so far
+
+- Step 8. The old `ceil` and `trunc` were wrong at zero: `ceil(0.0)` and
+  `trunc(-0.0)` returned `1.0`, because a zero low word counted as a
+  fraction. So `mod(0, y)` returned `y`. The old `floor` took a low word
+  of `-0.0` for a negative fraction, which made `floor` of an exact
+  integer one too small, and by accident corrected `mod` where the
+  quotient had rounded up to that integer.
+- `mod` and `rem` are `x - fld(x, y) * y`. Where `x / y` rounds to an
+  integer the result is off by one multiple of `y`: 95 of 20,000 ordinary
+  operands for `Double64` after step 8 (889 before). In neither plan.
+  An exact remainder needs its own algorithm; candidate for a ledger row.
+- `LinearAlgebra.floatmin2(Double32)` was the constant `2^-39`. Its
+  defining formula gives `2^-40`; the constant had been taken from that
+  formula when `trunc(-40.0)` returned `-39`. The `Double64` constant
+  was `2^-458` for the same reason, where the formula gives `2^-459`.
+  Both corrected with step 8.
+- The `rationalize` keys for `Double64` and `Double16` went with step 8,
+  ahead of step 10: `rationalize` is built on `floor`.
 
 - The arithmetic grid of M3 found, beyond G-3, G-4, G-5, on all three
   types: (1) the sign of a zero result is lost: `-0.0 + -0.0`,

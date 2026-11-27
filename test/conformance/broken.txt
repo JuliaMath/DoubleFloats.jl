@@ -10,25 +10,12 @@ arith/- on the whole range/Double64
 arith// on the whole range/Double16
 arith// on the whole range/Double32
 arith// on the whole range/Double64
-arith/floor, ceil, trunc are exact for large values/Double32
-arith/floor, ceil, trunc are exact for large values/Double64
-arith/floor, ceil, trunc, round on small values/Double16
-arith/floor, ceil, trunc, round on small values/Double32
-arith/floor, ceil, trunc, round on small values/Double64
 convert/Int64 of a fraction throws InexactError/Double16
 convert/Int64 of a fraction throws InexactError/Double32
 convert/Int64 of a fraction throws InexactError/Double64
 convert/convert(Int, x) of a fraction throws InexactError/Double16
 convert/convert(Int, x) of a fraction throws InexactError/Double32
 convert/convert(Int, x) of a fraction throws InexactError/Double64
-convert/rationalize finds 1//3/Double16
-convert/rationalize finds 1//3/Double64
-convert/round rounds ties to even/Double16
-convert/round rounds ties to even/Double32
-convert/round rounds ties to even/Double64
-convert/round to Int rounds ties to even/Double16
-convert/round to Int rounds ties to even/Double32
-convert/round to Int rounds ties to even/Double64
 misc/@via_df32 returns Float32 for one, two, and three arrays
 misc/csc and sec are Base methods/Double16
 misc/csc and sec are Base methods/Double32

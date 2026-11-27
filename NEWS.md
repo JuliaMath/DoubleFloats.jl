@@ -79,6 +79,17 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   under an equal `Float64` key, and `unique` merges equal values of
   different types. A pair that no machine float equals costs about 120 ns
   to hash.
+- `floor`, `ceil`, `trunc`, and `round` are exact for every pair. Before:
+  `ceil(Double64(0.0))` and `trunc(Double64(-0.0))` were `1.0`; a value of
+  `2^53` or more with a fractional low word was not rounded at all
+  (`2^24` for `Double32`); a zero result could lose its sign.
+- `round(x)` rounds a tie to the even integer, as `Base` does:
+  `round(Double64(2.5))` is `2` and `round(Double64(0.5))` is `0`.
+  `RoundNearestTiesAway` and `RoundNearestTiesUp` are exact too.
+- `mod`, `rem`, `fld`, `cld`, and `rationalize`, which are built on these,
+  change with them. `mod(x, y)` fell outside `[0, y)` on about 4% of
+  ordinary operands and now does on about 0.5%, where the quotient rounds
+  to an integer; `mod(Double64(0.0), y)` was `y` and is `0.0`.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.
