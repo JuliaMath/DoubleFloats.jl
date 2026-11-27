@@ -117,10 +117,3 @@ const hash_0_double_lo = hash(zero(UInt), hash_double_lo)
 @inline Base.hash(z::DoubleFloat{T}, h::UInt) where {T<:IEEEFloat} = hash(z.hi, h) ⊻ hash(z.lo)
 
 Base.precision(::DoubleFloat{T}) where {T<:IEEEFloat} = 2 * precision(T)
-
-function Base.decompose(x::Double64)
-    return decompose(BigFloat(x))
-end
-function Base.decompose(x::D) where {D<:Union{Double32,Double16}}
-    return decompose(Float64(x))
-end

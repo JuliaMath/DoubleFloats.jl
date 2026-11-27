@@ -153,6 +153,7 @@ include("arith/hypot.jl")
 include("contract/promote.jl")
 include("contract/convert.jl")
 include("contract/compare.jl")
+include("contract/decompose.jl")
 include("contract/approx.jl")
 include("contract/quadmath.jl")
 

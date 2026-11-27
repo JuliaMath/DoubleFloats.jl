@@ -65,6 +65,9 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
 - `Float32(x)` and `Float16(x)` of a wider pair are correctly rounded.
   They rounded twice: `Float32(Double64(1 + 2^-24, 2^-80))` was `1.0` and
   is `1.0000001`.
+- `Rational(x)` is the exact value of the pair, as a `Rational{BigInt}`;
+  `Rational{T}(x)` is exact or throws. `Base.decompose(x)` is exact; it
+  threw.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.

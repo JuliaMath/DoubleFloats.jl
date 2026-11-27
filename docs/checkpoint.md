@@ -39,7 +39,7 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 317 properties, 254 hold, 63 listed in
+Conformance: 317 properties, 260 hold, 57 listed in
 `test/conformance/broken.txt`. The stage is done when no Stage 1 key is
 left in that file.
 
@@ -52,7 +52,7 @@ left in that file.
 | W1.3b Exact construction from integers, rationals, `BigFloat` (step 2) | done | `b80189fd` add, `548fee62` fix, `ae957aee` drop, then the `normalize` rename | 13 keys gone (63 left); 11 new properties; corpus: `fromint`, sign of zero through widening, normalized narrowing, `+0` low words; tuple and two-integer forms removed (D18, D19); `normalize` is `_unit_pair` with an alias (D17); suite passes. `Double64(::Int)` costs 1.0 ns, was 0.28 |
 | W1.2a Comparison on one type (step 4, done before step 2) | done | `d8c048cd` fix, then the drop of tuple comparisons | 28 keys gone (76 left, with 4 added for step 2); corpus changed on comparison subjects only; suite passes |
 | Conversion between widths (step 3) | done | add, then this fix | Four keys added and gone (63 left); `_round_to` and the narrowing constructor; corpus: 50 `Double32` subjects, every one computed in `Double64` or a conversion, none for `Double16` or `Double64`; suite passes; `Double32` elementary error 0.131 to 0.125 |
-| W1.4a `decompose`, `Rational` | | | |
+| W1.4a `decompose`, `Rational` (step 5) | done | this commit | Six keys gone (57 left); new `contract/decompose.jl`; corpus unchanged; suite passes |
 | W1.4b `hash` | | | |
 | W1.2b Exact mixed comparison | | | |
 | W1.6a Integer conversion throws | | | |
