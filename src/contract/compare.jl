@@ -1,13 +1,18 @@
 # Comparison of two pairs of one type. A normalized pair is a unique
 # representation of its value, so equal values have equal words and order
 # is lexicographic. The low word of a value that is not finite is never
-# read: such a value is its high word. All five are free of branches.
+# read: such a value is its high word.
+#
+# `<` and `isless` decide on the high words first and look further only
+# when those are equal or unordered. Sorting is mostly such first
+# decisions, and a short sort measured twice as fast this way as with the
+# branch-free forms; `==`, `<=`, and `isequal` are branch-free.
 
 @inline Base.:(==)(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
     (x.hi == y.hi) & ((x.lo == y.lo) | !isfinite(x.hi))
 
 @inline Base.:(<)(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
-    (x.hi < y.hi) | ((x.hi == y.hi) & isfinite(x.hi) & (x.lo < y.lo))
+    (x.hi < y.hi) || ((x.hi == y.hi) & isfinite(x.hi) & (x.lo < y.lo))
 
 @inline Base.:(<=)(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
     (x.hi < y.hi) | ((x.hi == y.hi) & (!isfinite(x.hi) | (x.lo <= y.lo)))
@@ -15,8 +20,13 @@
 @inline Base.isequal(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
     isequal(x.hi, y.hi) & ((x.lo == y.lo) | !isfinite(x.hi))
 
+# Equal high words: finite values are ordered by their low words, and -0.0
+# precedes 0.0. Unordered high words: everything that is not NaN precedes NaN.
 @inline Base.isless(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
-    isless(x.hi, y.hi) | (isequal(x.hi, y.hi) & isfinite(x.hi) & (x.lo < y.lo))
+    (x.hi < y.hi) || (
+        x.hi == y.hi ? (isfinite(x.hi) & (x.lo < y.lo)) | (signbit(x.hi) & !signbit(y.hi)) :
+        !isnan(x.hi) & isnan(y.hi)
+    )
 
 @inline function (Base.:(==))(x::DoubleFloat{T}, y::F) where {T<:IEEEFloat,F<:AbstractFloat}
     return (==)(x, DoubleFloat{T}(y))
