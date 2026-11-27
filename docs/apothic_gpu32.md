@@ -6,6 +6,15 @@ gives the design and the implementation plan for making
 and 32-bit integers alone, so the same code runs on a CPU and on a GPU
 that has no `Float64`.
 
+> **Superseded for planning by `gpu32_meld.md`** (2026-11-27). The
+> measurements of §1, the defects G-1 to G-8, and the device contract of
+> §2 stand and are cited from there. The rulings of §3 were made in the
+> form `gpu32_meld.md` §7 gives: D21 is withdrawn, since the device has
+> its own carrier, `GPUDouble32`; so §4's "no new type", §10's deletion
+> of the `Double32` overrides in G5, and the floor of `2^-102` for a
+> flushing device (C7, G-8) no longer hold. Steps G1 to G13 are replaced
+> by M0 to M14.
+
 It adds to `apothecary.md` (what 2.0 promises) and `apothic.md` (how the
 source is transformed). Where it changes a ruling of those documents, §3
 says so and asks for the ruling. The steps of §10 slot into the sequence of

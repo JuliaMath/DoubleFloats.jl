@@ -1,5 +1,7 @@
 # Double32 arithmetic on Float32-only GPUs
 
+> **Superseded for planning by [gpu32_meld.md](gpu32_meld.md)** (2026-11-27), which adopts this document's type, value set, total results, packing rule, generated constants, and reduction certificate. Two things differ there: the fixed-width integer paths are host test code first and not part of the first device release (ruling D27), and arithmetic is select-only on the device, with the guarded form on the host.
+
 ## Type and scope
 
 Introduce `GPUDouble32 <: MultipartFloat` as an opt-in scalar for kernels. It uses the same two-Float32 representation as `Double32`, which is the concrete alias `DoubleFloat{Float32}`. Julia requires a concrete type to have an abstract supertype, so both types belong under the existing `MultipartFloat <: AbstractFloat` hierarchy. Keep the existing `Double32` alias and its CPU methods. Use the same `GPUDouble32` methods for CPU reference execution and GPU execution so that switching hardware cannot silently select widened arithmetic. [Julia type system](https://docs.julialang.org/en/v1/manual/types/)

@@ -1,5 +1,7 @@
 # Double32 on GPUs with Float32 arithmetic
 
+> **Superseded for planning by [gpu32_meld.md](gpu32_meld.md)** (2026-11-27), which adopts this review's separate type, per-schedule guards, class certificate, host oracles, and performance gates. Two things differ there: the scaled and exact tiers are not branches of the device operators (measured: a guarded operator falls to a seventh of its throughput or less when lanes diverge), and exact packing on the device is deferred (ruling D27).
+
 ## Design decision
 
 Add `GPUDouble32 <: MultipartFloat`, an immutable eight-byte scalar with two `Float32` fields, in high-word, low-word order. A kernel can use its ordinary arithmetic and elementary methods with Float32 floating-point instructions and fixed-width integer instructions. The existing concrete alias `Double32 = DoubleFloat{Float32}` remains the host type. Julia's concrete types are final, so the two types share the existing abstract supertype. Convert explicitly at the array upload/download seam. Keep CPU and GPU execution of the new type on the same numerical algorithms, with backend-specific lowering only for machine primitives that need it. [Julia type system](https://docs.julialang.org/en/v1/manual/types/)

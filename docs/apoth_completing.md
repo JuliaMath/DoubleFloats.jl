@@ -96,19 +96,26 @@ prototype run for this document.
 | 8 | `tan` on a wide argument joins the R3 list (step 33) | `_tan_wide` is a `Float128` path with no item |
 | 9 | `explog.jl` and `trig.jl` are split inside the family conversions (step 24), not before | As the checkpoint decided; recorded here so the split is not forgotten |
 | 10 | The remaining `@eval` loops are removed by the step that rewrites their file | A separate sweep would touch every file twice |
+| 11 | `trunc`, `floor`, `ceil` are corrected with `round` (step 8), and all four are written on the exact pair without branches | G3 of the ledger: wrong for an integer head of at least `2^p` with a fractional low word. Rulings D26 and D29 (2026-11-27) put the correction in the word layer every type shares |
+| 12 | `+`, `*`, `/` become total forms directly after step 4 (M4a); the arithmetic audit (step 22) then closes their cores against contraction (M4b) | G4 and G5 are wrong results and belong to the correctness stage. G2 changes last bits everywhere and belongs with the audit, so each corpus difference has one cause. The `_`-suffixed kernels the audit had to explain are the cores |
+| 13 | Steps M0 to M14 of `gpu32_meld.md` are part of this sequence and of its gates (§4.1) | The device carrier `GPUDouble32`, ruled by D26, gates 2.0 by D30 |
 
 ## 3. Rulings and ledger rows to add first
 
-### 3.1 Rulings needed from the maintainer
+### 3.1 Rulings
 
-The sequence can start without them; each names the step that waits.
+Ruled 2026-11-27, each as recommended (apothecary R12). The last column
+names the step each governs.
 
-| # | Question | Recommended | Waits |
+| # | Question | Ruled | Step |
 |:--|:--|:--|:--|
 | D17 | `normalize` means two things: the plans list it as "normalize a pair"; the source has `normalize(x, y)`, which scales two values to unit hypotenuse and shadows `LinearAlgebra.normalize` | No pair-normalizing function: the constructor does it. Rename the source function `_unit_pair`, keep `normalize` as a deprecated alias through 2.x, and strike `normalize` from apothecary §9 | Step 2 (the name), step 38 (the deprecation) |
-| D18 | `convert(DoubleFloat{T}, ::Tuple{T,T})`, `DoubleFloat(::Tuple)`, `Double64(::Tuple)` build values from client words, the first two without normalizing | Remove the `convert` method and the comparison methods with tuples; make the tuple constructors internal as `_pack` | Step 2 |
+| D18 | `convert(DoubleFloat{T}, ::Tuple{T,T})`, `DoubleFloat(::Tuple)`, `Double64(::Tuple)` build values from client words, the first two without normalizing | Remove the `convert` method and the comparison methods with tuples; make the tuple constructors internal as `pack(T, words)`, the same helper the carriers use (`apothic.md` §4.8) | Step 2 |
 | D19 | `DoubleFloat(x::Integer, y::Integer)` returns `Double64` whatever the integers are | Remove; `Double64(x) + y` says it | Step 2 |
 | D20 | Default tolerance of `isapprox` | `Base`'s rule: `sqrt(eps(T))` of the looser type | Step 12 |
+
+Added 2026-11-27. D21 to D31 are ruled (apothecary §2.2); D31 gives
+`GPUDouble32` the string macro `@gpu32_str`. No ruling is open.
 
 ### 3.2 Rows to add to the ledger
 
@@ -136,8 +143,8 @@ The sequence can start without them; each names the step that waits.
 | 5 | W1.4a | `decompose`, `Rational` | 4 |
 | 6 | W1.2b | Exact mixed comparison | 3, 5 |
 | 7 | W1.4b | `hash` | 5, 6 |
-| 8 | new | `round`, ties to even | 4 |
-| 9 | W1.6a | Integer conversion throws | 2, 8 |
+| 8 | new | `round`, ties to even; `trunc`, `floor`, `ceil` on the exact pair (M4a) | 4, M3 |
+| 9 | W1.6a | Integer conversion throws; conversion from the pair (M5a) | 2, 8 |
 | 10 | W1.6b | `rationalize` | 5 |
 | 11 | W1.5 | Parsing | 2 |
 | 12 | W1.8, W1.7a | Promotion; `isapprox` | 3, 6 |
@@ -169,6 +176,35 @@ The sequence can start without them; each names the step that waits.
 Steps 4 to 14 mostly touch different files. They are ordered so that each
 can assume the ones before it; where *Needs* allows, two may be in review
 at once.
+
+### 4.1 The device steps in the sequence
+
+Rulings D21 to D30 were made on 2026-11-27 (apothecary R9, R10). By D30
+the device carrier `GPUDouble32` gates 2.0, so its steps are part of this
+sequence and of its gates. They are the steps of `gpu32_meld.md` §6.
+
+| Device step | Subject | Placed | Needs | Gate |
+|:--|:--|:--|:--|:--|
+| M0 | `KernelAbstractions` as a weak dependency; `test/gpu32/` environment | Done in part with the ruling; the environment with M1 | | 1 |
+| M1 | `devicecheck`, the survey file, P-F32 harness, the flush-mode switch | Now | M0 | 1 |
+| M2 | Error-free transformations: `two_sum_ord`, stated ranges, both underflow modes | Now | | 1 |
+| M3 | Exact host oracle; special-value table; grid tests keyed broken | Before step 8 | M2 | 1 |
+| M4a | Total `+ * /`; rounding on the exact pair; operators of all three types moved onto them | Rounding is step 8. Operators directly after step 4 | M3, step 4 | 1 |
+| M5a | Integer conversion from the pair | Step 9 | M4a | 1 |
+| M4b | Contraction-closed cores | Step 22, first | step 21 | 3 |
+| M5b | `sqrt`, `cbrt`, `hypot`, `fma`, `ldexp`, `frexp`, integer `^` as total word functions | Step 22 | M4b | 3 |
+| M6 | `GPUDouble32`: the type, its contract, its arithmetic | After step 22 | M4b, M5b, steps 1, 2 | 3 |
+| M7 | Constant generator, generated tables, the worst-case search and reduction certificates | With step 24 | | 3 |
+| M8 | Exponentials and logarithms on words | With step 24, after its `exp` and `log` sub-steps | M6, M7 | 3 |
+| M13 | `Double32`'s `Float64` route as a declared route (D22) | Step 25 | step 24 | 3 |
+| M9 | Trigonometric reducer; `sin`, `cos`, `sincos`, `tan` | Beside steps 29 to 33 | M7, M8, step 28 | 4 |
+| M10 | Qualification on a device without `Float64` | Step 40, on the candidate commit | Gate 4 | 5 |
+| M14 | Manual page and generated support table | Step 40 | M10 | 5 |
+| M11 | π forms; inverse trigonometric; hyperbolic and inverse hyperbolic; reciprocal forms | After step 29 and M9, family by family | M9, step 29 | 4 |
+| M12 | Powers with a real exponent | Last of the families | M8, M11 | 4 |
+
+What each gate adds for the carrier is stated in the gate's own step:
+15, 27, 39, 40.
 
 ## 5. Stage 1: correctness
 
@@ -288,7 +324,11 @@ normalizing constructor. Narrowing is step 3.
 4. D18: find internal uses of the tuple forms
    (`grep -rnE 'Double(64|32|16)\(two_|DoubleFloat\(two_|convert\(DoubleFloat' src`),
    point them at `unsafe_double` or the constructor as the invariant
-   allows, then drop the public methods.
+   allows, then drop the public methods. Where a tuple of words is to
+   become a value, the one internal form is `pack(T, words)`, which is
+   `unsafe_double` on a tuple and does not normalize: it is for the
+   result of a word function that has established the invariant. Client
+   words go through the constructor.
 5. D17: rename `normalize(x, y)` to `_unit_pair` with its batch kernel;
    keep `normalize` as an alias until step 38.
 
@@ -600,6 +640,18 @@ random points rarely hit them; the structured points do.
 **NEWS.** "`round(x)` rounds ties to even, as `Base` does:
 `round(Double64(2.5))` is `2`."
 
+**Amended by D29.** The body above is correct and is the reference. The
+form to commit is `round_w` of `gpu32_meld.md` §3.2, with `floor_w`,
+`ceil_w`, and `trunc_w` beside it in `arith/totals.jl` (this is the
+rounding half of M4a; its operator half follows step 4): the same results
+by selection, no branch, no `Float64` literal, 0 wrong of 400,000 each
+against `BigFloat`, and equal bits on the device. That closes G3 and the
+`round` half of G6 in this step. Add the conformance points first: heads
+in `[2^p, 2^2p]` with fractional low words of both signs, for the three
+types. Corpus: `trunc`, `floor`, `ceil` on large arguments as well as
+`round`. NEWS gains "`trunc`, `floor`, and `ceil` are exact for values of
+at least `2^p` with a fractional low word."
+
 **Review.** The sign of a zero result: `round(Double64(-0.3))` must be
 `-0.0`. Internal callers of `round` in reduction code
 (`grep -rn 'round(' src/elementary`): if a kernel rounded a
@@ -634,6 +686,15 @@ is.
 **Implement.** `contract/convert.jl`. Remove
 `core/constructors.jl:9–13, 16`. `trunc`, `floor`, `ceil`, `round` to an
 integer type: one parametric method each, `T(trunc(x))`.
+
+**Amended by D29 (M5a).** `trunc(T, x)`, `floor(T, x)`, `ceil(T, x)`,
+`round(T, x)` for a fixed-width `T` take the integer-valued pair from
+step 8's word functions and add the two words as integers, after a range
+test on the pair that is exact at the type's limits; no `BigFloat` and,
+for `Int32` from `Float32` words, no integer wider than 32 bits. That is
+the word function both carriers use. The check and the `InexactError`
+above stay in the host carrier's method. Test both sides of `±2^31` and
+`±2^63`.
 
 **Test first.** Keys `convert/Int64 of a fraction throws InexactError/*`,
 `convert/convert(Int, x) of a fraction throws InexactError/*`,
@@ -854,6 +915,14 @@ record random draws (confirm in `subjects.jl`).
    `sin(Inf)` throws `DomainError` in `Base`, `tan(Inf)` and `cos(Inf)`
    too, so keep them. `acosh(0.5)` throws in `Base`: keep.
 
+By D24 the domain check and its `throw` are written in the carrier
+method of `Double32` and `Double64`, not in the kernel. A kernel returns
+NaN for an argument outside its domain; the device carrier returns that
+NaN. So item 3 moves each check outward where it now sits inside a
+kernel, in a `move` commit, before the message is changed. The message
+is a constant string: an interpolated one allocates and cannot be
+compiled for a device (G7).
+
 **Test first.** Keys `misc/@via_df32 returns Float32…`,
 `misc/csc and sec are Base methods/*`. Add: `e.val === x` for one site
 per file.
@@ -903,9 +972,17 @@ throw are unchanged if they record only the exception type.
    `arith/rounding.jl`: each becomes a parametric method, in `move`
    commits proved by the corpus.
 
+**Device steps (D30).** M1 to M3, M4a, and M5a are in by here. Their
+keys are Stage 1 keys: the grid of binary operations over special,
+extreme, and top-binade operands; the special-value table; `trunc`,
+`floor`, `ceil` at heads of `2^p` and above. The word suites
+(`test/eft32.jl`, `test/pair32.jl`) pass twice, the second time under
+`set_zero_subnormals(true)` with the floor of `2^-78`.
+`test/gpu32/status.txt` reproduces the survey and is enforced.
+
 **Gate 1.** No Stage 1 key in `broken.txt`. Aqua passes without
 exclusions. The corpus diff since Gate 0 equals the union of the
-predictions of steps 2 to 14; write that list into `checkpoint.md` and
+predictions of steps 2 to 14 and of M4a and M5a; write that list into `checkpoint.md` and
 tick each against `git diff --stat`. Tag `2.0.0-alpha.1`.
 
 ## 6. Stage 2: text
@@ -1141,6 +1218,33 @@ Subtraction as "Algorithm 6 reworked" needs an argument, not a comment:
 `x − y = x + (−y)` and negation is exact, so the bound carries over if
 the code is Algorithm 6 applied to `(−yhi, −ylo)`. Check that it is.
 
+**Amended by D29 and D30.** By this step the operators already call the
+total forms (M4a, in Stage 1): the guard that cost G1 is gone, G4 and G5
+are closed, and the head sum of addition is `two_sum_ord`. What remains
+for the audit is M4b and M5b of `gpu32_meld.md`, done before the
+docstrings are written so that the audit lands on the kernels that stay.
+
+1. The trailing-underscore variants are the cores. State that and drop
+   the suffix (`move`).
+2. Rewrite each core by the contraction rule: a product whose error is
+   wanted is a `two_prod`; a product that is only added is an operand of
+   `fma`. `mul_dddd_dd` (`t1 = xhi*ylo; t2 = xlo*yhi; t = t1 + t2`) is
+   the first. One `fix` and one pull request per kernel. An `fma` in
+   place of a product and a sum is not the cited algorithm verbatim; the
+   docstring says what is implemented and the tier follows the table
+   above.
+3. `sqrt`, `cbrt`, `hypot`, `fma`, `ldexp`, `frexp`, and integer powers
+   become total word functions (M5b); `cbrt` loses its `Float64`
+   constant (G6).
+
+Predicted corpus change: results in the last bit where a kernel is
+rewritten, on all three types, and nothing else. Property P-CONTRACT (no
+`fmul` whose only use is an `fadd` or `fsub` in a kernel's optimized IR)
+is added first with the present offenders listed, and the list empties.
+Benchmark: host arithmetic no slower than `release-1.13`. NEWS: "Results
+of `*`, `inv`, `hypot`, and `cube` may differ from 1.x in the last bit;
+they now agree between a CPU and a GPU."
+
 **Review.** A second person, or a second session given only the paper
 and the kernel, repeats the comparison for `+`, `*`, `/`. Close the
 *confirm* item on the `5u²` multiplication bound here with the citation.
@@ -1158,6 +1262,12 @@ in `core/reflection.jl`; `2^-969` for `Double64`. Move `precision`,
 `eltype` (delete: `Base` supplies it), and the `@eval` at
 `type.jl:175` there. Route tests use it as the lower end of the
 `forward` metric.
+
+By D25 there is a second method,
+`floatmin_full(::Type{DoubleFloat{F}}, mode::Symbol)`, for `mode === :flush` returning
+`ldexp(floatmin(F), 2precision(F))`: `2^-78` for the `Float32` pairs, the
+threshold on a device that flushes subnormals to zero. The word suites
+run under `set_zero_subnormals(true)` with this value as their lower end.
 
 ### Step 24 — Scalar families as routes (W3.4)
 
@@ -1203,7 +1313,7 @@ input. Record it in the route's `source`.
 | `log` | The MPFR `ccall`s (`explog.jl:296–355`) are a route of their own, tier `sampled` or `exact` rounding of an MPFR result; say which |
 | `trig` | The `Float128` arms stay as routes with the precondition "representable in `Float128`" until steps 29–33 |
 | `arctrig` | Fifteen `@eval` methods become five parametric ones |
-| `double32`, `widened` | "Computed in `Double64`" is a route: `x -> DoubleFloat{F}(f(Double64(x)))`, narrowing by step 3 |
+| `double32`, `widened` | "Computed in `Double64`" is a route: `x -> DoubleFloat{F}(f(Double64(x)))`, narrowing by step 3. By D21 and D22 the `Float64` route of `double32.jl` (`_double32_exact`, `_double32_split`) stays and is declared the same way; no `Double32` result changes for the device's sake. Where a family gains a word kernel for `GPUDouble32` (M8, M9, M11), that kernel is also listed for `Double32` only if it passes the family's benchmark gate there |
 | `complex` | 955 lines; convert only what has a branch chain, leave algebraic compositions as plain methods with the weakest-tier rule |
 
 **Done per family.** Its file reads top to bottom as constants, kernels,
@@ -1222,7 +1332,9 @@ a range literal.
 kernels where P-IDENT passes on every admitted corpus input; the eleven
 candidates are listed in apothecary §7.5. `arith/batchops.jl` and
 `batch/double32.jl` keep their places; add them to the tree listing in
-`apothic.md` §3.1.
+`apothic.md` §3.1. This is also M13: a bounded `Double32` batch kernel is
+retired only when the family's word kernel subsumes it with the same
+bits on its range.
 
 **Corpus.** Unchanged for every batch subject.
 
@@ -1258,8 +1370,19 @@ deprecated; one that is used is documented.
 
 Doctests are written now, after Gate 2, and run in the docs build.
 
+**Device steps (D30).** M4b, M5b, M6, M7, M8, and M13 are in by here.
+`GPUDouble32` is exported and has its docstring; so has `devicecheck`.
+`@gpu32_str` is exported with it (D31). Its host contract is in: P-ORD,
+conversion, `hash`, and P-TXT with `repr` as `gpu32"…"` (criterion
+9 (f)).
+
 **Gate 3.** Release criteria 2, 3, 4 of apothecary §13.
-`checkdocs = :exports` passes. Tag `2.0.0-beta.1`.
+`checkdocs = :exports` passes. For the device carrier: criterion 9 (a) to
+(c) for arithmetic, exponentials, and logarithms, with P-DEVICE on the
+CUDA control; and the report of one `devicecheck` run on a device that
+has no `Float64` is committed. If that report departs from the machine
+model of `gpu32_meld.md` §2 (L0), the departure is resolved in the word
+layer before the tag, since the tag fixes the cores. Tag `2.0.0-beta.1`.
 
 ## 8. Stage 4: structure
 
@@ -1406,16 +1529,26 @@ One `copyto!` method on `Broadcasted` in `batch/broadcast.jl`
 the eleven kernels and the invalidations job shows no rise. Otherwise
 the file is not created and nothing else changes.
 
-**Gate 4.** Release criteria 5, 6, 7. Tag `2.0.0-beta.2`.
+**Device steps (D30).** M9, M11, and M12 are in by here: every family.
+
+**Gate 4.** Release criteria 5, 6, 7. For the device carrier: criterion
+9 (a) to (c) for the whole device set, and the gating floors of
+`gpu32_meld.md` §5.2 on the CUDA control. Tag `2.0.0-beta.2`.
 
 ## 9. Stage 5
 
 ### Step 40 — Release candidate
 
-As `apothic.md` Stage 5, W5.1 to W5.7, with three additions from this
-document: the rows N1–N10 are in the ledger and marked done; rulings
-D17–D20 are recorded in apothecary §2; `apoth_remains.md` and this file
-leave `docs/` with the other scaffolding (W5.7).
+As `apothic.md` Stage 5, W5.1 to W5.7, with four additions from this
+document: the rows N1–N10 are in the ledger and marked done, and G1–G8
+with them; rulings D17–D31 are in apothecary §2 and are checked against
+the released behaviour (W5.5);
+M10 and M14 are done, which is to say `GPUDouble32` is qualified on a
+device without `Float64` on the candidate commit by release criterion 9
+(d) and (e), the record is under `docs/reports/device/`, and the
+generated support table names each qualified back end with that record;
+`apoth_remains.md`, this file, and the four GPU documents leave `docs/`
+with the other scaffolding (W5.7).
 
 ## 10. Risks specific to this sequence
 
@@ -1429,6 +1562,10 @@ leave `docs/` with the other scaffolding (W5.7).
 | `_shortest` is not minimal | 16 | Promise round-trip and a length bound, not minimality |
 | `methods(routes)` reflection is fragile | 21 | Prototype first; registry tuple checked against `methods` as the fallback |
 | PrecompileTools conflicts with "standard libraries only" | 37 | Decide between amending criterion 6 and plain `precompile` statements |
+| Total operators change `Double64` results beyond the predicted cases, or slow `Double64` (the guarded form was measured for `Double32` only: 7 to 58% faster) | M4a | One kernel per pull request; the grid test of M3 is written first and the corpus diff is read against it |
+| The select-only rounding functions are slower on the host than the branching ones | 8 | Benchmark both; the guarded pattern of the operators is available, with the same bits |
+| 2.0 waits on a device without `Float64` | 27, 40 | Gate 3 requires the first probe run there; start looking at M1. The criterion is not met by a device that has `Float64` |
+| The trigonometric reducer (M9) is the last new numerical code before Gate 4 | 28–33 | Its sizes are fixed at M7; its reference reducer is written first |
 
 ## 11. What was run for this document
 

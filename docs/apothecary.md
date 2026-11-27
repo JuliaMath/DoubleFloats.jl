@@ -57,11 +57,17 @@ Four laws follow.
 | R6 | The source tree is rearranged first (D15), as `move` commits proved bit-identical by the golden corpus, so every later change lands in its final file. |
 | R7 | The pair constructor writes `lo = 0` when the sum is non-finite (D16). No function may read the low word of a non-finite value; D1 is unaffected. |
 | R8 | Every remaining recommendation is accepted (2026-11-25): D1–D5, D7–D10, D12, and D13 are ruled at the option the table of §2.2 lists as chosen. |
+| R9 | The recommendations of `gpu32_meld.md` §7 are accepted (2026-11-27): D21–D29 are ruled as the table of §2.2 lists. Devices that compute only in 32-bit floats are served by a second carrier, `GPUDouble32`, over word kernels shared with `Double32`. |
+| R10 | The device carrier gates 2.0 (D30, 2026-11-27). 2.0 is not released until `GPUDouble32` meets release criterion 9 of §13, which includes qualification on hardware that has no `Float64`. |
+| R11 | `GPUDouble32` has a string macro, `@gpu32_str` (D31, 2026-11-27), so D4 holds for it as for the other scalar types. |
+| R12 | The recommendations of `apoth_completing.md` §3.1 are accepted (2026-11-27): D17–D20 are ruled as the table of §2.2 lists. |
 
 ### 2.2 Ruled by question
 
-No ruling is open. The sections below cite these by their D numbers. The
-last column names the items each one governs.
+No ruling is open. The sections below cite these by their D numbers.
+The last column names the items each one governs. D14–D16 are R5–R7.
+D17–D20 are stated in full in `apoth_completing.md` §3.1, and D21–D31,
+with their evidence, in `gpu32_meld.md` §7.
 
 | # | Question | Chosen | Rejected alternative | Affects |
 |:--|:--|:--|:--|:--|
@@ -78,6 +84,21 @@ last column names the items each one governs.
 | D11 | Minimum Julia | Ruled: see R4 | | W1.10, W3.5 |
 | D12 | Deprecated names | Kept through 2.x with `depwarn`, removed in 3.0 | Removed at 2.0 | §9 |
 | D13 | Sample sizes | 10⁶ per scalar route in the report job, 10⁴ in CI | Other | §6.3 |
+| D17 | The name `normalize` | No public pair-normalizing function: the constructor normalizes. The source's `normalize(x, y)`, which scales two values to unit hypotenuse, becomes internal `_unit_pair`; `normalize` stays as a deprecated alias through 2.x | Keep `normalize` public | §9, W1.3, W4.7 |
+| D18 | Values built from tuples of words | `convert` from a tuple and comparison with tuples are removed; the tuple constructors become the internal `pack` | Keep them public | §3.3, W1.3 |
+| D19 | `DoubleFloat(::Integer, ::Integer)` | Removed; `Double64(x) + y` says it | Keep | §3.3, W1.3 |
+| D20 | Default tolerance of `isapprox` | `Base`'s rule, `sqrt(eps(T))` of the looser type, by deleting the package's methods | A tolerance of the package's own | §4.1, W1.7 |
+| D21 | Scalar route of `Double32` | Its present routes stay, the `Float64` route included | Native `Float32` route on the CPU | §9 |
+| D22 | The `Float64` route of `Double32` | A declared route, scalar and batch | Remove it | §7, W3.3, W3.4 |
+| D23 | Support wording | `GPUDouble32`: native, `Float32` words only. `Double32` unchanged | One wording | §9 |
+| D24 | Domain errors on a device | `GPUDouble32` is total and returns NaN; `Double32` throws | Throw on the device | §3.5, §4.5 |
+| D25 | Results below full precision on a device | Lattice bound; the floor depends on the device's underflow mode | One floor; emulated gradual underflow | §3.4, §3.5 |
+| D26 | One type or two for devices | Two carriers over one word layer | One type | §3.5, §9 |
+| D27 | Exact packing below the floor on a device | Deferred; the exact oracle is host test code | On the device from the start | §3.5 |
+| D28 | `KernelAbstractions` | Weak dependency, for the device probe | Hard dependency | §8.2 |
+| D29 | Do the arithmetic corrections found for devices reach `Double64` | Yes, through the shared kernels | Separate `Float32` kernels | §6.2, §6.4, G1–G6 of §12 |
+| D30 | Does the device carrier gate 2.0 | Yes, for the device set: every real function `Double32` has: arithmetic, comparison, conversion, rounding, `sqrt`, `cbrt`, `hypot`, `fma`, powers with integer and with real exponents, the exponential and logarithm families, the trigonometric functions and their π forms, the inverse trigonometric functions, the hyperbolic functions and their inverses, and the reciprocal forms of each. All families gate; none is deferred. Complex functions, special functions, random numbers and linear algebra on the device, and `Double16` are outside it: no route is declared for them, `guarantee` reports none, and where one of `Base`'s generic methods happens to run it is unqualified | Ships when ready, in 2.0 or a later 2.x; or gates for arithmetic, exponentials, logarithms, and the circular functions only | §11, §13 |
+| D31 | Text form of `GPUDouble32` | A string macro `@gpu32_str`; digits as `Double32`; `repr` is `gpu32"…"` | `repr` as `GPUDouble32(df32"…")`, no new name | §3.5, §5.1, §9 |
 
 R3 bounds the largest cost in the plan: each of W4.1 and W4.3–W4.5 either
 passes its gate or is deferred without blocking 2.0.
@@ -142,6 +163,38 @@ Derivation of `floatmin_full`: a value with leading bit `2^e` has its 106th
 bit at `2^(e−105)`, representable in `Float64` only when `e − 105 ≥ −1074`.
 The Technical Guide (about `4e-292`) and the Accuracy Report (`2^-970`) are
 brought to this one value (F5).
+
+For the `Float32` pair types the same rule gives `2^-102`. It assumes
+gradual underflow: at that head the low word is subnormal. On a device
+that flushes subnormals to zero the whole low word must be normal and the
+threshold is `floatmin(F) · 2^2p`, `2^-78` (D25; *verified* by emulation,
+`gpu32_meld.md` §3.0). `floatmin_full(T)` returns the gradual value;
+`floatmin_full(T, :flush)` the other; `devicecheck` reports which a device
+needs. The second form is host code, used by tests and reports; it is
+never called on a device.
+
+### 3.5 The device carrier (D26)
+
+`GPUDouble32 <: MultipartFloat` holds two `Float32` words in the layout of
+`Double32` and obeys the invariant of §3.1. It exists so that code compiled
+for a device with no `Float64` has a type whose every method uses `Float32`
+words and 32-bit integers alone. The two carriers differ in contract, not
+in arithmetic:
+
+| | `Double32` | `GPUDouble32` |
+|:--|:--|:--|
+| Arithmetic | The shared word kernels | The same kernels; equal words for equal inputs |
+| Domain error | Throws (§4.5) | Returns NaN (D24) |
+| Mixing with other types | §4.4 | `Float32`, `Bool`, fixed-width integers only; anything else is a `MethodError` |
+| Elementary functions | Routes of §7, which may compute in `Float64` (D21, D22) | Native routes only |
+| `widen` | `Double64` | Itself |
+| Text, `hash`, `BigFloat`, checked integer conversion | Yes | On the host only. Digits are those of §5 for the same words; `repr` is `gpu32"…"` (D31) |
+| Conversion to an integer on a device | | Saturating, with a status form; no exception path |
+
+The special values are canonical: a zero or non-finite value has `lo = +0`.
+Conversion between the carriers moves the words. Design, evidence, and
+plan are in `gpu32_meld.md`; nothing else in this document changes for it
+except where a section says so.
 
 ## 4. The Base contract
 
@@ -373,6 +426,14 @@ flagged `identical` return the scalar bits. Other batch kernels may round
 differently and say so in their route. *Confirm* on a target without
 hardware FMA that results match, and record the cost there.
 
+A back end that compiles for a device may fuse `a*b + c` where the source
+wrote two operations; today that makes `*` differ from the CPU on 17% of
+`Double32` inputs (G2 of §12). So determinism has a rule in the source:
+every product that feeds a sum is written as `fma`, or is an error-free
+product whose result has two uses. With that rule the word kernels return
+the same bits on the CPU and on the device tested (`gpu32_meld.md` §9),
+for `Double32` and `GPUDouble32` alike.
+
 ## 7. Routes
 
 ### 7.1 The record
@@ -576,11 +637,13 @@ Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 [weakdeps]
 GenericLinearAlgebra = "14197337-ba66-59df-a3e3-ca00e7dcff7a"
 GenericSchur = "c145ed77-6b09-5dd9-b285-bf645a82121e"
+KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 Quadmath = "be4d8f0f-7fa4-5f49-b795-2f01399ab2dd"
 SpecialFunctions = "276daf66-3868-5448-9aa4-cd146d93841b"
 
 [extensions]
 DoubleFloatsGenericLinearAlgebraExt = ["GenericLinearAlgebra", "GenericSchur"]
+DoubleFloatsKernelAbstractionsExt = "KernelAbstractions"
 DoubleFloatsQuadmathExt = "Quadmath"
 DoubleFloatsSpecialFunctionsExt = ["SpecialFunctions", "Quadmath"]
 ```
@@ -599,6 +662,10 @@ calls `Float128` (§8.1).
   stay in the core.
 - The Quadmath extension holds conversion to and from `Float128` and the
   promotion rule of §4.4.
+- The KernelAbstractions extension (D28) holds `devicecheck(backend)`, the
+  probe that establishes a device's arithmetic, and nothing numerical. No
+  device package is a dependency of any kind; CUDA, Metal, and GPUCompiler
+  appear only in `test/gpu32/Project.toml`.
 - Each extension has a `PrecompileTools` workload (C17).
 - Compat lower bounds are raised to versions tested on current Julia;
   standard libraries get compat entries; the nonstandard `desc`, `keywords`,
@@ -638,14 +705,23 @@ which is why ranges are transcribed into the manual by hand.
 - `@inline` is kept where a benchmark shows it matters.
 - One formatter configuration, applied once in its own commit.
 - The misplaced algorithm comment inside `sub_dddd_dd` is repaired (F12).
+- In a word kernel, a product that feeds a sum or difference is written
+  `fma`, or is the product of a `two_prod` (§6.4). A bare `a*b + c` is a
+  defect: a device compiler may fuse it and change the result.
+- A kernel generic in the word type has no bare floating literal: `0.5`
+  is a `Float64` and widens a `Float32` computation. Write `F(0.5)`, or
+  `0.5f0` in `Float32` code. Julia has no hexadecimal `Float32` literal;
+  a power of two is `Float32(0x1p-32)`, which folds to a constant.
+- Selection in a total word function is by `ifelse`. A branch on data
+  belongs to route selection.
 
 ## 9. Surface
 
 | Disposition | Names |
 |:--|:--|
-| Exported | `DoubleFloat`, `Double64`, `Double32`, `Double16`, `ComplexDF64`, `ComplexDF32`, `ComplexDF16`, `@df64_str`, `@df32_str`, `@df16_str`, `HI`, `LO`, `HILO`, `ulp`, `square`, `cube`, `add2`, `sub2`, `mul2`, `div2`, `agm`, `agm1` |
-| Public, qualified | `simdmap!`, `simdmap`, `guarantee`, `route`, `isnormalized`, `floatmin_full`, `showtyped`, `stringtyped`, `intpart`, `fracpart`, `randpm`, `normalize`, `⊕`, `⊖`, `⊗`, `⊘` (D9), `MultipartFloat` |
-| Deprecated, removed in 3.0 (D12) | `nan`, `inf`, `posinf`, `neginf` → `T(NaN)`, `T(Inf)`, `T(-Inf)`; `showall` → `print`; `isposinf`, `isneginf` → comparison with `Inf`; `@via_df64`, `@via_df32` → the broadcast they expand to |
+| Exported | `DoubleFloat`, `Double64`, `Double32`, `Double16`, `GPUDouble32` (D26, D30), `ComplexDF64`, `ComplexDF32`, `ComplexDF16`, `@df64_str`, `@df32_str`, `@df16_str`, `@gpu32_str` (D31), `HI`, `LO`, `HILO`, `ulp`, `square`, `cube`, `add2`, `sub2`, `mul2`, `div2`, `agm`, `agm1` |
+| Public, qualified | `simdmap!`, `simdmap`, `guarantee`, `route`, `isnormalized`, `floatmin_full`, `showtyped`, `stringtyped`, `intpart`, `fracpart`, `randpm`, `⊕`, `⊖`, `⊗`, `⊘` (D9), `MultipartFloat`, `devicecheck` (D28) |
+| Deprecated, removed in 3.0 (D12) | `nan`, `inf`, `posinf`, `neginf` → `T(NaN)`, `T(Inf)`, `T(-Inf)`; `showall` → `print`; `isposinf`, `isneginf` → comparison with `Inf`; `@via_df64`, `@via_df32` → the broadcast they expand to; `normalize(x, y)` → no public replacement (D17) |
 | Document or remove (W3.6) | `fmod`, `sld`, `tld`, `signs`, `spread`, `isnonzero`, `ispositive`, `isnegative`, `isnonpositive`, `isnonnegative`, `isfractional`, `isnormal`, `issquare` |
 
 `HI`, `LO`, and `HILO` keep their capitals: `lo` and `hi` are the customary
@@ -661,6 +737,7 @@ given a docstring with a tested example or removed.
 | `Double64` | Native | Native routes |
 | `Double32` | Native | Native on listed routes; otherwise computed in `Double64` |
 | `Double16` | Native | Computed in `Double64` |
+| `GPUDouble32` | Native, `Float32` words only | Native routes, `Float32` words only, for every real elementary function (D30); never a wider computation. Complex and special functions are unqualified: no route is declared. Qualified back ends are listed in the generated table (D23) |
 
 **Random numbers.** `rand(rng, T)` is uniform on `[0, 1)` over the grid
 `2^-2p`, built as `DoubleFloat(u₁, 2^-p · u₂)` from two uniform draws of `F`
@@ -736,7 +813,11 @@ is done when its property or gate passes in CI.
 | W1.9 | `Aqua.test_all`; resolve 12 ambiguities; review `Base.lerpi` and `clamp` methods for piracy | `test/aqua.jl` | C16 |
 | W1.10 | CI on `main`, Julia 1.12 and current; compat bounds; untrack `docs/build*` | `.github/`, `Project.toml`, `.gitignore` | F9, F10 |
 
-Gate: conformance suite and Aqua pass on the full matrix.
+| M1–M3 | Device probe, survey file, and harness; error-free transformations with stated ranges; exact oracle and special-value table | `ext/`, `test/gpu32/`, `src/eft/`, `test/support/` | D25, D27, D28 |
+| M4a, M5a | Total `+ * /` on words; `trunc`, `floor`, `ceil`, `round` on the exact pair; integer conversion without `BigFloat` | `src/arith/` | G3, G4, G5 |
+
+Gate: conformance suite and Aqua pass on the full matrix; the word suites
+pass with gradual underflow and with subnormals flushed.
 
 ### Stage 2 — 2.0-alpha 2: text
 
@@ -763,8 +844,13 @@ Gate: P-TXT passes.
 | W3.7 | Reports with provenance, metrics, raised sample sizes; `floatmin_full`; support-level table | `docs/reports/` | F5, F7, F11 |
 | W3.8 | Manual re-layered; `make.jl` simplified; history to `NEWS.md` | `docs/` | F8, F9 |
 
+| M4b, M5b | Contraction-closed cores; `sqrt`, `cbrt`, `hypot`, `fma`, `ldexp`, `frexp`, integer powers as total word functions | `src/arith/` | G2, G6 |
+| M6–M8, M13 | `GPUDouble32`; generated `Float32` constants; exponentials and logarithms on words; `Double32`'s `Float64` route declared | `src/core/`, `gen/`, `src/elementary/` | G1, G8, D22 |
+
 Gate: docs build with `checkdocs = :exports` and doctests; every route
-passes its properties; no scalar benchmark regresses beyond noise.
+passes its properties; no scalar benchmark regresses beyond noise;
+criterion 9 parts (a) to (c) hold for what has landed; `devicecheck` has
+run on a device without `Float64` and its report is in the repository.
 
 ### Stage 4 — 2.0-beta 2: structure
 
@@ -780,18 +866,24 @@ passes its properties; no scalar benchmark regresses beyond noise.
 | W4.6 | Extensions; error hints; precompile workloads | C17, D7 |
 | W4.7 | Reduced exports; deprecations with `depwarn` | §9 |
 | W4.8 | Transparent broadcast path, if P-IDENT holds everywhere | D8 |
+| M9 | Trigonometric reduction and `sin`, `cos`, `sincos`, `tan` on words, to the sizes the worst-case search and both certificates fixed | G8 |
+| M11 | π forms, inverse trigonometric, hyperbolic and inverse hyperbolic functions, and the reciprocal forms, on words | G8 |
+| M12 | Powers with a real exponent, with a three-word logarithm and their own bound | G8 |
 
 Gate: `string`, `sinpi`, and `cospi` do not call `Float128`; every other
 core route that does is on the retained list of R3 with its gate results
 recorded; `using DoubleFloats` loads only standard libraries, and Quadmath
 if that list is not empty; first-call time for each documented entry point is under
-half a second.
+half a second; criterion 9 parts (a) to (c) hold for the whole device set of D30
+and P-DEVICE passes on the CUDA control.
 
 ### Stage 5 — 2.0-rc
 
 Upgrade guide with one before-and-after line per behaviour change;
 `NEWS.md`; dependents tested against the candidate; the *confirm* items of
-this document closed.
+this document closed; the hardware qualification of the device carrier
+(M10) run on the candidate commit and its record committed; the manual
+page and generated support table for devices (M14).
 
 ## 12. Ledger
 
@@ -834,6 +926,14 @@ Verified defects, their remedy, and where it lands.
 | C15 | 29 of 67 exports undocumented | §9 | W3.6 |
 | C16 | 12 method ambiguities | Aqua | W1.9 |
 | C17 | First matrix `exp` takes 1.5 s | §8.2 | W4.6 |
+| G1 | Operators are 13 to 21 times slower on a device than their own kernels | `gpu32_meld.md` §3.2 | M4a, M6 |
+| G2 | CPU and device differ in the last bit (`*` on 17% of `Double32` inputs) | §6.4 | M4b |
+| G3 | `trunc`, `floor`, `ceil` wrong when the head is an integer of at least `2^p` and the low word has a fraction | `gpu32_meld.md` §3.2 | M4a |
+| G4 | `*` returns NaN where the product overflows | Same | M4a |
+| G5 | `+` returns NaN for a finite sum in the top binade | Same | M4a |
+| G6 | `round` and `cbrt` of a `Double32` compute through `Float64` literals | Same | M4a, M5b |
+| G7 | Interpolated `DomainError` messages do not compile for a device | §4.5 | W1.7 |
+| G8 | No `Double32` elementary function is free of `Float64` | §3.5 | M6–M12 |
 
 ## 13. Release criteria
 
@@ -853,3 +953,29 @@ Verified defects, their remedy, and where it lands.
 7. No scalar or batch benchmark is slower than 1.13.3 beyond noise, except
    where a correctness fix requires it and the upgrade guide says so.
 8. Every *confirm* item is closed, and every ruling in §2.2 is recorded.
+
+9. The device carrier (R10, D30). For every `GPUDouble32` method of the
+   device set of D30:
+   (a) its compiled code holds no type wider than `Float32`, no
+   allocation, no dynamic call, and no throw (P-F32);
+   (b) its words meet the bound of its route against the exact
+   reference, with gradual underflow and with subnormals flushed; and
+   wherever `Double32` calls the same word function, which is all of
+   arithmetic, the two carriers return equal words;
+   (c) the device returns the host's words on the CUDA control (P-DEVICE);
+   (d) on at least one device that has no `Float64`: `devicecheck`
+   establishes the machine model, P-DEVICE passes, and the accuracy
+   suite meets every route's bound. The run is on the release-candidate
+   commit and its record (device, driver, package and compiler versions,
+   the probe's report, counts, largest errors, throughput) is committed
+   under `docs/reports/device/`;
+   (e) the performance floors of `gpu32_meld.md` §5.2 marked *gating*
+   hold, and every other budget there is measured and published;
+   (f) on the host the type meets criteria 1 and 3 as the other three do:
+   P-ORD, the conversion properties, P-TXT, `hash` consistent with
+   `isequal`, a docstring with a doctest, and `guarantee(f, GPUDouble32)`
+   for every function of the device set.
+
+A criterion that cannot be evaluated is not met. If no device without
+`Float64` is available for (d), 2.0 waits; the criterion is not replaced
+by a run on a device that has `Float64`.

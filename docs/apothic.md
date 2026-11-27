@@ -148,7 +148,12 @@ only the layers above it in the table.
 | 10 | Random | `random/` | `rand`, `randn`, `randpm` | |
 | 11 | Matrices | `linalg/` | Compensated products, matrix functions not needing Schur | residual |
 | 12 | Surface | `DoubleFloats.jl`, `deprecated.jl` | Exports, `public`, deprecations | |
-| | Extensions | `ext/` | Schur-based linear algebra, special functions, `Float128` | |
+| | Extensions | `ext/` | Schur-based linear algebra, special functions, `Float128`, the device probe | |
+
+The device carrier `GPUDouble32` (apothecary §3.5) adds no layer. Its
+struct is in `core/`, its word kernels are the tuple kernels of `eft/`,
+`arith/`, and `elementary/`, and its methods are one line each in the
+layer of the function they define (§4.8).
 
 Three observations fix the order.
 
@@ -208,13 +213,15 @@ src/
     quotients.jl           least-error division helpers
   core/
     type.jl                MultipartFloat, DoubleFloat, unsafe_double, aliases
+    gpudouble32.jl         GPUDouble32, unsafe_gpudouble, words, pack (its text and @gpu32_str are in io/)
     constructors.jl        normalizing pair constructor; from Real
-    accessors.jl           HI, LO, HILO, isnormalized, normalize
+    accessors.jl           HI, LO, HILO, isnormalized
     reflection.jl          precision, eps, ulp, floatmin, floatmin_full, floatmax
     predicates.jl          iszero, isnan, isinf, isinteger, signbit, ...
     specialvalues.jl       zero, one, typemin, typemax
   arith/
     kernels.jl             add_dddd_dd, mul_dddd_dd, dvi_dddd_dd, ... on tuples
+    totals.jl              add_w, mul_w, div_w, floor_w, round_w, pack_w: total on every input
     operators.jl           +, -, *, /, inv, sqrt, cbrt, ^ on DoubleFloat and mixed
     fma.jl
     rounding.jl            floor, ceil, trunc, round, modf, intpart, fracpart
@@ -235,6 +242,7 @@ src/
     double.jl              two-word constants
     triple.jl              three-word type and constants used for reduction
     tables.jl              coefficient tables built in BigFloat at load
+    generated32.jl         Float32 tables as bit patterns, written by gen/constants32.jl
   elementary/
     exp.jl                 exp, exp2, exp10, expm1
     log.jl                 log, log2, log10, log1p
@@ -264,7 +272,10 @@ src/
     matmul.jl              compensated products
     matfun.jl              matrix functions without a Schur form
     sylvester.jl
+gen/
+  constants32.jl           generator of constants/generated32.jl, with its certificates
 ext/
+  DoubleFloatsKernelAbstractionsExt/     devicecheck
   DoubleFloatsGenericLinearAlgebraExt/   eigen, schur, svd, Schur-based matrix functions
   DoubleFloatsSpecialFunctionsExt/       erf, gamma, Bessel, ellipk
   DoubleFloatsQuadmathExt/               Float128 conversion and promotion
@@ -278,6 +289,7 @@ test/
   gate.jl                  the R3 gate harness
   layering.jl  quality.jl  (Aqua, JET, ExplicitImports)
   unit/                    the present per-topic files
+  gpu32/                   Project.toml (device packages), specials.toml, status.txt, device suites
 benchmark/
   benchmarks.jl            the suite, in the layout PkgBenchmark expects
   compare.jl               runs the suite against two versions on one machine
@@ -310,7 +322,7 @@ by `move` commits before any content changes.
 | `prearith/divrem.jl` | `arith/divrem.jl` | |
 | `arithmetic/fma.jl` | `arith/fma.jl` | |
 | `arithmetic/modpi.jl` | `elementary/reduce.jl` | |
-| `arithmetic/normalize_hypot.jl` | `core/accessors.jl` (`normalize`), `arith/hypot.jl` | *split* |
+| `arithmetic/normalize_hypot.jl` | `arith/hypot.jl` (with `_unit_pair`, formerly `normalize`, D17) | |
 | `arithmetic/complex/pow.jl` | `elementary/complex.jl` | |
 | `doubletriple/double_consts.jl` | `constants/double.jl` | |
 | `doubletriple/triple*.jl` | `constants/triple.jl` | three files become one |
@@ -400,6 +412,9 @@ for types owned by this one. None defines a new name.
 | Unit | `test/unit/*.jl` | The present per-topic tests | Every CI run |
 | Report | `docs/reports/*.jl` | Regenerates accuracy and benchmark reports at 10⁶ | Scheduled |
 | Downstream | CI job | Dependents' own tests against the branch | Scheduled and on release candidates |
+| Words | `test/eft32.jl`, `test/pair32.jl` | Error-free identities in their stated ranges; bounds, class, sign of zero, and canonical form of the total operations; guarded equal to select-only; every case again with subnormals flushed | Every CI run |
+| Carriers | `test/conformance/carriers.jl` | `Double32` and `GPUDouble32` return equal words from every shared word function | Every CI run |
+| Device | `test/gpu32/` | P-F32 (no type wider than `Float32` in device IR), P-CONTRACT, P-DEVICE (device words against host words), the survey file | Every CI run: P-CONTRACT, and P-F32 as a walk over `code_typed` into every callee. Device job, each gate, and release candidates: P-F32 on device IR, which is the authority, and P-DEVICE on hardware |
 
 `test/support/reference.jl` holds the single exact reference used by every
 suite: a value's exact `BigFloat` (precision chosen from the words), and
@@ -417,6 +432,7 @@ test process and is replaced by a named helper in `support/`.
 | `invalidations` | current | Already present; kept |
 | `report` | current, scheduled | 10⁶-sample reports with provenance |
 | `downstream` | current, scheduled | Reverse-dependency tests |
+| `device` | current; CUDA and Metal runners; scheduled, at Gates 3 and 4, and on release candidates | `devicecheck`, P-F32 on device IR, P-DEVICE, the budgets of `gpu32_meld.md` §5.2. A skipped runner is an untested configuration and fails the gate it was needed for. Where no runner exists the same suite is run by hand and its record committed |
 
 *Confirm* the macOS architecture question of apothecary §8.1 here: hosted
 macOS runners are ARM, and the present matrix asks for `x64`.
@@ -679,6 +695,42 @@ The 60-line `import Base:` list goes: methods are written `Base.name(...)`
 at the point of definition, which is the current convention and makes each
 file readable alone.
 
+### 4.8 The device carrier
+
+Ruled by D26 to D30 (apothecary R9, R10). The design is `gpu32_meld.md`; this
+section states what it requires of the structure above.
+
+- **One arithmetic.** A function on words, `(F, F) -> (F, F)` on tuples,
+  is the only place an algorithm is written. A carrier method unpacks,
+  calls it, and packs:
+
+  ```julia
+  Base.:+(x::Double32,    y::Double32)    = pack(Double32,    add_g(words(x), words(y)))
+  Base.:+(x::GPUDouble32, y::GPUDouble32) = pack(GPUDouble32, add_w(words(x), words(y)))
+  ```
+
+  `add_g` is `add_w` behind one test for an ordinary result; they return
+  the same bits. The host carrier takes the guarded form and the device
+  carrier the select-only form because each is the fast one there.
+- **Kernels state preconditions; totals decide nothing but class.** This
+  is §3.3's rule for `arith/kernels.jl` extended one step: `kernels.jl`
+  holds the cores, `totals.jl` the forms defined on every input. A family
+  file calls cores inside an interval it has certified.
+- **The `_`-suffixed kernels** (`add_dddd_dd_` and so on), whose purpose
+  W3.2 must state, are the cores. They lose the suffix; the guarded
+  kernels they shadowed are replaced by the totals.
+- **Commit kinds.** Adding `GPUDouble32` and its methods is `add`: no
+  existing result changes. Moving `Double32` and `Double64` operators
+  onto the totals is `fix`, one kernel per pull request, because it
+  changes results (G2 to G5 of the ledger).
+- **Gate.** By D30 (apothecary R10) the carrier gates 2.0. Its steps are
+  rows of the stage tables of §5, and release criterion 9 is what Gate 3,
+  Gate 4, and the release candidate check for it.
+- **Lint.** `test/layering.jl` already forbids upward use. P-F32 is the
+  check that no `GPUDouble32` method reaches a wider type. Device IR is
+  its authority, since text search of CPU IR gives false positives; on a
+  runner with no device compiler it is a walk over `code_typed`.
+
 ## 5. Staging
 
 Six stages. Each ends in a tagged pre-release and a gate. Within a stage,
@@ -733,10 +785,14 @@ Order matters: the invariant first, then what assumes it.
 | W1.7b | fix | `rand` grid of `2^-2p`; `randpm` on `AbstractRNG` | W1.3a | Low word is not always zero; `randpm(Xoshiro(1), Double64)` works | Random streams differ from 1.x |
 | W1.7c | fix | Three-argument `@via_df32` returns `Double32` | | The call's result type | |
 | W1.9 | fix | `Aqua.test_all`; the 12 ambiguities; `lerpi` and `clamp` reviewed for piracy | all above | `test/quality.jl` | |
+| M1–M3 | add | Device probe in its extension, survey file, P-F32 harness; error-free transformations with stated ranges and `two_sum_ord`; exact oracle and special-value table (`gpu32_meld.md` §6) | W0 | The grid and band tests, present failures keyed broken | |
+| M4a, M5a | fix | Total `+ * /`; `trunc`, `floor`, `ceil`, `round` on the exact pair; integer conversion from the pair | M3, W1.2 | The keys of M3 | "Overflowing sums and products return a signed infinity; finite sums near `floatmax` are finite." "`trunc`, `floor`, `ceil` are exact above `2^p`." |
 
 **Gate 1.** No `@test_broken` in `test/conformance/` for Stage 1; Aqua
 passes without exclusions; the corpus diff equals the union of the
-upgrade-guide lines above.
+upgrade-guide lines above; the word suites pass with gradual underflow
+and with subnormals flushed; `test/gpu32/status.txt` exists and may only
+move toward *native*.
 
 Risk in this stage: W1.3a adds a `two_sum` to a constructor that may sit on
 a hot path in client code. W0.8 removes it from every internal path
@@ -774,6 +830,10 @@ earlier would all be rewritten.
 | W3.7 | add | Report scripts read routes; provenance header; sizes per D13; `floatmin_full`; generated support table | W3.3 | Reports regenerate from a clean checkout with one command |
 | W3.6 | add | Docstrings and doctests for every exported and public name; each name in the last row of apothecary §9 documented or removed | W3.5b | `checkdocs = :exports` passes |
 | W3.8 | move | Manual in four layers; tables generated from routes; `make.jl` reduced; history to `NEWS.md`; planning notes out of the published path | W3.7 | Docs build with no `warnonly` |
+| M4b, M5b | fix | Contraction-closed cores, one per pull request, inside W3.2; `sqrt`, `cbrt`, `hypot`, `fma`, `ldexp`, `frexp`, integer powers as total word functions | W3.2 | P-CONTRACT empty; host words equal device words on the CUDA control |
+| M6 | add | `GPUDouble32`: type, contract, arithmetic methods, carriers suite (§4.8) | M4b | P-F32 for every arithmetic method; equal words from both carriers |
+| M7, M8 | add | Generated `Float32` constants with certificates; exponentials and logarithms on words | M6, W3.4 | Every route within its bound under both underflow modes; no MPFR reachable |
+| M13 | move | `Double32`'s `Float64` route declared (D22), inside W3.3 | W3.3 | Corpus unchanged |
 
 The order of families in W3.4 is by independence: `exp` and `log` are used
 by the others, so converting them first means later families call entry
@@ -787,6 +847,11 @@ That fallback is recorded per family in the route's source comment and is
 a defect to retire, not a design.
 
 **Gate 3.** Release criteria 2, 3, and 4 of apothecary §13 hold.
+Criterion 9 (a) to (c) holds for arithmetic, exponentials, and
+logarithms. `devicecheck` has run on a device that has no `Float64` and
+its report is committed: a device that departs from the machine model
+changes the cores and the precision floor, and those are settled in this
+stage, not at the release candidate.
 
 ### Stage 4 — 2.0-beta 2: structure
 
@@ -805,6 +870,9 @@ a defect to retire, not a design.
 | W4.6d | add | `PrecompileTools` workload per package and extension | W4.6a, W4.6b | First call of each documented entry point under half a second |
 | W4.7 | drop | Reduced exports; `deprecated.jl` with `depwarn` | W3.6 | Each deprecated name warns once and still works |
 | W4.8 | add | Transparent broadcast path | W3.3 | P-IDENT on every platform and no new invalidations; otherwise not merged |
+| M9 | add | Trigonometric reducer and `sin`, `cos`, `sincos`, `tan` on words, to the sizes M7's search fixed; a `BigFloat` reducer in the tests as reference | W4.0, M7 | Quadrant and remainder each agree with the reference on the worst cases and 10⁶ points per band; every route within its bound |
+| M11 | add | π forms, inverse trigonometric, hyperbolic and inverse hyperbolic functions, reciprocal forms, on words; one pull request per family | M9, W4.2 | Each route within 2.2 under both underflow modes; P-F32; P-DEVICE on the CUDA control |
+| M12 | add | Powers with a real exponent, three-word `log2`, bound derived first | M8, M11 | The derived bound met near both range limits; the special-value table for `^` |
 
 Each gated item is one pull request containing the candidate kernel, its
 route, and the gate output. The pull request is merged either way: if the
@@ -812,7 +880,9 @@ gate passes, the route replaces the `Float128` one; if not, the candidate
 stays in `test/gate.jl` as the measured starting point and the retained
 route gains its precondition.
 
-**Gate 4.** Release criteria 5, 6, and 7 hold.
+**Gate 4.** Release criteria 5, 6, and 7 hold. Criterion 9 (a) to (c)
+holds for the whole device set of D30, and the gating performance
+floors of `gpu32_meld.md` §5.2 hold on the CUDA control.
 
 ### Stage 5 — 2.0-rc
 
@@ -822,6 +892,8 @@ route gains its precondition.
 | W5.2 | `NEWS.md` | |
 | W5.3 | Downstream job run against the candidate; an issue opened on each dependent that fails, with the upgrade-guide line that explains it | No unexplained failure |
 | W5.4 | Every *confirm* item closed: the `5u²` bound, Quadmath platforms, a target without hardware FMA | |
+| M10 | Qualification of `GPUDouble32` on a device without `Float64`, on the candidate commit: `devicecheck`, P-DEVICE, the accuracy suite, the budgets | Criterion 9 (d) and (e); the record is in `docs/reports/device/` |
+| M14 | Manual page for devices; the support table generated from routes and qualification records | Docs build |
 | W5.5 | Rulings in apothecary §2 checked against the released behaviour | No difference |
 | W5.6 | The conformance suite reviewed for extraction as a separate package usable by other number types | A decision, recorded |
 | W5.7 | Scratch documents (`apotheosis*.md`, this file, the `*better.md` notes) moved out of `docs/` or removed, so the repository holds no record of a transition | The goal of §0.1 |
@@ -843,6 +915,9 @@ design lives in the manual and the docstrings, the history lives in
 | Exact mixed comparison allocates | W1.2b | Only the `Rational` and `BigFloat` forms do; `IEEEFloat` and `Integer` forms compare pairs |
 | Stage 2 changes every printed value | Gate 2 | No doctest is written before it |
 | Hidden reliance on unnormalized intermediates | W0.8 | The corpus; any site that changes bits is examined individually |
+| The two carriers drift apart | §4.8 | No arithmetic at carrier level; the carriers suite compares words |
+| Contraction closure changes `Double64` bits across the corpus | W3.2 | D29; one kernel per pull request, so each corpus diff has one cause |
+| 2.0 waits on hardware without `Float64` | Gate 3, W5 | Gate 3 requires the first run of the probe there, two stages before the release candidate; a maintainer's machine suffices |
 
 ## 7. What was measured for this plan
 

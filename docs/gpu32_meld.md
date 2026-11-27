@@ -14,6 +14,11 @@ Where the sources disagree, §1.2 gives the resolution and the reason. This
 document supersedes the three GPU documents for planning; they remain the
 record of their evidence.
 
+**Standing.** Rulings D21 to D29 were made on 2026-11-27, each at the
+option this document recommended, and D30 and D31 the same day: the
+device carrier gates 2.0, and it has a string macro (§7). They are recorded in apothecary §2 (R9, R10).
+What is described below is the design, not a proposal.
+
 ## 0. Reading this document
 
 **Order.** §1 is the synthesis in brief. §2 is the abstraction: seven
@@ -485,7 +490,8 @@ decided. Three levels of strictness, in order of cost:
    clamp to `M` below `B`; emit subnormals by integer bits. It needs
    fixed-width limbs (9 `UInt32` for an input, 18 for a product, 27 for a
    cube). **This is built first as the host oracle of §4** and becomes a
-   device path only by ruling D27.
+   device path only on a later ruling; D27 keeps it out of the first
+   release.
 
 ### 3.3 L3: families
 
@@ -565,7 +571,8 @@ Eight bytes, `isbits`, fields at offsets 0 and 4, the same layout as
 - **Construction.** From `Float32`; from two `Float32` (normalizes;
   canonical words pass unchanged; a non-finite high word wins); from
   `Bool` and fixed-width integers; from `Double32` and back, by moving
-  the words and canonicalizing. From `Irrational` by the `@generated`
+  the words and canonicalizing; from a decimal literal by `gpu32"…"`
+  (D31), on the host at parse time. From `Irrational` by the `@generated`
   method (*carried*: `Float32` only in device IR).
 - **Reflection.** `precision` 48. `eps(GPUDouble32) = 2^-46`.
   `floatmin` is `floatmin(Float32)`; `floatmax` is `M`; `typemin`,
@@ -600,12 +607,14 @@ the same fixes reach it, with their corpus changes.
   convenience upload that narrows `AbstractFloat` element types would
   collapse a pair (*confirm* for `mtl`). The test compares element type,
   size, offsets, and raw words both ways.
-- **`KernelAbstractions`.** It is now in `[deps]` and imported, and
-  nothing uses it. No level from 0 to 5 needs it. It earns a place at
-  this level only: `devicecheck` and the device test kernels can be
-  written once against it and run on every back end. Move it to
-  `[weakdeps]` with an extension `DoubleFloatsKernelAbstractionsExt`
-  that defines `devicecheck(::Backend)`.
+- **`KernelAbstractions`** (D28). A weak dependency. No level from 0 to
+  5 needs it. It earns a place at this level only: `devicecheck` and the
+  device test kernels are written once against it and run on every back
+  end. It was moved from `[deps]` to `[weakdeps]` and its import removed
+  from the module when D28 was ruled. Step M1 adds the extension
+  `DoubleFloatsKernelAbstractionsExt`, which defines
+  `devicecheck(::Backend)`; until then the entry declares the tested
+  range and loads nothing.
 - **No overlays.** No method table of a device package is touched. The
   carrier is the dispatch point.
 
@@ -635,13 +644,17 @@ that can show it.
 | L2 packing | `test/support/exact32.jl` | The integer oracle (level 3 of §3.2), on the host in `BigInt` first | Head and residual rounding, the plateau, the subnormal tie |
 | L3 | Per family | Directed MPFR at 512 bits, raised when a decision is ambiguous | Reducer and evaluator separately; both sides of every seam; the generated thresholds as fixtures |
 | L4 | `test/routes.jl` | The records | The six route properties of apothecary §7.3; the support table regenerates |
-| L5 | Conformance, P-F32 | Device IR | Layout; one-line methods; no `double`, `fp128`, allocation, dynamic call, or throw in any `GPUDouble32` method |
+| L5 | Conformance, carriers, P-F32 | The host; device IR | On the host: P-ORD, conversion, P-TXT, `hash` with `isequal`, as for the other types; equal words from both carriers wherever they share a word function. Layout; one-line methods; no `double`, `fp128`, allocation, dynamic call, or throw in any `GPUDouble32` method |
 | L6 | P-DEVICE | The host's words | Bits equal for exact operations and class fixtures; within bounds for the rest; bits equal throughout where `devicecheck` reports the same model |
 
 Further rules.
 
 - **Flushing is tested on the CPU.** Every L1 to L3 suite runs a second
-  time under `set_zero_subnormals(true)` with `φ = 2^-78`. This is the
+  time under `set_zero_subnormals(true)` with `φ = 2^-78`. The mode is a
+  property of the thread, so the flushed run is its own process (or one
+  task inside `try … finally` that restores the mode), and its oracle
+  builds exact values from the words' bits, never by floating-point
+  arithmetic that the mode would also alter. This is the
   only way an ordinary runner sees the flushing contract.
 - **Contraction has a lint and a witness.** P-CONTRACT: no `fmul` whose
   only use is an `fadd` or `fsub` in a kernel's optimized IR. The witness
@@ -657,11 +670,14 @@ Further rules.
   is stable. The `Double32` and `Double64` subjects change only as each
   `fix` predicts.
 
-CI: P-F32, P-CONTRACT, and accuracy on hosted runners for every pull
-request; P-DEVICE on CUDA and on Metal scheduled and on release
-candidates (*confirm* which runners). GPU packages live in
+CI: P-F32 (as the walk over `code_typed` where no device compiler
+loads), P-CONTRACT, and accuracy on hosted runners for every pull
+request; P-F32 on device IR and P-DEVICE on CUDA and on Metal scheduled,
+at Gates 3 and 4, and on release candidates (*confirm* which runners). GPU packages live in
 `test/gpu32/Project.toml`. A skipped hardware job is an untested
-configuration, and the support table says so.
+configuration: the support table says so, and since D30 it fails the
+gate that needed it. Where no runner exists the suite is run by hand and
+its record committed (§6).
 
 ## 5. Performance
 
@@ -713,14 +729,24 @@ through `Float64`.
 `gpu32_gpt`'s gates, with these baselines. To be measured on the first
 qualifying device; the numbers above are the CUDA control.
 
-| Gate | Criterion |
-|:--|:--|
-| Carrier overhead | A carrier method within 10% of the word function it wraps |
-| Common path | Total operations at least 35% of the bare core on chained add, multiply, `fma` (the level measured; raise it when the selection is cheapened); at least 70% for division, `sqrt`, and each elementary family against a lean word schedule |
-| Cold code | No spill in the ordinary path from linking a slow path; compare the path compiled in and never taken with it removed |
-| Divergence | One cold lane per group costs at most half of all-ordinary throughput. Select-only arithmetic meets this by construction; it binds the elementary routes |
-| Workload | A fused kernel (multiply-add, `exp` or `log`, a typed reduction): cost against `Float32` and error of the final result. On CUDA, faster than today's `Double32` on the same inputs |
-| Host | `Double32` arithmetic benchmarks no slower than `release-1.13` |
+Two kinds, since the carrier gates 2.0 (D30). A *gating* floor rests on
+a number already measured and must hold for release. A *reported* budget
+is `gpu32_gpt`'s target, measured on the qualifying device and published;
+a miss is a stated exception that needs the maintainer's ruling, never a
+silent pass. A reported budget becomes gating once it has been met on
+two back ends.
+
+| Gate | Kind | Criterion |
+|:--|:--|:--|
+| Host | Gating | `Double32` and `Double64` arithmetic no slower than `release-1.13` beyond noise (release criterion 7) |
+| Device arithmetic | Gating | On the CUDA control, `GPUDouble32` chained add, multiply, and multiply-add at least 4 times the throughput of the 1.13 `Double32` operators on the same inputs (measured: 6 to 8). The factor 4 was ruled by the maintainer on 2026-11-27, with 3 considered: 4 fails the slowest chains after the loss of a third of their speed, 3 only after a half |
+| Steadiness | Gating | With one zero lane per group of 32, `GPUDouble32` arithmetic keeps at least 90% of its all-ordinary throughput (measured: 26.0 against 25.7; the select-only form has no branch to diverge) |
+| Carrier overhead | Gating | A carrier method within 10% of the word function it wraps (measured: within 4% on the device, within 1% on the CPU) |
+| Common path | Reported | Total operations at least 35% of the bare core on chained add, multiply, `fma` (the level measured); at least 70% for division, `sqrt`, and each elementary family against a lean word schedule |
+| Cold code | Reported | No spill in the ordinary path from linking a slow path; compare the path compiled in and never taken with it removed |
+| Divergence | Reported | For elementary routes, one cold lane per group costs at most half of all-ordinary throughput |
+| Workload | Reported | A fused kernel (multiply-add, `exp` or `log`, a typed reduction): cost against `Float32` and error of the final result |
+| No `Float64` device | Reported | Every row above on the qualifying device. Nothing has been measured there, so no number for it gates the first release; the correctness criteria do |
 
 Rules for the measurements: resident preallocated buffers, synchronized
 timings after warm-up, compilation and transfer reported separately,
@@ -738,52 +764,124 @@ Steps follow the loop of `apoth_completing.md` §1 and the commit kinds
 of `apothic.md` §1.1. Each names its level, what it resolves, and its
 exit.
 
-| Step | Level | Kind | Work | Exit |
+| Step | Gate | Level | Kind | Work | Exit |
+|:--|:--|:--|:--|:--|:--|
+| M0 | 1 | — | `config` | `KernelAbstractions` to `[weakdeps]` (done with the ruling); `test/gpu32/` environment | Package loads with no GPU package; Aqua passes |
+| M1 | 1 | L0, L6 | `add` | `devicecheck`; the survey as `status.txt`; P-F32 harness; flush-mode test switch | The table of `apothic_gpu32` §1.1 is reproduced; the probe reports the RTX 5090 as gradual |
+| M2 | 1 | L1 | `add`, `fix` | `two_sum_ord`; docstrings with ranges; `F<:IEEEFloat` signatures; `eft32` suite under both underflow modes | Identities exact inside their ranges at 10⁶ points |
+| M3 | 1 | L2 | `add` | Exact host oracle in `BigInt`; the specials table; the grid and band tests, present failures keyed broken | G-3, G-4, G-5 on record as broken keys for all three types |
+| M4a | 1 | L2 | `fix` | `two_sum_ord` in the head sum; `add_w`, `mul_w`, `div_w` over the present cores; `floor_w`, `ceil_w`, `trunc_w`, `round_w`; guarded forms; operators and rounding of all three types moved onto them | Keys of M3 hold: G-3, G-4, G-5 closed. Corpus changes only where predicted: NaN to finite or infinite at the top of the range; the `trunc` family above `2^p`; `round` at ties. Host benchmark no slower |
+| M5a | 1 | L2 | `fix` | Conversion to an integer from the pair, no `BigFloat`; checked on the host carrier | With step 9 of `apoth_completing.md`. `status.txt`: integer conversion *native* |
+| M4b | 3 | L2 | `fix`, one per kernel | Contraction-closed cores by the rules of §3.2, each re-audited against its citation | G-2 closed: P-CONTRACT empty; host words equal device words on the CUDA control. Corpus: rewritten products in the last bit, all three types |
+| M5b | 3 | L2 | `fix`, `add` | `sqrt`, `cbrt`, `hypot`, `fma`, `ldexp`, `frexp`, integer `^` as total word functions; bounded `pack_w` | G-6 closed. `status.txt`: all arithmetic *native* |
+| M6 | 3 | L5 | `add` | `GPUDouble32`: struct, construction, conversion, comparison, promotion, reflection; arithmetic methods; conformance subset | P-F32 for every arithmetic method. Layout and round trip. Device broadcast and typed reduction run. Bits equal `Double32`'s |
+| M7 | 3 | L3 | `add` | Generator and generated constants, with certificates; regeneration test. The worst-case search for the Cody–Waite band and both certificates of the 576-bit table run here, a stage before the reducer they size | Regeneration is byte-identical. The band limit, the word count of `π/2`, and the table length are fixed numbers with their assertions passing |
+| M8 | 3 | L3, L4 | `add` | Exponentials, then logarithms, on words; routes; `GPUDouble32` methods | Ceiling 2.2 on every route, `log2` near 1 included. No MPFR reachable. P-DEVICE on CUDA |
+| M13 | 3 | L4, L5 | `move` | `Double32`'s `Float64` route becomes a declared route; the shared families replace the six bounded batch kernels where the scalar kernel subsumes them | Corpus unchanged |
+| M9 | 4 | L3 | `add` | Cody–Waite band and Payne–Hanek reducer to the sizes M7 fixed; `sin`, `cos`, `sincos`, `tan` | Quadrant and remainder each agree with the `BigFloat` reducer on the search's worst cases and 10⁶ points per band; arguments at every `2^k` |
+| M10 | 5 | L6 | — | **Qualification on a device without `Float64`** (Metal is the first) of every family, M6, M8, M9, M11, M12: `devicecheck`, P-DEVICE, the accuracy suite, the budgets, on the release-candidate commit | Release criterion 9 (d) and (e). The record is committed and the support table has a row for the device with measured values |
+| M14 | 5 | L6 | `add` | Manual page: the carrier, typed transfer, the literal rule, `sinpi` for angles in turns, the floor per underflow mode, the support table with provenance | Docs build with the generated table |
+| M11 | 4 | L3 | `add` | `sinpi`, `cospi`, `tanpi`; inverse trigonometric; hyperbolic and inverse hyperbolic; the reciprocal forms. One pull request per family, each with its specials rows written first | Per family: the ceiling of 2.2 on every route under both underflow modes; P-F32; P-DEVICE on the CUDA control |
+| M12 | 4 | L3 | `add` | Powers with a real exponent: the three-word `log2`, the product held to an absolute bound in the exponent, `exp2` with the integer part apart. The bound is derived and written into the route before the code is merged | The derived bound is met over the range, near `floatmax`, and near the floor; integer exponents agree with repeated multiplication to the bound; the special-value table for `^` holds |
+
+**Gates.** By D30 the device carrier gates 2.0, so each step belongs to
+a stage of `apothic.md` §5 and its exit is part of that stage's gate. The
+*Gate* column gives the stage. M4 and M5 are each split: the part that
+corrects a wrong result is Stage 1 work; the part that changes last bits
+for the sake of agreement with a device is Stage 3 work, done with the
+arithmetic audit, so that every corpus difference has one cause.
+
+| Gate | Device steps | What the gate adds for the carrier |
+|:--|:--|:--|
+| 1, correctness | M0–M3, M4a, M5a | The grid and special-value keys hold for all three types. The word suites pass with gradual underflow and with subnormals flushed. The survey file exists and is enforced |
+| 3, contract | M4b, M5b, M6, M7, M8, M13 | Release criterion 9 (a) to (c) for arithmetic, exponentials, and logarithms. **`devicecheck` has run on a device without `Float64` and its report is committed.** This is placed here and not at the release candidate: if that device fuses, flushes, or rounds otherwise than the model, the cores and the floor are what change, and they are settled in this stage |
+| 4, structure | M9, M11, M12 | Criterion 9 (a) to (c) for the whole device set. The gating performance floors of §5.2 on the CUDA control |
+| 5, release candidate | M10, M14 | Criterion 9 (d) and (e): qualification on hardware without `Float64`, on the candidate commit, with its record committed |
+| None | — | Every step gates. No family is deferred |
+
+**The device set** (D30): every real function `Double32` has: arithmetic, comparison, conversion, rounding, `sqrt`, `cbrt`, `hypot`, `fma`, powers with integer and with real exponents, the exponential and logarithm families, the trigonometric functions and their π forms, the inverse trigonometric functions, the hyperbolic functions and their inverses, and the reciprocal forms of each. Complex functions, special functions, random numbers and linear algebra on the device, and `Double16` are outside it: no route is declared for them, `guarantee` reports none, and where one of `Base`'s generic methods happens to run it is unqualified. Each is a separate design.
+
+**Order against `apoth_completing.md`.** Its §4.1 places each step. M1 to
+M3 change no result and can start now; M3's keys must be in before its
+step 8. M4a goes with steps 8 and 4; M5a with step 9; M4b and M5b with
+step 22; M6 after step 22; M7 and M8 with step 24; M13 is step 25; M9
+beside steps 29 to 33; M11 after step 29, which gives the π reduction,
+and after M9; M12 last, after M8 and M11; M10 and M14 in step 40.
+
+**Qualification record.** M10 produces one file per device under
+`docs/reports/device/`: device and driver, Julia, package commit, back-end
+and compiler versions, the `devicecheck` tuple, P-DEVICE counts per
+operation, the largest error per route with its input words, and the
+throughput table. It may come from a CI runner or from a maintainer's
+machine; either way it is rerun on the release-candidate commit, and a
+record from an earlier commit does not satisfy the criterion.
+
+**Not in the plan**, each a separate design and none a gate: device
+complex functions, special functions, random numbers, BLAS, atomics,
+`rem2pi` and
+`mod2pi`, `Double16`.
+
+## 7. Rulings
+
+Made on 2026-11-27: D21 to D29 as recommended, D30 by the maintainer
+against the default this document first recorded. The list of
+`apothic_gpu32` §3 is replaced by this one.
+
+| # | Question | Ruled | Rejected | Earlier form |
 |:--|:--|:--|:--|:--|
-| M0 | — | `config` | `KernelAbstractions` to `[weakdeps]`; `test/gpu32/` environment | Package loads with no GPU package; Aqua passes |
-| M1 | L0, L6 | `add` | `devicecheck`; the survey as `status.txt`; P-F32 harness; flush-mode test switch | The table of `apothic_gpu32` §1.1 is reproduced; the probe reports the RTX 5090 as gradual |
-| M2 | L1 | `add`, `fix` | `two_sum_ord`; docstrings with ranges; `F<:IEEEFloat` signatures; `eft32` suite under both underflow modes | Identities exact inside their ranges at 10⁶ points |
-| M3 | L2 | `add` | Exact host oracle in `BigInt`; the specials table; the grid and band tests, present failures keyed broken | G-3, G-4, G-5 on record as broken keys for all three types |
-| M4 | L2 | `fix`, one per kernel | Contraction-closed cores; `add_w`, `mul_w`, `div_w`; `floor_w`, `ceil_w`, `trunc_w`, `round_w`; guarded forms; `Double32` and `Double64` operators moved onto them | Keys of M3 hold. P-CONTRACT empty. Corpus changes as predicted: NaN to finite or infinite; rewritten products in the last bit; `trunc` family above `2^p`. Host benchmark no slower |
-| M5 | L2 | `fix`, `add` | `sqrt`, `cbrt`, `hypot`, `fma`, `ldexp`, `frexp`, integer `^`, integer conversion; bounded `pack_w` | G-6 closed. `status.txt`: all arithmetic *native* |
-| M6 | L5 | `add` | `GPUDouble32`: struct, construction, conversion, comparison, promotion, reflection; arithmetic methods; conformance subset | P-F32 for every arithmetic method. Layout and round trip. Device broadcast and typed reduction run. Bits equal `Double32`'s |
-| M7 | L3 | `add` | Generator and generated constants, with certificates; regeneration test | Regeneration is byte-identical |
-| M8 | L3, L4 | `add` | Exponentials, then logarithms, on words; routes; `GPUDouble32` methods | Ceiling 2.2 on every route, `log2` near 1 included. No MPFR reachable. P-DEVICE on CUDA |
-| M9 | L3 | `add` | Worst-case search; Cody–Waite band; Payne–Hanek with both certificates asserted; `sin`, `cos`, `sincos`, `tan` | Quadrant and remainder each agree with the `BigFloat` reducer on the search's worst cases and 10⁶ points per band; arguments at every `2^k` |
-| M10 | L6 | — | **Metal qualification** of M6, M8, M9: `devicecheck`, P-DEVICE, the budgets | The support table has a Metal row with measured values. This is the first release of the device carrier |
-| M11 | L3 | `add` | `sinpi` family; inverse trigonometric; hyperbolic and inverse; each with its specials rows and its own qualification | Per family: ceiling, P-DEVICE, budget |
-| M12 | L3 | `add` | Real powers with the three-word logarithm and their own bound | Stated bound met near both range limits |
-| M13 | L4, L5 | `move` | `Double32`'s `Float64` route becomes a declared route; the shared families replace the six bounded batch kernels where the scalar kernel subsumes them | Corpus unchanged |
-| M14 | L6 | `add` | Manual page: the carrier, typed transfer, the literal rule, `sinpi` for angles in turns, the floor per underflow mode, the support table with provenance | Docs build with the generated table |
+| D26 | One carrier or two | Two: `Double32` on the host, `GPUDouble32` on the device, over one word layer | One type with one route everywhere; one type with a method table per back end | New. Replaces D21 |
+| D21 | Scalar route of `Double32` | Its routes stay; the `Float64` route remains on the host | Native `Float32` route on the CPU | Withdrawn as posed |
+| D22 | The `Float64` route | A declared route of `Double32`, scalar and batch, `identical = false` where it differs from the native kernel | Remove it | Simplified |
+| D23 | Support wording | `GPUDouble32`: "native, `Float32` words only". `Double32`: as apothecary §9 | One wording for both | Narrowed |
+| D24 | Domain errors | `GPUDouble32` total, NaN; `Double32` checked, throws with a constant message | Throw on the device; a `nothrow` wrapper | Settled by the carriers |
+| D25 | Below the floor | Taper bound; the floor is `2^-102` with gradual underflow and `2^-78` when the device flushes, read from `devicecheck` | One floor of `2^-102`; emulated gradual underflow | Kept; floor corrected |
+| D27 | Exact packing on the device | Not in the first release. The exact oracle is host test code. A device path needs a later ruling, a client who needs exact results below the floor, and the cold-code budget of §5.2 | Exact integer paths on the device from the start | New |
+| D28 | `KernelAbstractions` | Weak dependency, for `devicecheck` and the device test kernels only | Hard dependency; no dependency | New |
+| D29 | Do the arithmetic fixes reach `Double64` in 2.0 | Yes, through the shared cores, one kernel per pull request | Separate `Float32` kernels, `Double64` left alone | New; it widens the corpus change |
+| D30 | Does the device carrier gate 2.0 | Yes, for the device set of §6: every family, none deferred. Release criterion 9 of apothecary §13 | Ships when its exits pass, in 2.0 or a later 2.x; or gates for a first-release subset | New |
 
-**Order against `apoth_completing.md`.** M0 to M3 change no result and
-can start now. M4 and M5 are `fix` work on shared arithmetic: they go
-with its steps 8 and 9 (rounding, integer conversion) and step 22 (the
-arithmetic audit), before Gate 1 where they close a correctness defect.
-M6 needs the normalizing constructor and the bounded struct parameter
-(its steps 1 and 2). M7 to M9 and M11 to M12 run beside its step 24,
-family by family. M13 is its step 25.
+**D31, the text form of `GPUDouble32`: a string macro** (ruled
+2026-11-27, against this document's recommendation of
+`GPUDouble32(df32"…")`). Found in review: release criterion 9 (f)
+requires P-TXT on the host, and apothecary D4 gives every scalar a `repr`
+that parses back.
 
-**Not in the plan**, each a separate design: device complex functions,
-special functions, BLAS, atomics, `rem2pi` and `mod2pi`, `Double16`.
+- `@gpu32_str` is exported. `gpu32"1.5"` is the `GPUDouble32` nearest
+  that decimal: the parser of `df32"…"`, then the words moved to the
+  carrier. It expands at parse time on the host, so in a kernel it is two
+  `Float32` constants.
+- `print` and `show` give the digits `Double32` gives for the same
+  words. `repr` of a scalar is `gpu32"…"`, and bare digits inside a typed
+  container, as D4 rules for the other types.
+- With it D4 has no exception, and every exported scalar type has its
+  macro.
+- It lands with the type, at M6, with a docstring and a doctest. P-TXT
+  for the carrier is `parse(GPUDouble32, string(x)) === x` and
+  `eval(Meta.parse(repr(x))) === x` on the words, zeros and non-finite
+  values included.
 
-## 7. Rulings needed
+### 7.1 What the rulings set in motion
 
-The meld changes the list of `apothic_gpu32` §3.
+| Ruling | Consequence | Where it is recorded |
+|:--|:--|:--|
+| D26 | A second concrete subtype of `MultipartFloat`; a word layer both carriers call; a test that the carriers return equal words | apothecary §3.5, §9; `apothic.md` §3.1, §4.8 |
+| D30 | The device carrier gates 2.0. Every step from M0 to M14 belongs to a stage gate; every family gates; `GPUDouble32` is exported; qualification on hardware without `Float64` is a release criterion; performance budgets are split into gating floors and reported targets | apothecary R10, §9, §11, §13; `apothic.md` §5; `apoth_completing.md` §4.1 and its gate steps; §5.2 and §6 here |
+| D21, D22 | No `Double32` elementary result changes because of the device work. The override at `explog.jl:496` and `elementary/double32.jl` stay, and become declared routes at step 24 | `apoth_completing.md` steps 24, 25 |
+| D23 | A fourth row in the support table; `Double32`'s row is untouched | apothecary §9 |
+| D24 | Word kernels never throw. Step 14's constant-message `DomainError` is the host carrier's check, placed in the carrier method | `apoth_completing.md` step 14 |
+| D25 | `floatmin_full` has a second value for a flushing device; every suite of levels 1 to 3 runs under both underflow modes | apothecary §3.4; `apoth_completing.md` step 23; §4 here |
+| D27 | `test/support/exact32.jl` is written before the totals it judges (M3) | §4, §6 here |
+| D28 | `Project.toml` and the module file changed with the ruling; the extension arrives at M1 | apothecary §8.2 |
+| D31 | One more exported name, `@gpu32_str`, with docstring and doctest; P-TXT for the carrier at Gate 3 | apothecary §3.5, §5.1, §9; `apoth_completing.md` step 27 |
+| D29 | G-3, G-4, G-5 (M4a, Stage 1) and the contraction closure (M4b, Stage 3) are ledger rows for all three types, each a `fix` with its upgrade-guide line and predicted corpus change | apothecary §12; `apoth_completing.md` §4.1, steps 8, 22 |
 
-| # | Question | Recommended | Status of the earlier ruling |
-|:--|:--|:--|:--|
-| D26 | One carrier or two | Two: `Double32` on the host, `GPUDouble32` on the device, over one word layer | New. Replaces D21 |
-| D21 | Scalar route of `Double32` | Unchanged from 1.x in kind: the `Float64` route stays on the host | Withdrawn as posed; no longer forces a cost |
-| D22 | The `Float64` route | A declared route of `Double32`, scalar and batch | Simplified |
-| D23 | Support wording | `GPUDouble32`: "native, `Float32` words only". `Double32`: as apothecary §9 | Narrowed |
-| D24 | Domain errors | `GPUDouble32` total; `Double32` checked | Settled by the carriers |
-| D25 | Below the floor | Taper bound, floor from `devicecheck` | Kept; floor corrected to `2^-78` when flushing |
-| D27 | Exact packing on the device | Not in the first release. Host oracle now; a device path only if a client needs exact results below the floor and the cold-code budget holds | New |
-| D28 | `KernelAbstractions` | Weak dependency, for `devicecheck` only | New |
-| D29 | Do the arithmetic fixes reach `Double64` in 2.0 | Yes, through the shared cores, one kernel per pull request | New; it widens the corpus change |
-
-D26 decides the rest.
+D30 reverses what this section first recorded, that the carrier would
+not gate. Its cost is stated here so it is not discovered later: 2.0 now
+depends on hardware that is not in the test matrix; on the largest piece
+of new numerical code in the plan, the trigonometric reduction of M9;
+and on real powers (M12), the one family whose bound is not yet derived
+and for which a pair logarithm is known to be insufficient. §8 gives the
+answers to each.
 
 ## 8. Risks
 
@@ -795,8 +893,15 @@ D26 decides the rest.
 | The certificates of the 576-bit table do not reproduce | M7, M9 | They are assertions in the generator; the table length is a parameter |
 | `log2` near 1 stays above the ceiling | M8 | The `log1p` route; failing that, the ceiling is its stated bound and the route says so |
 | Two carriers drift apart | M6 on | Level 5 holds no arithmetic; a test asserts equal words from both carriers for every shared method |
-| Contraction closure moves `Double64` bits | M4 | D29; one kernel per pull request, each diff attributable |
+| Contraction closure moves `Double64` bits | M4b | D29; one kernel per pull request, each diff attributable |
 | A client broadcasts `Double32` on a device | M14 | Arithmetic works and agrees; elementary functions fail to compile, and the manual and the error point to `GPUDouble32` |
+| No device without `Float64` is available, so criterion 9 (d) cannot be evaluated and 2.0 cannot be released | M1, Gate 3, M10 | Find the device now, not at the release candidate: the Gate 3 condition forces a first `devicecheck` run two stages early. A maintainer's Apple silicon machine suffices; a CI runner is better and is *confirm*. The criterion is never met by a device that has `Float64` |
+| The device found differs from the machine model (fuses, flushes, or lacks a correctly rounded `sqrt`) | Gate 3 | Flushing is already designed for and tested on the CPU. Fusing is closed by M4b. A primitive that is not correctly rounded gets a corrected `Float32` form at level 1, behind the same interface; the probe measures its seed bound |
+| M9 slips and holds 2.0 | Gate 4 | The worst-case search and both certificates are done first, as M7 work, so the size of M9 is known a stage early. The kernel is measured; the reducer has a `BigFloat` reference from the start. The device set is not trimmed to make a date without a ruling |
+| Real powers (M12) cannot meet a bound of 2.2 near the range limits | Gate 4 | Derive the bound before writing the code, and start the derivation at M8, when the three-word `log2` exists. The route states the bound that is proved; if it is wider than 2.2 near `floatmax` or the floor, that is a stated, tested bound and needs the maintainer's acceptance, not an unmet gate hidden by a narrower test range |
+| Gate 4 now holds three bodies of new numerical work (M9, M11, M12) | Gate 4 | M11 is the least risky: its forms are compositions of kernels already qualified at Gate 3 (`expm1`, `log1p`, `atan`, `sqrt`), and five of its small-range kernels exist. Order within the gate: M9, M11, M12, each family its own pull request so one late family does not hide the state of the others |
+| P-F32 cannot run on a runner with no GPU, so criterion 9 (a) is not checked on every pull request | M1 | Two forms. The walk over `code_typed` (no statement of a wider type, no foreign call, no unresolved call, into every callee) runs on every pull request. Device IR, which is the authority, runs in the device job and at each gate |
+| A gating performance floor fails on a new CUDA or driver version | Gate 4 | The floors are ratios against the 1.13 operators measured in the same run, not absolute rates |
 
 ## 9. What was run for this document
 
@@ -813,6 +918,7 @@ D26 decides the rest.
 | Device underflow mode | Gradual, operands and results |
 | Flush emulation on the CPU | §3.0 |
 | Throughput | §5.1 |
+| A struct carrier against the same word functions on tuples, three chains | Device: 12.4 against 12.8, 22.1 against 22.1, 25.9 against 26.0. CPU: equal within 1% |
 
 Not run: anything on Metal or another device; every reducer; the
 worst-case search; both reduction certificates; the families beyond
@@ -822,5 +928,8 @@ struct inside the package (the prototype used a bare struct of the same
 layout); the effect of the cores on `Double64`; P-CONTRACT; the
 flushing ranges *derived* in §3.1.
 
-The prototype scripts were temporary and are not in the repository. The
-code of §3.1 and §3.2 is what they ran, with the names changed.
+The scripts are in `benchmark/studies/gpu32/`, with a note on how to run
+them. The code of §3.1 and §3.2 is what they ran, with the names changed:
+`add_w` here is `add_w2` there. The adopted forms were rerun together on
+2026-11-27 after the first measurements, with the same counts and, within
+2%, the same rates.

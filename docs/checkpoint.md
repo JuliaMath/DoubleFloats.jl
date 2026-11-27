@@ -9,7 +9,7 @@ Updated at the end of each work item.
 
 ## State
 
-- Date: 2026-11-26
+- Date: 2026-11-27
 - Branches: `stage0` (draft pull request #328 against `main`, all checks
   green) and `stage1`, stacked on it
 - `main`: 1.13.3 (pull request #327 merged as `9c61406a`)
@@ -60,6 +60,12 @@ left in that file.
 | W1.8 Promotion | | | |
 | W1.7 `isapprox`, random numbers, macros | | | |
 | W1.9 Aqua, ambiguities, piracy | | | |
+| M0 `KernelAbstractions` weak; `test/gpu32/` environment | in part | uncommitted | Suite passes from a fresh resolve without it |
+| M1 Device probe, survey file, P-F32 harness | | | |
+| M2 Error-free transformations with ranges; `two_sum_ord` | | | |
+| M3 Exact oracle, special-value table, grid keys | | | |
+| M4a Total `+ * /`; rounding on the exact pair | | | Prototype: 0 NaN, 0 wrong class in 4,000,000; rounding 0 wrong of 400,000 each |
+| M5a Integer conversion from the pair | | | |
 
 ## Audit of the source (2026-11-26)
 
@@ -178,6 +184,90 @@ Run for it, on the CPU and the RTX 5090:
 
 Not run: Metal; every range reducer; the reduction certificates; the
 exact integer oracle.
+
+## Rulings D21 to D30 made (2026-11-27)
+
+The maintainer accepted every recommendation of `gpu32_meld.md` §7.
+Recorded as R9 in apothecary §2.
+
+| Ruling | Outcome |
+|:--|:--|
+| D26 | Two carriers: `Double32` on the host, `GPUDouble32` on the device, over one word layer |
+| D21 | Withdrawn: `Double32` keeps its routes, the `Float64` route included |
+| D22 | That route is a declared route, scalar and batch |
+| D23 | `GPUDouble32` is "native, `Float32` words only"; `Double32`'s wording is unchanged |
+| D24 | `GPUDouble32` returns NaN for a domain error; `Double32` throws |
+| D25 | Lattice bound below the floor; the floor is `2^-102` with gradual underflow, `2^-78` when flushing |
+| D27 | Exact packing on the device deferred; the exact oracle is host test code |
+| D28 | `KernelAbstractions` is a weak dependency |
+| D29 | The arithmetic corrections reach `Double64` through the shared kernels |
+
+Done with the rulings:
+
+- `config`: `KernelAbstractions` moved from `[deps]` to `[weakdeps]` in
+  `Project.toml` and its import removed from `src/DoubleFloats.jl`. The
+  whole suite passes from a fresh resolve on Julia 1.13.3. The extension
+  that uses it comes with step M1.
+- apothecary: R9; rows D21 to D29 in §2.2; `floatmin_full` for a flushing
+  device in §3.4; a new §3.5 on the device carrier; the contraction rule
+  in §6.4; the extension in §8.2; `GPUDouble32` and `devicecheck` in the
+  surface and the support table of §9; ledger rows G1 to G8; source
+  practice for kernels in §8.4 (also in `CONTRIBUTING.md`).
+- `apothic.md`: the tree, the test suites, the CI job, a new §4.8 on what
+  the carrier requires of the structure, two risks.
+- `apoth_completing.md`: changes 11 to 13; a new §4.1 placing M0 to M14
+  in the forty steps; amendments to steps 8, 9, 14, 15, 22, 23, 24, 25,
+  27, 39, 40.
+- `gpu32_meld.md` §7 states the rulings as made, with what each rejected,
+  and §7.1 lists what each set in motion.
+- `apothic_gpu32.md`, `gpu32.md`, `gpu32_gpt.md` each carry a note that
+  the meld supersedes them and which of their statements no longer hold.
+
+**D30, ruled the same day: the device carrier gates 2.0.** The recording
+above had assumed it would not; the maintainer ruled that it does.
+Recorded as R10 and release criterion 9 in apothecary.
+
+- Scope: every family gates (ruled 2026-11-27, after a first recording
+  that deferred some). The device set is every real function `Double32`
+  has, real powers included. Complex and special functions are outside
+  it and have no `GPUDouble32` method.
+- Stages: M0–M3, M4a, M5a at Gate 1; M4b, M5b, M6–M8, M13 at Gate 3;
+  M9, M11, M12 at Gate 4; M10 and M14 at the release candidate. M4 and M5 were
+  split so that corrections of wrong results land in the correctness
+  stage and last-bit changes land with the arithmetic audit.
+- Criterion 9 (d): qualification on hardware with no `Float64`, on the
+  candidate commit, record committed. Not met by a device that has
+  `Float64`. Gate 3 already requires one `devicecheck` run on such a
+  device, so a mismatch with the machine model surfaces two stages early.
+- Performance: four gating floors, each resting on a number measured on
+  the CUDA control (the device arithmetic floor is 4 times the 1.13
+  operators, ruled by the maintainer with 3 considered); the remaining budgets are measured and published,
+  and a miss needs a ruling.
+- `GPUDouble32` is exported.
+- Criterion 9 (f), added in review: on the host the type meets the
+  ordering, conversion, text, `hash`, and docstring criteria the other
+  types meet.
+
+D31, ruled the same day: `GPUDouble32` has an exported string macro,
+`@gpu32_str`; `repr` of a scalar is `gpu32"…"`. Recorded as R11. It
+lands with the type at M6; no source exists for it yet.
+
+A review of all ten modified files followed. Corrected: a stale sentence
+here; two spellings of the flushing form of `floatmin_full`; the claim
+that complex functions on the carrier are a `MethodError` (`Base`'s
+generic methods may run; they are unqualified, with no route); criterion
+9 (b), which had required equal words from both carriers for functions
+where `Double32` takes a different route; steps 9, 14, and 15, which the
+rulings touched and the first pass had not amended; the flushed test run
+made its own process, since the mode belongs to the thread. The
+prototype scripts, until then temporary, are kept in
+`benchmark/studies/gpu32/`; the adopted forms of `+` and `*` were rerun
+together there and agree with the recorded results.
+
+Files changed for D30: apothecary (R10, D30, §9, §11, ledger, §13),
+`apothic.md` (stage tables, gates, CI job, §4.8, risks),
+`apoth_completing.md` (§4.1 and steps 15, 27, 39, 40), `gpu32_meld.md`
+(§5.2, §6, §7, §8).
 
 ## Findings so far
 
@@ -318,17 +408,20 @@ Decisions that are the maintainer's:
 2. Merging #328 (`stage0`) into `main`, which makes `main` the 2.0
    development line (R5). Gate 0 holds.
 
-3. Rulings D17 to D20 of `apoth_completing.md` §3.1: the name
-   `normalize`; the constructors and `convert` from a tuple;
-   `DoubleFloat(::Integer, ::Integer)`; the default tolerance of
-   `isapprox`. Each has a recommendation; steps 2 and 12 wait on them.
+3. (Closed 2026-11-27: D17 to D20 ruled as recommended, R12. `normalize`
+   becomes internal `_unit_pair` with a deprecated alias; tuple `convert`
+   and comparisons go, tuple constructors become internal `pack`;
+   `DoubleFloat(::Integer, ::Integer)` goes; `isapprox` takes `Base`'s
+   default tolerance. Steps 2 and 12 no longer wait.)
 
-4. Rulings D21 to D25 of `apothic_gpu32.md` §3. D21 first: the native
-   `Float32` route everywhere (recommended), or the `Float64` route on
-   the CPU and the native route per backend.
-5. Rulings D26 to D29 of `gpu32_meld.md` §7. D26 first: two carriers
-   (recommended). It withdraws D21. D28: `KernelAbstractions` as a weak
-   dependency.
+4. (Closed 2026-11-27: rulings D21 to D29 made.)
+5. (Closed 2026-11-27: D30, it gates.)
+6. (Closed 2026-11-27: D31, a string macro `@gpu32_str`.)
+7. **A device without `Float64`, now on the critical path of 2.0.** It
+   is needed first at Gate 3 (one `devicecheck` run) and again at the
+   release candidate (full qualification). An Apple silicon machine with
+   Metal.jl suffices. Which CI runners carry the `device` job is still to
+   be found.
 
 Still to confirm: the `5u²` multiplication bound; a target without
 hardware FMA.
@@ -347,4 +440,7 @@ Beside that sequence, steps M0 to M3 of `gpu32_meld.md` change no result
 and can start at any time: `KernelAbstractions` to a weak dependency, the
 device probe and survey file, the documented error-free transformations
 with `two_sum_ord`, and the exact oracle with the special-value table.
-They wait on ruling D26.
+D26 is ruled, so nothing blocks them. M0 is done except for the
+`test/gpu32/` environment, which comes with M1. M3's grid tests should be
+in before step 8, which now carries the corrected `trunc`, `floor`, and
+`ceil` with `round`.

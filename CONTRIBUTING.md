@@ -94,6 +94,14 @@ test enforces it for functions.
 - `unsafe_double(T, hi, lo)` builds a pair without normalizing it. Use it
   only where the code has already established `hi == RN(hi + lo)`.
 - Internal names begin with an underscore.
+- In a kernel on words, a product that feeds a sum or difference is
+  written `fma(a, b, c)`, or comes from `two_prod`. Do not write
+  `a*b + c`: a GPU compiler may fuse it, and the result then differs
+  from the CPU's. Kernels written before this rule are brought to it
+  one at a time, each as its own `fix`.
+- A kernel generic in the word type has no bare floating literal. `0.5`
+  is a `Float64`. Write `F(0.5)`, or `0.5f0` in `Float32` code. There is
+  no hexadecimal `Float32` literal; write `Float32(0x1p-32)`.
 - Format with JuliaFormatter using `.JuliaFormatter.toml`.
 - Layout-only commits are listed in `.git-blame-ignore-revs`:
 
