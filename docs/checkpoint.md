@@ -573,23 +573,35 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 
 ## Next
 
-Done on 2026-11-27, in this order: steps 1, 4, 2, 3, 5, 6, 7 of
-`apoth_completing.md`; M2 and M3 of `gpu32_meld.md`; step 8. Forty-three
-conformance keys remain of the 103 at the start.
+Done on 2026-11-27: steps 1 to 14 of `apoth_completing.md` (in the order
+1, 4, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 13, 12), M2, M3, M4a, the host
+half of M5a, and the word-and-pair operators of M5b. All 103 conformance
+keys of the start are gone, with 108 properties added on the way; the
+key file is empty.
 
-Next, in order:
+What Gate 1 still needs, in order:
 
-1. M4a, operators: total `+`, `-`, `*`, `/` in `arith/totals.jl` and the
-   operators of all three types moved onto them (guarded form on the
-   host). It must close the twelve `arith/… on the whole range` keys:
-   NaN for finite and overflowing results, the sign of a zero result,
-   and the two division defects M3 found (numerator at `floatmax`,
-   numerator near `floatmin`). The prototype of `div_w` handles neither;
-   it needs the numerator scaled at both ends.
-2. Step 9 with M5a: integer conversion that throws, from the pair.
-3. Steps 10 to 15, then Gate 1.
-4. M1 (the device probe and survey file) can be done at any point; it
-   changes no result.
+1. Step 15: the five remaining method ambiguities; the `clamp` and
+   `lerpi` methods reviewed; the non-public `Base` names listed and
+   pinned by tests, `Base.uinttype` replaced (it is now also used in
+   `core/constructors.jl` for the midpoint test, and in
+   `test/words/eft_cases.jl`); `Aqua.test_all`; the remaining `@eval`
+   loops. JET on the public entry points, which is also the check that no
+   call of a dropped tuple constructor remains.
+2. M1: `devicecheck` in a `KernelAbstractions` extension, the survey
+   file `test/gpu32/status.txt`, the P-F32 harness. The tripwire of step
+   12 is the host form of P-F32 and should be added to the suite with it.
+3. A word suite for the total operations under both underflow modes
+   (`test/pair32.jl`), as `test/eft32.jl` is for the transformations.
+   Gate 1 requires it; only the transformations have it so far.
+4. The corpus diff since Gate 0 checked against the union of the steps'
+   predictions, and the list written here.
+5. The benchmark comparison rerun and its slower subjects listed against
+   the correction that costs each.
 
-To look at with M4a: `mod(x, y)` takes 16 ns after step 8 against 9.5 ns
-in 1.13, though `floor` alone costs the same.
+Then Stage 2 (steps 16 to 20, text) and, beside it, M4b and M5b.
+
+Still open from this work: `mod` and `rem` are off by one multiple of
+the divisor where the quotient rounds to an integer (95 of 20,000); an
+exact remainder is not in any plan. `Double32` `A * v`, `lu`, `A \ v`
+are 18 to 27% slower than 1.13 and not yet examined.
