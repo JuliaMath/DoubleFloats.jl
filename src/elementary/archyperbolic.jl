@@ -87,10 +87,10 @@ end
 @inline _batch_acosh(x) = _batch_acosh_offset(_batch_sub(x, 1.0))
 @inline _batch_asech(x) = _batch_acosh_offset(_batch_div(_batch_sub(1.0, x), x))
 @inline _batch_atanh(x) = mul_by_half(_log1p_near(_batch_div(mul_by_two(x), _batch_sub(1.0, x))))
-# The scalar expression uses a mixed-float reciprocal and multiplication.
+# The scalar expression divides the word 2.0 by a pair, which is the
+# division of two pairs with a zero low word in the numerator.
 @inline function _batch_acoth(x)
-    y = _batch_inv(_batch_sub(x, 1.0))
-    ratio = unsafe_double(Float64, _mul_fpdd_dd(two_prod_, two_sum4_, 2.0, HILO(y))...)
+    ratio = unsafe_double(Float64, dvi_dddd_dd_((2.0, 0.0), HILO(_batch_sub(x, 1.0)))...)
     return mul_by_half(_log1p_near(ratio))
 end
 

@@ -61,96 +61,48 @@ end
     return DoubleFloat{T}(dvi_fpfp_dd(x, y)...)
 end
 
-# --- word and DoubleFloat in -----------------------------------------------
+# --- one word and one pair ---------------------------------------------------
+#
+# The kernels for a word and a pair are shorter than those for two pairs.
+# Each is run bare, and unless its result is an ordinary number (finite and
+# not zero) the total form for two pairs is taken, with a zero low word for
+# the word. That gives these operations the whole range: infinities, NaN,
+# overflow, the sign of a zero result. Division also takes the total form
+# where its numerator is so large or so small that the bare kernel would
+# overflow or lose precision.
+
+@inline _pair(::Type{T}, z::Tuple{T,T}) where {T<:IEEEFloat} = unsafe_double(T, z[1], z[2])
+@inline _midrange(h::T) where {T<:IEEEFloat} = (abs(h) >= _small(T)) & (abs(h) < _big(T))
 
 @inline function add_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    (isnotfinite(x) | isnotfinite(y)) && return add_fpdb_db_nonfinite(x, y)
-    zhi, zlo = add_fpdd_dd(x, (y.hi, y.lo))
-    return unsafe_double(T, zhi, zlo)
+    z = add_fpdd_dd(x, (y.hi, y.lo))
+    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x, zero(T), y.hi, y.lo))
 end
-
 @inline function sub_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    (isnotfinite(x) | isnotfinite(y)) && return sub_fpdb_db_nonfinite(x, y)
-    zhi, zlo = sub_fpdd_dd(x, (y.hi, y.lo))
-    return unsafe_double(T, zhi, zlo)
+    z = sub_fpdd_dd(x, (y.hi, y.lo))
+    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x, zero(T), -y.hi, -y.lo))
 end
-
-@inline function mul_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    (isnotfinite(x) | isnotfinite(y)) && return mul_fpdb_db_nonfinite(x, y)
-    zhi, zlo = mul_fpdd_dd(x, (y.hi, y.lo))
-    return unsafe_double(T, zhi, zlo)
-end
-
-@inline function dvi_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    (isnotfinite(x) | isnotfinite(y)) && return dvi_fpdb_db_nonfinite(x, y)
-    zhi, zlo = dvi_fpdd_dd(x, (y.hi, y.lo))
-    return unsafe_double(T, zhi, zlo)
-end
-
-@inline function add_fpdb_db_nonfinite(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = x + HI(y)
-    return unsafe_double(T, z, z)
-end
-
-@inline function sub_fpdb_db_nonfinite(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = x - HI(y)
-    return unsafe_double(T, z, z)
-end
-
-@inline function mul_fpdb_db_nonfinite(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = x * HI(y)
-    return unsafe_double(T, z, z)
-end
-
-@inline function dvi_fpdb_db_nonfinite(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = x / HI(y)
-    return unsafe_double(T, z, z)
-end
-
-# --- DoubleFloat and word in -----------------------------------------------
+# A word times a pair, and a word over a pair, use the forms for two pairs.
+# The shorter kernels they had (mul_fpdd_dd, dvi_fpdd_dd) returned pairs
+# that were not normalized and lost the low word near the top of the range.
+@inline mul_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = _pair(T, mul_g(x, zero(T), y.hi, y.lo))
+@inline dvi_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = _pair(T, div_g(x, zero(T), y.hi, y.lo))
 
 @inline function add_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    (isnotfinite(x) | isnotfinite(y)) && return add_dbfp_db_nonfinite(x, y)
-    zhi, zlo = add_ddfp_dd((x.hi, x.lo), y)
-    return unsafe_double(T, zhi, zlo)
+    z = add_ddfp_dd((x.hi, x.lo), y)
+    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x.hi, x.lo, y, zero(T)))
 end
-
 @inline function sub_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    (isnotfinite(x) | isnotfinite(y)) && return sub_dbfp_db_nonfinite(x, y)
-    zhi, zlo = sub_ddfp_dd((x.hi, x.lo), y)
-    return unsafe_double(T, zhi, zlo)
+    z = sub_ddfp_dd((x.hi, x.lo), y)
+    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x.hi, x.lo, -y, zero(T)))
 end
-
 @inline function mul_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    (isnotfinite(x) | isnotfinite(y)) && return mul_dbfp_db_nonfinite(x, y)
-    zhi, zlo = mul_ddfp_dd((x.hi, x.lo), y)
-    return unsafe_double(T, zhi, zlo)
+    z = mul_ddfp_dd((x.hi, x.lo), y)
+    return _pair(T, _ordinary(z[1]) ? z : _mul_slow(x.hi, x.lo, y, zero(T)))
 end
-
 @inline function dvi_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    (isnotfinite(x) | isnotfinite(y)) && return dvi_dbfp_db_nonfinite(x, y)
-    zhi, zlo = dvi_ddfp_dd((x.hi, x.lo), y)
-    return unsafe_double(T, zhi, zlo)
-end
-
-@inline function add_dbfp_db_nonfinite(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = HI(x) + y
-    return unsafe_double(T, z, z)
-end
-
-@inline function sub_dbfp_db_nonfinite(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = HI(x) - y
-    return unsafe_double(T, z, z)
-end
-
-@inline function mul_dbfp_db_nonfinite(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = HI(x) * y
-    return unsafe_double(T, z, z)
-end
-
-@inline function dvi_dbfp_db_nonfinite(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = HI(x) / y
-    return unsafe_double(T, z, z)
+    z = dvi_ddfp_dd((x.hi, x.lo), y)
+    return _pair(T, _ordinary(z[1]) & _midrange(x.hi) ? z : _div_slow(x.hi, x.lo, y, zero(T)))
 end
 
 # --- two DoubleFloats in ---------------------------------------------------

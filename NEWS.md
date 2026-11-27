@@ -97,6 +97,11 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   was `-Inf` and is `5.99e307`.
 - A zero result has the sign `Float64` arithmetic gives it: `-0.0 + -0.0`,
   `0.0 * -1.0`, and `-0.0 / 1.0` are `-0.0`. They were `+0.0`.
+- The same holds for a pair with a machine float: `x + 1.5`, `2.0 * x`,
+  `1.5 / x`. A machine float over a pair returned a pair that was not
+  normalized on some inputs and lost its low word near `floatmax`; it is
+  now the division of two pairs, with error 0.29 units where it had 0.50,
+  and takes 2.7 ns where it took 10.
 - An infinite or NaN result of these operations has a zero low word.
 - Division of a numerator within about `2^55` of `floatmin` (`2^26` for
   `Double32`; below `0.5` for `Double16`) keeps full precision. It lost

@@ -84,6 +84,21 @@ end
                 arithproperty(op, T)
             end
         end
+        for (opname, op) in (("+", +), ("-", -), ("*", *), ("/", /))
+            property("arith/" * opname * " of a pair and a word on the whole range/" * name) do
+                xs = arithgrid(T)
+                judge(z, a, b, w) =
+                    (!isfinite(HI(a)) || !isfinite(HI(b)) || (op === (/) && iszero(HI(b)))) ?
+                    (isnan(w) ? isnan(HI(z)) : HI(z) === w) : acceptable(z, op(exact(a), exact(b)), signbit(w))
+                all(xs) do a
+                    all(xs) do b
+                        hb = T(HI(b))
+                        ha = T(HI(a))
+                        judge(op(a, HI(b)), a, hb, op(HI(a), HI(b))) && judge(op(HI(a), b), ha, b, op(HI(a), HI(b)))
+                    end
+                end
+            end
+        end
         property("arith/an overflowing product is an infinity/" * name) do
             x = T(floatmax(F))
             (x * x) == Inf && (x * -x) == -Inf && isinf(floatmax(T) * T(F(2)))

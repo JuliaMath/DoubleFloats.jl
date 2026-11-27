@@ -275,6 +275,17 @@ Files changed for D30: apothecary (R10, D30, §9, §11, ledger, §13),
 
 ## Findings so far
 
+- A mistake of mine: the script that runs the suite returned success
+  whatever the suite did, so one commit (the word-and-pair operators)
+  was made with a failing unit test. The batch kernel of `acoth` repeats
+  the scalar expression `2.0 / (x - 1)` step by step and must return the
+  scalar's bits; the scalar division had changed and the kernel had not.
+  Found on the next run, the kernel brought into line, the commit
+  amended, and the script made to return the suite's status.
+- So: a batch kernel that mirrors a scalar expression is a second copy of
+  that expression. Any change to a scalar operation has to be checked
+  against `test/unit/simd_elementary.jl`, which compares them bit for bit.
+
 - Benchmarks against `release-1.13` after M4a (179 subjects). Faster:
   `Double64` and `Double32` arithmetic, `sum`, `dot`, `abs`, `sqrt`,
   `floor` as scalars, by 23 to 39%; `round` by 17 to 74%; matrix `exp`
@@ -309,10 +320,17 @@ Files changed for D30: apothecary (R10, D30, §9, §11, ledger, §13),
   compiler cannot vectorize: `floor(x / y)` took 9.6 ns against 2.7 ns in
   1.13. The host takes a guarded form, one rounding of the high word
   when it has a fraction: 3.7 ns. The device will take the select form.
-- Not yet on the total forms: the operators that take a pair and one
-  machine word (`add_dbfp_db` and its relatives), `sqrt`, `inv`, `fma`.
-  Their non-finite results still store the high word in the low word.
-  They are M5b work, and need grid properties first.
+- The operators that take a pair and one machine word were put on the
+  whole range while doing step 12, which needed them: they run their
+  short kernel and take the total form unless the result is ordinary.
+  Twelve grid properties were added for them. A word times a pair and a
+  word over a pair now use the two-pair forms: the short kernels
+  (`mul_fpdd_dd`, `dvi_fpdd_dd`) returned pairs that were not normalized
+  and lost the low word near `floatmax`. `1.5 / x` went from 10 ns to
+  2.7 ns and from 0.50 to 0.29 units of error. `acoth(Double64)` changes
+  in the last bit on 568 of 4,941 inputs (sampled maximum 1.95 units
+  after, 1.78 before). Still to do in M5b: `sqrt`, `inv`, `fma`,
+  `hypot`, `cbrt`.
 
 - Step 8. The old `ceil` and `trunc` were wrong at zero: `ceil(0.0)` and
   `trunc(-0.0)` returned `1.0`, because a zero low word counted as a
