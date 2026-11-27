@@ -74,7 +74,7 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   a `Double32` is compared with a `Float64` without rounding either.
 - `BigFloat(x)` is the exact value of the pair, at a higher precision than
   the current one where the pair needs it. `BigFloat(x; precision = p)`
-  rounds once.
+  rounds once. `BigFloat(Double64(-0.0))` is `-0.0`; the sign was lost.
 - A pair hashes like any equal number. `Dict` and `Set` find a `Double64`
   under an equal `Float64` key, and `unique` merges equal values of
   different types. A pair that no machine float equals costs about 120 ns

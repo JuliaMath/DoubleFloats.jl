@@ -273,6 +273,20 @@ Files changed for D30: apothecary (R10, D30, §9, §11, ledger, §13),
 
 ## Findings so far
 
+- Benchmarks against `release-1.13` after M4a (179 subjects). Faster:
+  `Double64` and `Double32` arithmetic, `sum`, `dot`, `abs`, `sqrt`,
+  `floor` as scalars, by 23 to 39%; `round` by 17 to 74%; matrix `exp`
+  by 17%. Slower, each a stated cost of a correction: `<` and `isless`
+  by 35 to 55%, `sort` by 19%; `Double32` functions computed in
+  `Double64` (`log`, `log10`, `log1p`, `log2`, `asinh`, `atanh`, `cosh`,
+  `sinh`, `tanh`) by 16 to 41%, the cost of exact widening and
+  narrowing, 3 ns on a 20 ns function; `Double64` `floor` over an array
+  1.9 times (1.05 ns against 0.55: the guarded form does not
+  vectorize); `Double32` `A * v`, `lu`, `A \ v` at 16 by 18 to 27%, not
+  yet examined. `BigFloat(x)` was 4.3 times slower through the scoped
+  precision; it now adds at the current precision when that is exact,
+  and is 39 ns.
+
 - M4a, three corrections to `gpu32_meld.md` §3.2 made in the source:
   (1) Scaling for `+` and `*` is applied only where the high words alone
   overflow, not from `floatmax/8` up. The earlier rule scaled operands

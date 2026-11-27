@@ -62,8 +62,12 @@ end
 # The exact value of a pair, at the precision it needs. The precision is set
 # for this task alone and for the one addition.
 function _exactbig(x::DoubleFloat)
-    isfinite(HI(x)) || return BigFloat(HI(x))
-    return setprecision(() -> BigFloat(HI(x)) + BigFloat(LO(x)), BigFloat, max(_exact_precision(x), 2))
+    (isfinite(HI(x)) & !iszero(LO(x))) || return BigFloat(HI(x))
+    p = _exact_precision(x)
+    # At the current precision the sum is exact for all but pairs with a
+    # remote low word, and setting a precision costs four times the sum.
+    p <= precision(BigFloat) && return BigFloat(HI(x)) + BigFloat(LO(x))
+    return setprecision(() -> BigFloat(HI(x)) + BigFloat(LO(x)), BigFloat, p)
 end
 
 """
@@ -73,8 +77,9 @@ The value of `x`. With no `precision` the result is exact: it has the
 current `BigFloat` precision, or more where the pair needs more. With
 `precision` given the exact value is rounded to it once.
 """
-function Base.BigFloat(x::DoubleFloat; precision::Integer = max(Base.precision(BigFloat), _exact_precision(x)))
-    return BigFloat(_exactbig(x); precision = precision)
+function Base.BigFloat(x::DoubleFloat; precision::Union{Integer,Nothing} = nothing)
+    b = _exactbig(x)
+    return precision === nothing ? b : BigFloat(b; precision = precision)
 end
 
 Base.convert(::Type{Double64}, x::Double64) = x
