@@ -128,6 +128,13 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   random sign.
 - `randpm` accepts any generator, and its vector form any integer length.
   It accepted only `MersenneTwister`.
+- `isapprox` is `Base`'s: the default relative tolerance is `sqrt(eps)`
+  of the looser operand, and there is no absolute tolerance unless one is
+  given. The package's own method used the tolerance of the high word's
+  type and allowed an absolute error of `1e-32` silently, so `x ≈ 0`
+  held for a tiny `x`. `isapprox(NaN, NaN)` is `false`, and mixed types
+  with keywords no longer throw. A test that compares with zero needs an
+  explicit `atol`; note that giving `atol` sets the default `rtol` to zero.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.

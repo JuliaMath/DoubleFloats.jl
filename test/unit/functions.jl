@@ -46,7 +46,11 @@ end
     for d64 in (-Double64(4), -Double64(3)/10, Double64(3)/10, d64a, d64b, Double64(4))
         f64 = Float64(d64)
         for f in (sin, sinpi, cos, cospi, cis, cispi, tan, tanpi, csc, sec, cot, atan, acot)
-            @test f(d64) ≈ f(f64)
+            # The absolute tolerance is for sinpi, tanpi, and cispi at an integer,
+            # where the Float64 result is zero and the pair's is about 1e-34 until
+            # the reduction is exact. The package's own isapprox allowed 1e-32
+            # silently; Base's allows nothing unless asked.
+            @test isapprox(f(d64), f(f64); rtol = sqrt(eps(Float64)), atol = 1.0e-30)
         end
     end
     for d64 in (-Double64(3)/10, Double64(3)/10, d64b)

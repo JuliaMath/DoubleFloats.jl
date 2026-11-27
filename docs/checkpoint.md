@@ -39,7 +39,7 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 371 properties, 360 hold, 11 listed in
+Conformance: 371 properties, 366 hold, 5 listed in
 `test/conformance/broken.txt`. The stage is done when no Stage 1 key is
 left in that file.
 
@@ -61,7 +61,7 @@ left in that file.
 | W1.8 Promotion | | | |
 | W1.7c Macros, `csc`/`sec`, `DomainError` (step 14) | done | this commit | Four keys gone (14 left); one property added; 16 throw sites carry the value and a constant message; corpus unchanged |
 | W1.7b `rand`, `randpm` (step 13) | done | this commit | Three keys gone (11 left); two properties added: on the grid, mean and variance within five standard errors over 100,000 draws; `randn`'s loop condition parsed as `s >= (1 | iszero(s))` and is corrected; corpus unchanged |
-| W1.7a `isapprox` (step 12) | | | |
+| W1.7a `isapprox` (step 12, first half) | done | this commit | Six keys gone (5 left, all promotion); the package's four methods deleted, `Base`'s applies (D20); one unit test relied on the silent `1e-32` absolute tolerance at `sinpi` of an integer and now states its tolerances |
 | W1.9 Aqua, ambiguities, piracy | | | |
 | M0 `KernelAbstractions` weak; `test/gpu32/` environment | in part | uncommitted | Suite passes from a fresh resolve without it |
 | M1 Device probe, survey file, P-F32 harness | | | |

@@ -1,47 +1,6 @@
-#=
-     sqrt(eps(Float64)) == ldexp(0.5, -25) ~ 1.5e-8 
-     isapprox here uses ldexp(0.5, -30) ~ 1.0e-9 ,   so the system default (sqrt(eps(T))) is ~32x less sensitive 5bits
-                        ldexp(0.5, -31) ~ 2.3e-10,                                           ~64x less sensitive 6bits 
-                                                                                                  (32.5 sig bits must match)
-
-=#
-
-function Base.isapprox(
-    x::DoubleFloat{T},
-    y::Real;
-    atol::Real = 0.0,
-    rtol::Real = Base.rtoldefault(HI(x), y, atol),
-    nans::Bool = false,
-) where {T<:IEEEFloat}
-    return isapprox(x, DoubleFloat{T}(y), atol = atol, rtol = rtol, nans = nans)
-end
-function Base.isapprox(
-    x::Real,
-    y::DoubleFloat{T};
-    atol::Real = 0.0,
-    rtol::Real = Base.rtoldefault(x, HI(y), atol),
-    nans::Bool = false,
-) where {T<:IEEEFloat}
-    return isapprox(DoubleFloat{T}(x), y, atol = atol, rtol = rtol, nans = nans)
-end
-function Base.isapprox(
-    x::DoubleFloat{T},
-    y::DoubleFloat{T};
-    atol::Real = 0.0,
-    rtol::Real = Base.rtoldefault(HI(x), HI(y), atol),
-    nans::Bool = false,
-) where {T<:IEEEFloat}
-    HI(x) === HI(y) ||
-        (isfinite(x) && isfinite(y) && abs(x-y) <= max(max(1.0e-32, atol), rtol*max(abs(x), abs(y)))) ||
-        (nans && isnan(x) && isnan(y))
-end
-Base.isapprox(
-    x::DoubleFloat{T},
-    y::DoubleFloat{F};
-    atol::Real = 0.0,
-    rtol::Real = Base.rtoldefault(HI(x), HI(y), atol),
-    nans::Bool = false,
-) where {T<:IEEEFloat,F<:IEEEFloat} = isapprox(promote(x, y)..., atol = atol, rtol = rtol, nans = nans, norm = norm)
+# `isapprox` of a pair is Base's method for numbers: it is built on `==`,
+# `abs`, `-`, and `eps`, which are exact here, and its default tolerance is
+# `sqrt(eps)` of the looser operand.
 
 function Base.lerpi(j::Integer, d::Integer, a::DoubleFloat{T}, b::DoubleFloat{T}) where {T}
     t = DoubleFloat{T}(j)/d
