@@ -5,6 +5,10 @@ construct/Rational of a pair is exact/Double64
 construct/decompose is exact/Double16
 construct/decompose is exact/Double32
 construct/decompose is exact/Double64
+construct/from a Rational of machine integers is the nearest pair/Double16
+construct/from a wide integer is the nearest pair/Double32
+construct/from a wide integer is the nearest pair/Double64
+construct/from a wider machine float is the nearest pair/Double16
 construct/integers wider than a word are exact/Double16
 construct/integers wider than a word are exact/Double32
 construct/integers wider than a word are exact/Double64

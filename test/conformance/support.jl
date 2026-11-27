@@ -117,3 +117,24 @@ function ordervalues(::Type{T}) where {T}
     push!(xs, floatmax(T) * 2)           # the other stored form of infinity
     return xs
 end
+
+# The normalized pair nearest to an exact value: the high word is the value
+# rounded to nearest, the low word is the remainder rounded to nearest, and
+# the two words pass through the normalizing constructor. 4096 bits are far
+# more than any value used here needs to round as the exact value does.
+function nearestpair(::Type{T}, r::Rational{BigInt}) where {T}
+    F = wordof(T)
+    hi = F(BigFloat(r; precision = 4096))
+    isfinite(hi) || return T(hi)
+    lo = F(BigFloat(r - Rational{BigInt}(hi); precision = 4096))
+    return T(hi, lo)
+end
+sameword(x::T, y::T) where {T<:DoubleFloat} = HI(x) === HI(y) && LO(x) === LO(y)
+
+# Rationals with numerator and denominator of about `bits` bits, spread over
+# a few binades around one, from the suite's own generator.
+function widerationals(n, bits; seed = 0x5eed)
+    g = SplitMix64(seed)
+    wide() = (v = big(1); for _ in 1:cld(bits, 64); v = (v << 64) | next!(g); end; v)
+    return [(-1)^(next!(g) & 1) * (wide() // wide()) * (big(2) // 1)^(Int(next!(g) % 21) - 10) for _ in 1:n]
+end

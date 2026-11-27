@@ -73,6 +73,45 @@
             x = T(pi)
             normalized(x) && HI(x) == F(pi) && !iszero(LO(x))
         end
+        property("construct/from a wide Rational is the nearest pair/" * name) do
+            all(r -> sameword(T(r), nearestpair(T, r)), widerationals(200, 200))
+        end
+        property("construct/from a Rational of machine integers is the nearest pair/" * name) do
+            rs = (Int64(2)^62 + 1) // (Int64(2)^61 + 3), 1 // 3, -(Int64(2)^55 + 1) // 7, (Int64(2)^60 + 1) // Int64(2)^58
+            all(r -> sameword(T(r), nearestpair(T, Rational{BigInt}(r))), rs)
+        end
+        property("construct/from a wide BigFloat is the nearest pair/" * name) do
+            bs = [BigFloat(r; precision = 300) for r in widerationals(200, 200; seed = 0xb16)]
+            all(b -> sameword(T(b), nearestpair(T, Rational{BigInt}(b))), bs)
+        end
+        property("construct/from an Irrational is the nearest pair/" * name) do
+            all(c -> sameword(T(c), nearestpair(T, Rational{BigInt}(BigFloat(c; precision = 1024)))), (pi, MathConstants.e, MathConstants.golden))
+        end
+        property("construct/from a wide integer is the nearest pair/" * name) do
+            ns = (big(2)^200 + 1, -(big(3)^70), Int128(2)^100 + 12345, typemax(Int64), typemin(Int64), typemax(UInt64), Int64(2)^62 + 1)
+            F === Float16 || all(n -> sameword(T(n), nearestpair(T, Rational{BigInt}(n))), ns)
+        end
+        property("construct/from a wider machine float is the nearest pair/" * name) do
+            g = SplitMix64(0xf10a7)
+            xs = [(unitfloat!(g) - 0.5) * 2.0^(Int(next!(g) % 21) - 10) for _ in 1:500]
+            F === Float64 || all(x -> sameword(T(x), nearestpair(T, Rational{BigInt}(x))), xs)
+        end
+        property("construct/from a narrower pair is exact/" * name) do
+            all(CONFORMANCE_TYPES) do S
+                sizeof(S) > sizeof(T) && return true
+                x = words(S, wordof(S)(1) / 3, eps(wordof(S)(1) / 3) / 4)
+                y = T(x)
+                normalized(y) && exact(y) == exact(x)
+            end
+        end
+        property("construct/constructed values are normalized/" * name) do
+            all(x -> normalized(T(x)), (1 // 3, big(1) / 3, pi, 2^40 + 1, 0.1, 0.1f0, Float16(0.1), big(10)^30, -7 // 11))
+        end
+        property("construct/from Int64 does not allocate/" * name) do
+            f(n) = T(n)
+            f(3)
+            (@allocated f(Int64(2)^40 + 1)) == 0
+        end
         property("construct/nested pair type cannot be named/" * name) do
             throws(() -> DoubleFloat{T}, TypeError)
         end
