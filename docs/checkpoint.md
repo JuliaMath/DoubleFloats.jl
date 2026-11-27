@@ -39,7 +39,7 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 326 properties, 287 hold, 39 listed in
+Conformance: 353 properties, 297 hold, 56 listed in
 `test/conformance/broken.txt`. The stage is done when no Stage 1 key is
 left in that file.
 
@@ -64,7 +64,7 @@ left in that file.
 | M0 `KernelAbstractions` weak; `test/gpu32/` environment | in part | uncommitted | Suite passes from a fresh resolve without it |
 | M1 Device probe, survey file, P-F32 harness | | | |
 | M2 Error-free transformations with ranges; `two_sum_ord_` | done | this commit | Docstrings state the exact range of each core in both underflow modes; `test/eft32.jl` passes for `Float32`, `Float64`, `Float16`, and again in a child process with subnormals flushed; that run fails, as it should, when given the gradual ranges |
-| M3 Exact oracle, special-value table, grid keys | | | |
+| M3 Exact oracle, special-value table, grid keys | done for arithmetic | this commit | `test/conformance/arith.jl`: `+ - * /` on a grid of special, top-binade, and threshold-crossing operands, judged by exact rationals; `floor`, `ceil`, `trunc`, `round`. 27 properties, 17 keyed broken (56 keys in all). The special-value table for elementary functions is written with M8 |
 | M4a Total `+ * /`; rounding on the exact pair | | | Prototype: 0 NaN, 0 wrong class in 4,000,000; rounding 0 wrong of 400,000 each |
 | M5a Integer conversion from the pair | | | |
 
@@ -271,6 +271,23 @@ Files changed for D30: apothecary (R10, D30, §9, §11, ledger, §13),
 (§5.2, §6, §7, §8).
 
 ## Findings so far
+
+- The arithmetic grid of M3 found, beyond G-3, G-4, G-5, on all three
+  types: (1) the sign of a zero result is lost: `-0.0 + -0.0`,
+  `0.0 * -0.0`, and `-0.0 / 1.0` are `+0.0`; (2) division by a value just
+  above `sqrt(floatmax)` of a numerator at `floatmax` returns `-Inf` for a
+  finite positive quotient (`q * y` overflows inside the kernel);
+  (3) division of a numerator near `floatmin` loses half the precision of
+  a quotient well inside the range (the product's error term is
+  subnormal). (2) and (3) mean `div_w` of `gpu32_meld.md` §3.2 must scale
+  the numerator at both ends of the range; its prototype did not, and its
+  tests did not reach those operands. `*` returns NaN on 139 of 1,024
+  grid pairs for `Double64`.
+- `test/support/reference.jl` `exactbig` adds two `BigFloat` values at
+  the current precision, so it rounds a pair with a remote low word. The
+  conformance suites use exact rationals and are not affected; the unit
+  suites use it only on ordinary pairs. To be replaced by the package's
+  own exact `BigFloat(x)`.
 
 - Stage 1 work, 2026-11-27. Step 4 was done before step 2: exact
   construction stores a zero low word in every non-finite value, and the

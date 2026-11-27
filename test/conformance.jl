@@ -7,6 +7,7 @@ include("conformance/support.jl")
     include("conformance/parse.jl")
     include("conformance/promote.jl")
     include("conformance/misc.jl")
+    include("conformance/arith.jl")
 end
 
 if CONFORMANCE_RECORD

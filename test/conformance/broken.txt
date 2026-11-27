@@ -1,3 +1,20 @@
+arith/* on the whole range/Double16
+arith/* on the whole range/Double32
+arith/* on the whole range/Double64
+arith/+ on the whole range/Double16
+arith/+ on the whole range/Double32
+arith/+ on the whole range/Double64
+arith/- on the whole range/Double16
+arith/- on the whole range/Double32
+arith/- on the whole range/Double64
+arith// on the whole range/Double16
+arith// on the whole range/Double32
+arith// on the whole range/Double64
+arith/floor, ceil, trunc are exact for large values/Double32
+arith/floor, ceil, trunc are exact for large values/Double64
+arith/floor, ceil, trunc, round on small values/Double16
+arith/floor, ceil, trunc, round on small values/Double32
+arith/floor, ceil, trunc, round on small values/Double64
 convert/Int64 of a fraction throws InexactError/Double16
 convert/Int64 of a fraction throws InexactError/Double32
 convert/Int64 of a fraction throws InexactError/Double64
