@@ -52,42 +52,6 @@ end
     return isless(DoubleFloat{T}(x), y)
 end
 
-# mixing numbers and tuples
-
-@inline function (Base.:(==))(x::DoubleFloat{T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    return (LO(x) === LO(y)) && (HI(x) === HI(y))
-end
-@inline function (Base.:(<))(x::DoubleFloat{T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    return (HI(x) < HI(y)) || (HI(x) === HI(y) && LO(x) < LO(y))
-end
-@inline function (Base.:(<=))(x::DoubleFloat{T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    return (HI(x) < HI(y)) || (HI(x) === HI(y) && LO(x) <= LO(y))
-end
-
-@inline function Base.isequal(x::DoubleFloat{T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    return x == y
-end
-@inline function Base.isless(x::DoubleFloat{T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    return x < y
-end
-
-@inline function (Base.:(==))(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    return (LO(x) === LO(y)) && (HI(x) === HI(y))
-end
-@inline function (Base.:(<))(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    return (HI(x) < HI(y)) || (HI(x) === HI(y) && LO(x) < LO(y))
-end
-@inline function (Base.:(<=))(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    return (HI(x) < HI(y)) || (HI(x) === HI(y) && LO(x) <= LO(y))
-end
-
-@inline function Base.isequal(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    return x == y
-end
-@inline function Base.isless(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    return x < y
-end
-
 #comparisons with Rational
 
 @inline function (Base.:(==))(x::DoubleFloat{T}, y::Rational) where {T<:IEEEFloat}

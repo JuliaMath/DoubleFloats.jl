@@ -98,24 +98,9 @@ lt1 = one(Double64) - small
     @test isequal(r2, d2)
 end
 
-@testset "compare to tuple" begin
-    @test d2 == HILO(d2)
-    @test d2 != HILO(d3)
-    @test d2 < HILO(d3)
-    @test d2 <= HILO(d3)
-    @test d3 > HILO(d2)
-    @test d3 >= HILO(d2)
-    @test isless(d2, HILO(d3))
-    @test isequal(d2, HILO(d2))
-
-    @test HILO(d2) == d2
-    @test HILO(d2) != d3
-    @test HILO(d2) < d3
-    @test HILO(d2) <= d3
-    @test HILO(d3) > d2
-    @test HILO(d3) >= d2
-    @test isless(HILO(d2), d3)
-    @test isequal(HILO(d2), d2)
+@testset "a pair is not compared with a tuple of words" begin
+    @test d2 != HILO(d2)
+    @test_throws MethodError d2 < HILO(d3)
 end
 
 @testset "compare issue 49" begin

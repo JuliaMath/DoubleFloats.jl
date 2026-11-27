@@ -28,6 +28,9 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   two zeros, so `sort`, `unique`, and `Dict` treat these values as they
   treat machine floats. Comparison of infinities and of NaN no longer
   depends on what the low word holds.
+- A pair is no longer comparable with a tuple of words: `x == HILO(x)` is
+  `false` and `x < (hi, lo)` is a `MethodError`. Compare with
+  `Double64(hi, lo)`.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.
