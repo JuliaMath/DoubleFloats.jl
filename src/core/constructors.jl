@@ -26,6 +26,25 @@ midway between two values of `F`; the low word then decides.
 """
 @inline function _round_to(::Type{F}, hi::W, lo::W) where {F<:IEEEFloat,W<:IEEEFloat}
     r = F(hi)
+    # Where `r` is a normal number, `hi` is a midpoint of `F` exactly when
+    # the bits of its significand that `F` drops are a one followed by
+    # zeros. That is one integer test, and it fails for nearly every input.
+    dropped = reinterpret(Unsigned, hi) & _dropped_bits(F, W)
+    ordinary = (dropped != _half_dropped(F, W)) & (abs(r) >= floatmin(F)) & isfinite(r)
+    (ordinary | iszero(hi)) && return r
+    return _round_to_edge(F, hi, lo, r)
+end
+# Whether rounding `hi` alone is certainly right: `F(hi)` is normal and `hi`
+# is not a midpoint of `F`.
+@inline function _rounds_alone(::Type{F}, hi::W, r::F) where {F<:IEEEFloat,W<:IEEEFloat}
+    dropped = reinterpret(Unsigned, hi) & _dropped_bits(F, W)
+    return (dropped != _half_dropped(F, W)) & (abs(r) >= floatmin(F)) & isfinite(r)
+end
+@inline _dropped_bits(::Type{F}, ::Type{W}) where {F,W} = (one(Base.uinttype(W)) << (precision(W) - precision(F))) - one(Base.uinttype(W))
+@inline _half_dropped(::Type{F}, ::Type{W}) where {F,W} = one(Base.uinttype(W)) << (precision(W) - precision(F) - 1)
+
+# Midpoints, the subnormal range of `F`, and the overflow threshold.
+@noinline function _round_to_edge(::Type{F}, hi::W, lo::W, r::F) where {F<:IEEEFloat,W<:IEEEFloat}
     iszero(lo) | !isfinite(hi) && return r
     if !isfinite(r)
         # `hi` is at or beyond the overflow threshold of `F`. Exactly at it,
@@ -123,7 +142,14 @@ end
     isfinite(HI(x)) || return unsafe_double(F, F(HI(x)), zero(F))
     hi = _round_to(F, HI(x), LO(x))
     isfinite(hi) || return unsafe_double(F, hi, zero(F))
-    a, b = two_sum(HI(x) - W(hi), LO(x))
+    d = HI(x) - W(hi)                              # exact
+    # The remainder `d + LO(x)`. Rounded once in `W`, it rounds again to `F`
+    # as the exact remainder does unless it falls on a midpoint of `F`;
+    # only then is the part the first rounding lost needed.
+    a = d + LO(x)
+    lo = F(a)
+    (_rounds_alone(F, a, lo) | iszero(a)) && return _nearest_pair(F, hi, lo)
+    a, b = two_sum(d, LO(x))
     return _nearest_pair(F, hi, _round_to(F, a, b))
 end
 
