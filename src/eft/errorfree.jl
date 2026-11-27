@@ -311,18 +311,32 @@ end
 end
 
 # ---------------------------------------------------------------------------
-# Branch-free error-free transforms.
+# Error-free transformations without tests: the cores.
 #
-# These omit the `!isfinite` short-circuit present in the public EFTs above.
-# For finite results they return bit-identical values; the only behavioural
-# difference is on overflow, where they may yield NaN/Inf instead of the
-# saturated (x, 0) convention. They are intended ONLY for internal use inside
-# the DoubleFloat arithmetic kernels, whose wrappers already (a) route
-# non-finite operands to a dedicated path and (b) re-check the finished result
-# and fall back to the guarded kernel when it is non-finite. Stripping the
-# per-EFT branch turns 2-4 hot-path branches into a single output check.
+# Each returns two words whose sum is the exact result, and contains no
+# branch and no test for a result that is not finite. Each is exact inside
+# the range its docstring states and makes no promise outside it; the
+# functions that call them are responsible for the range. They are what the
+# arithmetic kernels are built from, and what runs on a device.
+#
+# Two ranges are stated for each, because a device may replace a subnormal
+# number by zero ("flushing"). With `p = precision(F)`:
+#
+#   gradual underflow   the subnormal numbers exist
+#   flushing            they do not; the least magnitude is `floatmin(F)`
 # ---------------------------------------------------------------------------
 
+"""
+    two_sum_(a, b) -> (s, e)
+
+`s = RN(a + b)` and `e` with `a + b == s + e` exactly, for operands in any
+order of magnitude (Knuth). Six operations.
+
+Exact when no intermediate overflows. `s - a` is among the intermediates,
+so a finite `s` near `floatmax` does not suffice: use [`two_sum_ord_`](@ref)
+there. On a flushing device, exact when each operand is zero or at least
+`floatmin(F) * 2^(p-1)` in magnitude, so that `e` cannot be subnormal.
+"""
 @inline function two_sum_(a::T, b::T) where {T<:FloatWithFMA}
     s = a + b
     bb = s - a
@@ -330,6 +344,30 @@ end
     return s, e
 end
 
+"""
+    two_sum_ord_(a, b) -> (s, e)
+
+As [`two_sum_`](@ref), with the operands ordered by magnitude first. No
+intermediate exceeds the larger of `|s|` and the smaller operand, so the
+result is exact whenever `s` is finite, the top of the range included.
+Three operations and two selections.
+
+On a flushing device the condition on the operands is that of `two_sum_`.
+"""
+@inline function two_sum_ord_(a::T, b::T) where {T<:FloatWithFMA}
+    swap = abs(b) > abs(a)
+    big = ifelse(swap, b, a)
+    small = ifelse(swap, a, b)
+    s = big + small
+    return s, small - (s - big)
+end
+
+"""
+    two_diff_(a, b) -> (s, e)
+
+`s = RN(a - b)` and `e` with `a - b == s + e` exactly. The ranges are
+those of [`two_sum_`](@ref).
+"""
 @inline function two_diff_(a::T, b::T) where {T<:FloatWithFMA}
     hi = a - b
     a1 = hi + b
@@ -338,13 +376,34 @@ end
     return hi, lo
 end
 
-# *unchecked* requirement `|a| >= |b|`
+"""
+    two_hilo_sum_(a, b) -> (s, e)
+
+`s = RN(a + b)` and `e` with `a + b == s + e` exactly, **given**
+`|a| >= |b|` or `a == 0` (Dekker). Three operations. The condition is
+not checked.
+
+Exact when `s` is finite. On a flushing device the condition on the
+operands is that of [`two_sum_`](@ref).
+"""
 @inline function two_hilo_sum_(a::T, b::T) where {T<:FloatWithFMA}
     s = a + b
     e = b - (s - a)
     return s, e
 end
 
+"""
+    two_prod_(a, b) -> (p, e)
+
+`p = RN(a * b)` and `e` with `a * b == p + e` exactly, by one fused
+multiply-add.
+
+Exact when `p` is finite and `e` is representable: with gradual underflow
+when `|a * b| >= floatmin(F) * 2^(p+1)`, and on a flushing device when
+`|a * b| >= floatmin(F) * 2^(2p)`. Below those the low bits of the product
+are lost, to the least subnormal number in the first case and to
+`floatmin(F)` in the second.
+"""
 @inline function two_prod_(a::T, b::T) where {T<:FloatWithFMA}
     s = a * b
     t = fma(a, b, -s)

@@ -16,6 +16,7 @@ include("golden.jl")
 include("layering.jl")
 include("quality.jl")
 include("conformance.jl")
+include("eft32.jl")
 
 include("unit/specialvalues.jl")
 include("unit/construct.jl")

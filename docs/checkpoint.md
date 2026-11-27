@@ -63,7 +63,7 @@ left in that file.
 | W1.9 Aqua, ambiguities, piracy | | | |
 | M0 `KernelAbstractions` weak; `test/gpu32/` environment | in part | uncommitted | Suite passes from a fresh resolve without it |
 | M1 Device probe, survey file, P-F32 harness | | | |
-| M2 Error-free transformations with ranges; `two_sum_ord` | | | |
+| M2 Error-free transformations with ranges; `two_sum_ord_` | done | this commit | Docstrings state the exact range of each core in both underflow modes; `test/eft32.jl` passes for `Float32`, `Float64`, `Float16`, and again in a child process with subnormals flushed; that run fails, as it should, when given the gradual ranges |
 | M3 Exact oracle, special-value table, grid keys | | | |
 | M4a Total `+ * /`; rounding on the exact pair | | | Prototype: 0 NaN, 0 wrong class in 4,000,000; rounding 0 wrong of 400,000 each |
 | M5a Integer conversion from the pair | | | |
