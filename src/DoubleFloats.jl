@@ -112,9 +112,6 @@ using Random: Random, AbstractRNG, MersenneTwister
 using SpecialFunctions:
     SpecialFunctions, erf, erfc, gamma, logabsgamma, besselj0, besselj1, besselj, bessely0, bessely1, bessely, ellipk
 
-import KernelAbstractions
-using KernelAbstractions: KernelAbstractions
-
 # `ispositive` and `isnegative` are Base functions from Julia 1.13; before
 # that they are this package's own.
 @static if isdefined(Base, :ispositive)
