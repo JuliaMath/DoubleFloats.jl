@@ -39,7 +39,7 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 353 properties, 322 hold, 31 listed in
+Conformance: 359 properties, 334 hold, 25 listed in
 `test/conformance/broken.txt`. The stage is done when no Stage 1 key is
 left in that file.
 
@@ -55,7 +55,7 @@ left in that file.
 | W1.4a `decompose`, `Rational` (step 5) | done | this commit | Six keys gone (57 left); new `contract/decompose.jl`; corpus unchanged; suite passes |
 | W1.4b `hash` (step 7) | done | this commit | Twelve keys gone (39 left; three went with step 2); new `contract/hash.jl`; fast arm 1.2 ns, slow arm 120 ns; corpus unchanged |
 | W1.2b Exact mixed comparison (step 6) | done | this commit | Six keys gone (51 left); nine properties added and holding; `Double32 == Double64` works; ambiguities 12 to 5; corpus unchanged; `x < 0.5` costs 0.28 ns (1.13: 0.15 to 0.41); exact `BigFloat(x)` |
-| W1.6a Integer conversion throws | | | |
+| W1.6a Integer conversion throws (step 9, with the host half of M5a) | done | this commit | Six keys gone (25 left); two properties added; no `BigFloat` on the path for integers of at most 64 bits; one parametric method each for `floor`, `ceil`, `trunc`, `round` to an integer type; corpus unchanged |
 | W1.6b `rationalize` | | | |
 | W1.5 Parsing | | | |
 | W1.8 Promotion | | | |
@@ -67,7 +67,7 @@ left in that file.
 | M3 Exact oracle, special-value table, grid keys | done for arithmetic | this commit | `test/conformance/arith.jl`: `+ - * /` on a grid of special, top-binade, and threshold-crossing operands, judged by exact rationals; `floor`, `ceil`, `trunc`, `round`. 27 properties, 17 keyed broken (56 keys in all). The special-value table for elementary functions is written with M8 |
 | Rounding on the exact pair (step 8; the rounding half of M4a) | done | this commit | New `arith/totals.jl`: `floor_w`, `ceil_w`, `trunc_w`, `round_w` and two tie rules, generic in the word type, no branch. 13 keys gone (43 left). Corpus: `floor`, `ceil`, `trunc`, `round`, and `mod`, `rem` with their mixed forms, all three types |
 | M4a Total `+ * /` | done for two pairs | this commit | `add_w`, `mul_w`, `div_w` and guarded `add_g`, `mul_g`, `div_g` in `arith/totals.jl`; operators of all three types on the guarded forms. 12 keys gone (31 left). 200,000 random operands per operation and word type: 0 NaN, 0 wrong class, guarded equal to select-only in every bit. Corpus: 2,104 signs of zero, 2,680 non-finite forms, 685 NaN to a value, 29 class corrections, 1,142 last-bit changes, all of the last in division by lifted numerators. `Double64` chains 37 to 40% faster than 1.13 |
-| M5a Integer conversion from the pair | | | |
+| M5a Integer conversion from the pair | host done with step 9 | | The device form, `Int32` from `Float32` words with no wider integer and no throw, is written with the carrier (M6) |
 
 ## Audit of the source (2026-11-26)
 

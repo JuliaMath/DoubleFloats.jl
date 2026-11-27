@@ -1,34 +1,13 @@
 # floor, ceil, trunc, and round of a pair are exact, and are the word
 # functions of totals.jl, in their guarded form.
+#
+# To an integer type: round as a pair, which is exact, then convert, which
+# throws if the integer does not fit. `Integer` as a target means `Int`.
 Base.floor(x::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double(T, floor_g(HI(x), LO(x))...)
-
-Base.floor(::Type{Int128}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int128(floor(x))
-Base.floor(::Type{Int64}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int64(floor(x))
-Base.floor(::Type{Int32}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int32(floor(x))
-Base.floor(::Type{Int16}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int16(floor(x))
-Base.floor(::Type{Integer}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int(floor(x))
 
 Base.ceil(x::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double(T, ceil_g(HI(x), LO(x))...)
 
-Base.ceil(::Type{Int128}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int128(ceil(x))
-Base.ceil(::Type{Int64}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int64(ceil(x))
-Base.ceil(::Type{Int32}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int32(ceil(x))
-Base.ceil(::Type{Int16}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int16(ceil(x))
-Base.ceil(::Type{Integer}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int(ceil(x))
-
 Base.trunc(x::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double(T, trunc_g(HI(x), LO(x))...)
-
-Base.trunc(::Type{Int128}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int128(trunc(x))
-Base.trunc(::Type{Int64}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int64(trunc(x))
-Base.trunc(::Type{Int32}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int32(trunc(x))
-Base.trunc(::Type{Int16}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int16(trunc(x))
-Base.trunc(::Type{Integer}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int(trunc(x))
-
-Base.round(::Type{Int128}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int128(round(x))
-Base.round(::Type{Int64}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int64(round(x))
-Base.round(::Type{Int32}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int32(round(x))
-Base.round(::Type{Int16}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int16(round(x))
-Base.round(::Type{Integer}, x::DoubleFloat{T}) where {T<:IEEEFloat} = Int(round(x))
 
 Base.round(x::DoubleFloat, ::RoundingMode{:Up}) = ceil(x)
 Base.round(x::DoubleFloat, ::RoundingMode{:Down}) = floor(x)
@@ -40,7 +19,6 @@ Base.round(x::DoubleFloat{T}, ::RoundingMode{:NearestTiesAway}) where {T<:IEEEFl
     unsafe_double(T, round_away_w(HI(x), LO(x))...)
 Base.round(x::DoubleFloat{T}, ::RoundingMode{:NearestTiesUp}) where {T<:IEEEFloat} =
     unsafe_double(T, round_up_w(HI(x), LO(x))...)
-
 
 """
      spread(x)
@@ -89,3 +67,11 @@ for (F, G) in ((:(Base.fld), :floor), (:(Base.cld), :ceil), (:tld, :trunc), (:sl
         end
     end
 end
+
+Base.floor(::Type{I}, x::DoubleFloat) where {I<:Integer} = _toint(I, floor(x))
+Base.ceil(::Type{I}, x::DoubleFloat) where {I<:Integer} = _toint(I, ceil(x))
+Base.trunc(::Type{I}, x::DoubleFloat) where {I<:Integer} = _toint(I, trunc(x))
+Base.round(::Type{I}, x::DoubleFloat) where {I<:Integer} = _toint(I, round(x, RoundNearest))
+Base.round(::Type{I}, x::DoubleFloat, r::RoundingMode) where {I<:Integer} = _toint(I, round(x, r))
+@inline _toint(::Type{I}, x::DoubleFloat) where {I<:Integer} = I(x)
+@inline _toint(::Type{Integer}, x::DoubleFloat) = Int(x)

@@ -14,11 +14,42 @@
     return _round_to(G, HI(x), LO(x))
 end
 
-Base.Int128(x::DoubleFloat{T}) where {T<:IEEEFloat} = Int128(round(BigInt, BigFloat(HI(x)) + BigFloat(LO(x))))
-Base.Int64(x::DoubleFloat{T}) where {T<:IEEEFloat} = Int64(round(BigInt, BigFloat(HI(x)) + BigFloat(LO(x))))
-Base.Int32(x::DoubleFloat{T}) where {T<:IEEEFloat} = Int32(round(BigInt, BigFloat(HI(x)) + BigFloat(LO(x))))
-Base.Int16(x::DoubleFloat{T}) where {T<:IEEEFloat} = Int16(round(BigInt, BigFloat(HI(x)) + BigFloat(LO(x))))
-Base.Int8(x::DoubleFloat{T}) where {T<:IEEEFloat} = Int8(round(BigInt, BigFloat(HI(x)) + BigFloat(LO(x))))
+# Conversion to an integer type is exact or it throws, as for a machine
+# float: `Int64(2.5)` is an `InexactError`. Use `round(Int, x)`,
+# `trunc(Int, x)`, `floor(Int, x)`, or `ceil(Int, x)` to round first.
+
+@noinline _inexact(::Type{I}, x) where {I} = throw(InexactError(nameof(I), I, x))
+
+# Both words of an integer-valued pair are integers.
+@inline _isintegral(x::DoubleFloat) = isfinite(HI(x)) & (trunc(HI(x)) == HI(x)) & (trunc(LO(x)) == LO(x))
+
+function (::Type{I})(x::DoubleFloat{F}) where {I<:Base.BitInteger64,F<:IEEEFloat}
+    hi, lo = HILO(x)
+    # Past 2^65 in magnitude no integer of 64 bits is near, and below it both
+    # words are exact in `Int128`.
+    (_isintegral(x) && abs(hi) < 3.7e19) || _inexact(I, x)
+    n = Int128(hi) + Int128(lo)
+    typemin(I) <= n <= typemax(I) || _inexact(I, x)
+    return n % I
+end
+
+function (::Type{I})(x::DoubleFloat) where {I<:Union{Int128,UInt128}}
+    _isintegral(x) || _inexact(I, x)
+    n = BigInt(HI(x)) + BigInt(LO(x))
+    typemin(I) <= n <= typemax(I) || _inexact(I, x)
+    return I(n)
+end
+
+function Base.BigInt(x::DoubleFloat)
+    _isintegral(x) || _inexact(BigInt, x)
+    return BigInt(HI(x)) + BigInt(LO(x))
+end
+
+function Base.Bool(x::DoubleFloat)
+    iszero(HI(x)) && return false
+    (isone(HI(x)) & iszero(LO(x))) || _inexact(Bool, x)
+    return true
+end
 
 # The number of bits that hold a pair exactly: from the leading bit of the
 # high word to the last bit of the low word, and one more for a carry.
@@ -45,7 +76,6 @@ current `BigFloat` precision, or more where the pair needs more. With
 function Base.BigFloat(x::DoubleFloat; precision::Integer = max(Base.precision(BigFloat), _exact_precision(x)))
     return BigFloat(_exactbig(x); precision = precision)
 end
-@inline Base.BigInt(x::DoubleFloat{T}) where {T<:IEEEFloat} = BigInt(BigFloat(x))
 
 Base.convert(::Type{Double64}, x::Double64) = x
 Base.convert(::Type{Double32}, x::Double32) = x
@@ -55,16 +85,8 @@ Base.convert(::Type{ComplexDF64}, x::ComplexDF64) = x
 Base.convert(::Type{ComplexDF32}, x::ComplexDF32) = x
 Base.convert(::Type{ComplexDF16}, x::ComplexDF16) = x
 
-function Base.convert(::Type{I}, x::DoubleFloat{T}) where {T<:IEEEFloat,I<:Integer}
-    bi = trunc(BigInt, BigFloat(HI(x)) + BigFloat(LO(x)))
-    convert(Int64, bi)
-end
 
 
-function Base.convert(::Type{BigInt}, x::DoubleFloat{T}) where {T<:IEEEFloat}
-    res = round(Base.BigInt, Base.BigFloat(HI(x)) + Base.BigFloat(LO(x)))
-    return res
-end
 
 Base.convert(::Type{Complex{Double64}}, x::T) where {T<:AbstractIrrational} = Complex(Double64(x))
 Base.convert(::Type{Complex{Double32}}, x::T) where {T<:AbstractIrrational} = Complex(Double32(x))

@@ -104,6 +104,11 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
 - Chains of `Double64` additions and multiplications run about 40% faster
   than in 1.13; single operations cost the same, division about a third
   more.
+- `Int64(x)`, `convert(Int, x)`, and conversion to any integer type throw
+  `InexactError` unless `x` is an integer in the type's range, as for
+  `Float64`. They rounded, and `convert` returned an `Int64` whatever
+  type was asked for. Use `round(Int, x)`, `trunc(Int, x)`, `floor(Int, x)`,
+  or `ceil(Int, x)`, which accept any integer type and a rounding mode.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.

@@ -40,6 +40,27 @@
         property("convert/Int64 of NaN and Inf throws InexactError/" * name) do
             throws(() -> Int64(T(F(NaN))), InexactError) && throws(() -> Int64(T(F(Inf))), InexactError)
         end
+        property("convert/integer conversion at the limits of the type/" * name) do
+            F === Float16 && return throws(() -> UInt8(T(256)), InexactError) && UInt8(T(255)) === 0xff && Int8(T(-128)) === Int8(-128)
+            two63 = T(F(2))^63
+            throws(() -> Int64(two63), InexactError) &&
+                Int64(-two63) === typemin(Int64) &&
+                throws(() -> Int64(-two63 - 1), InexactError) &&
+                UInt64(two63) === UInt64(2)^63 &&
+                throws(() -> UInt64(T(-1)), InexactError) &&
+                throws(() -> UInt8(T(256)), InexactError) &&
+                Int128(T(F(2))^100) === Int128(2)^100 &&
+                throws(() -> Int128(T(F(2))^127), InexactError) &&
+                (F !== Float64 || (Int64(two63 - 1) === typemax(Int64) && BigInt(T(F(2))^200 + 1) == big(2)^200 + 1)) &&
+                throws(() -> BigInt(T(F(2.5))), InexactError) &&
+                Bool(T(1)) === true && Bool(T(0)) === false && throws(() -> Bool(T(2)), InexactError)
+        end
+        property("convert/rounding to an integer type/" * name) do
+            x = T(F(-2.5))
+            round(Int, x) === -2 && trunc(Int32, x) === Int32(-2) && floor(Int8, x) === Int8(-3) && ceil(BigInt, x) == -2 &&
+                round(Int, x, RoundNearestTiesAway) === -3 && floor(Integer, x) === -3 &&
+                throws(() -> round(Int8, T(F(1000))), InexactError)
+        end
         property("convert/typemax(Int64) round trip/" * name) do
             F !== Float64 || Int64(T(typemax(Int64))) === typemax(Int64)
         end

@@ -1,9 +1,3 @@
-convert/Int64 of a fraction throws InexactError/Double16
-convert/Int64 of a fraction throws InexactError/Double32
-convert/Int64 of a fraction throws InexactError/Double64
-convert/convert(Int, x) of a fraction throws InexactError/Double16
-convert/convert(Int, x) of a fraction throws InexactError/Double32
-convert/convert(Int, x) of a fraction throws InexactError/Double64
 misc/@via_df32 returns Float32 for one, two, and three arrays
 misc/csc and sec are Base methods/Double16
 misc/csc and sec are Base methods/Double32
