@@ -3,7 +3,8 @@
 Progress record for the 2.0 transformation. The plan is `apothic.md`; the
 design is `apothecary.md`; what the source still lacks is in
 `apoth_remains.md`; the working sequence of steps is `apoth_completing.md`;
-`Double32` on devices with only 32-bit floats is in `apothic_gpu32.md`.
+`Double32` on devices with only 32-bit floats is in `gpu32_meld.md`, which
+melds `apothic_gpu32.md`, `gpu32.md`, and `gpu32_gpt.md`.
 Updated at the end of each work item.
 
 ## State
@@ -148,6 +149,35 @@ reconciled.
 `src/DoubleFloats.jl`; nothing uses it yet. The package loads with it.
 All three documents assume GPU packages stay optional, so a hard
 dependency is a choice still to be made.
+
+## The GPU documents melded (2026-11-26)
+
+No source change. `gpu32_meld.md` supersedes `apothic_gpu32.md`,
+`gpu32.md`, and `gpu32_gpt.md` for planning. It resolves the type
+question: two carriers, `Double32` on the host and
+`GPUDouble32 <: MultipartFloat` on the device, over one layer of word
+kernels. Seven levels (machine model, word algebra, pair algebra,
+reduced kernels, semantics, carriers, back ends), then fourteen steps M0
+to M14.
+
+Run for it, on the CPU and the RTX 5090:
+
+- Total, select-only `+ * /` on words: 0 NaN and 0 wrong class in
+  4,000,000 trials including the top binade; errors 0.50, 0.90, 1.27.
+  This closes the two operator defects left as a sketch.
+- `floor`, `ceil`, `trunc`, `round` on the exact pair: 0 wrong of
+  400,000 each.
+- Device bits equal CPU bits; a guarded schedule equals the select-only
+  one bit for bit.
+- On the device, select-only is 6 to 8 times today's operators and
+  steady; guarded falls to 2.3 when lanes diverge. On the CPU, guarded
+  is faster than today and select-only about 40% slower. So the carrier
+  chooses the schedule.
+- With flushing emulated by `set_zero_subnormals(true)`, full precision
+  needs a result of at least `2^-78`, not `2^-102`.
+
+Not run: Metal; every range reducer; the reduction certificates; the
+exact integer oracle.
 
 ## Findings so far
 
@@ -296,8 +326,9 @@ Decisions that are the maintainer's:
 4. Rulings D21 to D25 of `apothic_gpu32.md` §3. D21 first: the native
    `Float32` route everywhere (recommended), or the `Float64` route on
    the CPU and the native route per backend.
-5. One type or two for the device (`Double32` or `GPUDouble32`), and
-   whether `KernelAbstractions` is a dependency or an extension.
+5. Rulings D26 to D29 of `gpu32_meld.md` §7. D26 first: two carriers
+   (recommended). It withdraws D21. D28: `KernelAbstractions` as a weak
+   dependency.
 
 Still to confirm: the `5u²` multiplication bound; a target without
 hardware FMA.
@@ -311,3 +342,9 @@ Step 1 of `apoth_completing.md` (W1.3c): bound the struct parameter to
 construction from `Integer`, `Rational`, and `BigFloat`, by one method per
 argument kind in place of the per-type copies and the `@eval` loops in
 `core/type.jl` and `core/constructors.jl`.
+
+Beside that sequence, steps M0 to M3 of `gpu32_meld.md` change no result
+and can start at any time: `KernelAbstractions` to a weak dependency, the
+device probe and survey file, the documented error-free transformations
+with `two_sum_ord`, and the exact oracle with the special-value table.
+They wait on ruling D26.
