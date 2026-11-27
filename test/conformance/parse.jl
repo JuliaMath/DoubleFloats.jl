@@ -47,12 +47,23 @@
             precision(BigFloat) == before
         end
         property("parse/digits beyond the head are kept/" * name) do
-            # 0.1 as a Float64, written out, is not the pair nearest 1/10.
-            F === Float16 || parse(T, "0.1000000000000000055511151231257827") != parse(T, "0.1")
+            # A tenth as the word type holds it, written out in full, is not the
+            # pair nearest 1/10. (The Float64 tenth was used for every type; a
+            # Double32 cannot tell it from 1/10, and rightly returned the same pair.)
+            written = string(BigFloat(F(0.1); precision = 256))
+            x = parse(T, written)
+            x != parse(T, "0.1") && HI(x) === F(0.1) && iszero(LO(x))
         end
         property("parse/a far low word is kept/" * name) do
             # 1 + 1e-61 is a pair: the low word may lie far below the head.
             F !== Float64 || (x = parse(T, "1." * "0"^60 * "1"); HI(x) == 1 && LO(x) == 1.0e-61)
+        end
+        property("parse/white space, overflow, base, and two tasks/" * name) do
+            parse(T, "  0.5 ") == T(F(0.5)) &&
+                parse(T, "1e99999") == Inf && parse(T, "-1e99999") == -Inf &&
+                parse(T, "101.1"; base = 2) == T(F(5.5)) &&
+                parse(Complex{T}, "0.5+0.25im") == complex(T(F(0.5)), T(F(0.25))) &&
+                all(fetch, [Threads.@spawn(parse(T, "0.1") === T("0.1")) for _ in 1:4])
         end
         property("parse/hexadecimal and exponent forms/" * name) do
             parse(T, "1e2") == 100 && parse(T, "1.5e-1") == T(F(0.15)) + (parse(T, "0.15") - T(F(0.15)))

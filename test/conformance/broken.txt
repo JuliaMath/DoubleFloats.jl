@@ -11,13 +11,6 @@ misc/isapprox with NaN/Double64
 misc/randpm accepts any generator/Double16
 misc/randpm accepts any generator/Double32
 misc/randpm accepts any generator/Double64
-parse/digits beyond the head are kept/Double32
-parse/parse of bad text throws ArgumentError/Double16
-parse/parse of bad text throws ArgumentError/Double32
-parse/parse of bad text throws ArgumentError/Double64
-parse/tryparse of bad text is nothing/Double16
-parse/tryparse of bad text is nothing/Double32
-parse/tryparse of bad text is nothing/Double64
 promote/Double16 with Float32 gives Double32
 promote/Double16 with Float64 gives Double64
 promote/Double32 with Float64 gives Double64

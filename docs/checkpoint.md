@@ -39,7 +39,7 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 359 properties, 334 hold, 25 listed in
+Conformance: 362 properties, 344 hold, 18 listed in
 `test/conformance/broken.txt`. The stage is done when no Stage 1 key is
 left in that file.
 
@@ -56,8 +56,8 @@ left in that file.
 | W1.4b `hash` (step 7) | done | this commit | Twelve keys gone (39 left; three went with step 2); new `contract/hash.jl`; fast arm 1.2 ns, slow arm 120 ns; corpus unchanged |
 | W1.2b Exact mixed comparison (step 6) | done | this commit | Six keys gone (51 left); nine properties added and holding; `Double32 == Double64` works; ambiguities 12 to 5; corpus unchanged; `x < 0.5` costs 0.28 ns (1.13: 0.15 to 0.41); exact `BigFloat(x)` |
 | W1.6a Integer conversion throws (step 9, with the host half of M5a) | done | this commit | Six keys gone (25 left); two properties added; no `BigFloat` on the path for integers of at most 64 bits; one parametric method each for `floor`, `ceil`, `trunc`, `round` to an integer type; corpus unchanged |
-| W1.6b `rationalize` | | | |
-| W1.5 Parsing | | | |
+| W1.6b `rationalize` (step 10) | done by step 8 | `40b4c1a8` | The package defines no `rationalize`; `Base`'s method is right now that `floor` is. `rationalize(Double64(1)/3)` is `1//3` for the three types. No change of its own |
+| W1.5 Parsing (step 11) | done | this commit | Seven keys gone (18 left); `io/parse.jl` rewritten, 105 lines to 45, no `setprecision`; one property was wrong for `Double32` and is corrected; one added; corpus unchanged |
 | W1.8 Promotion | | | |
 | W1.7 `isapprox`, random numbers, macros | | | |
 | W1.9 Aqua, ambiguities, piracy | | | |
