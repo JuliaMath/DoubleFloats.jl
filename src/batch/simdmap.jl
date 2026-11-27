@@ -229,7 +229,7 @@ _batch_thread_min(::Union{typeof(atan),typeof(atanxy)}, ::Type{T}, ::Type{T}) wh
 _batch_thread_min(::typeof(^), ::Type{T}, ::Type{T}) where {T<:_BatchReal} = 4096
 _batch_thread_min(::typeof(^), ::Type{<:_BatchReal}, ::Type{Int}) = 65536
 _batch_thread_min(::typeof(inv), ::Type{Double64}) = 65536
-_batch_thread_min(::Union{typeof(hypot),typeof(normalize)}, ::Type{Double64}, ::Type{Double64}) = 16384
+_batch_thread_min(::Union{typeof(hypot),typeof(_unit_pair)}, ::Type{Double64}, ::Type{Double64}) = 16384
 
 @inline function _batch_dense!(f::F, dest, args, threaded) where {F}
     types = map(_batch_argtype, args)
