@@ -128,6 +128,9 @@ function nearestpair(::Type{T}, r::Rational{BigInt}) where {T}
     isfinite(hi) || return T(hi)
     lo = F(BigFloat(r - Rational{BigInt}(hi); precision = 4096))
     iszero(lo) && return T(hi)             # a remainder that underflows is a zero low word, stored as +0
+    # Below the overflow threshold the remainder can round up to half a unit
+    # of the largest word; the nearest pair then has the low word next below.
+    isfinite(hi + lo) || return T(hi, copysign(prevfloat(abs(lo)), lo))
     return T(hi, lo)
 end
 sameword(x::T, y::T) where {T<:DoubleFloat} = HI(x) === HI(y) && LO(x) === LO(y)
@@ -138,4 +141,33 @@ function widerationals(n, bits; seed = 0x5eed)
     g = SplitMix64(seed)
     wide() = (v = big(1); for _ in 1:cld(bits, 64); v = (v << 64) | next!(g); end; v)
     return [(-1)^(next!(g) & 1) * (wide() // wide()) * (big(2) // 1)^(Int(next!(g) % 21) - 10) for _ in 1:n]
+end
+
+# A value correctly rounded to a machine float.
+nearestword(::Type{F}, r::Rational{BigInt}) where {F} = F(BigFloat(r; precision = 4096))
+
+# Pairs of a wider type chosen to try a narrower word type `F`: high words
+# on and beside the midpoints of `F`, low words of both signs and zero;
+# both sides of the overflow threshold of `F`; values that round to
+# subnormal words of `F` and to zero; and random values.
+function narrowingcases(::Type{S}, ::Type{F}) where {S,F}
+    W = wordof(S)
+    g = SplitMix64(0x9a770)
+    xs = S[]
+    lows(h) = (zero(W), eps(h) / 4, -eps(h) / 4, eps(h) / 2^20, -eps(h) / 2^20, eps(h) / 2, -eps(h) / 2)
+    add(h) = isfinite(h) && for l in lows(h); push!(xs, S(h, l)); end
+    for _ in 1:150
+        f = F((unitfloat!(g) + 0.5) * 2.0^(Int(next!(g) % 17) - 8)) * (isodd(next!(g)) ? 1 : -1)
+        mid = W(f) + W(eps(f)) / 2                       # exact in W: a midpoint of F
+        for h in (mid, nextfloat(mid), prevfloat(mid), W(f), W(unitfloat!(g) + 0.5) * W(f))
+            add(h)
+        end
+    end
+    top = W(floatmax(F)) + W(eps(floatmax(F))) / 2        # at and above this, F overflows
+    tiny = W(nextfloat(zero(F)))
+    for h in (top, prevfloat(top), nextfloat(top), -top, W(floatmax(F)), 2top,
+              tiny, tiny / 2, nextfloat(tiny / 2), prevfloat(tiny / 2), 3tiny / 2, tiny / 4, -tiny / 2, 1000tiny + tiny / 2)
+        add(h)
+    end
+    return xs
 end

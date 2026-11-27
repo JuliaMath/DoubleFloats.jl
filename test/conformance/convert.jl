@@ -5,6 +5,26 @@
         name = typename(T)
         F = wordof(T)
 
+        property("convert/narrower machine float is correctly rounded/" * name) do
+            all(CONFORMANCE_TYPES) do S
+                precision(wordof(S)) > precision(F) || return true
+                all(x -> F(x) === nearestword(F, exact(x)), narrowingcases(S, F))
+            end
+        end
+        property("convert/narrower pair is the nearest pair/" * name) do
+            all(CONFORMANCE_TYPES) do S
+                precision(wordof(S)) > precision(F) || return true
+                all(x -> sameword(T(x), nearestpair(T, exact(x))), narrowingcases(S, F))
+            end
+        end
+        property("convert/own word type is the high word/" * name) do
+            x = words(T, F(1) / 3, eps(F(1) / 3) / 4)
+            F(x) === HI(x) && convert(F, x) === HI(x)
+        end
+        property("convert/wider machine float is correctly rounded/" * name) do
+            x = words(T, F(1) / 3, eps(F(1) / 3) / 4)
+            all(W -> precision(W) <= precision(F) || W(x) === nearestword(W, exact(x)), (Float16, Float32, Float64))
+        end
         property("convert/Int64 of an integer value/" * name) do
             Int64(T(3)) === Int64(3) && Int64(T(-4)) === Int64(-4)
         end
