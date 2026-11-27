@@ -528,8 +528,8 @@ function Base.tanh(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat}
     return _mat_tangent(_mat_pair(m, _msc_sinh, _msc_cosh)...)
 end
 
-csc(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(sin(m))
-sec(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(cos(m))
+Base.csc(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(sin(m))
+Base.sec(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(cos(m))
 Base.cot(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(tan(m))
 Base.csch(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(sinh(m))
 Base.sech(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(cosh(m))

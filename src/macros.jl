@@ -33,5 +33,5 @@ macro via_df32(fn, xdata, ydata)
 end
 
 macro via_df32(fn, xdata, ydata, zdata)
-    :(Float64.($(esc(fn)).(Double32.($(esc(xdata))), Double32.($(esc(ydata))), Double32.($(esc(zdata))))))
+    :(Float32.($(esc(fn)).(Double32.($(esc(xdata))), Double32.($(esc(ydata))), Double32.($(esc(zdata))))))
 end

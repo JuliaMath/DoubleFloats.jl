@@ -29,8 +29,7 @@ for F in (# :mod2pi, :square, :cube, :sqrt,
     :asech,
     :acoth,
 )
-    # `csc` and `sec` are this package's own functions, not Base's.
-    G = F in (:csc, :sec) ? F : :(Base.$F)
+    G = :(Base.$F)
     @eval begin
         if $(F !== :exp && F ∉ _DOUBLE32_WIDENED)
             $G(x::Double32) = Double32($F(Double64(x)))

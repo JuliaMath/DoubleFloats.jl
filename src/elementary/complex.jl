@@ -155,7 +155,7 @@ t5 = t4 ^ 2
 t6 = t2 ^ 2
 t10 = -0.1e1 / (t5 + t6) * t2 * t1
 =#
-function csc(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function Base.csc(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = reim(x)
     den = cos(2*rea) - cosh(2*ima)
     rea, ima = 2*(sin(rea)*cosh(ima)), 2*(cos(rea)*sinh(ima))
@@ -180,7 +180,7 @@ t5 = t4 ^ 2
 t6 = t2 ^ 2
 t9 = 0.1e1 / (t5 + t6) * t2 * t1
 =#
-function sec(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function Base.sec(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = reim(x)
     den = cos(2*rea) + cosh(2*ima)
     rea, ima = 2*(cos(rea)*cosh(ima)), 2*(sin(rea)*sinh(ima))

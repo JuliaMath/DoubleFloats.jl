@@ -1,5 +1,5 @@
 function agm(x::T, y::T) where {T<:Real}
-    signbit(x) != signbit(y) && throw(DomainError("$x * $y must be nonnegative"))
+    signbit(x) != signbit(y) && throw(DomainError((x, y), "agm(x, y) is defined only for x and y of the same sign"))
     (iszero(x) || iszero(y)) && return zero(T)
 
     a, b = x, y

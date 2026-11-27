@@ -1,7 +1,3 @@
-misc/@via_df32 returns Float32 for one, two, and three arrays
-misc/csc and sec are Base methods/Double16
-misc/csc and sec are Base methods/Double32
-misc/csc and sec are Base methods/Double64
 misc/isapprox default tolerance/Double16
 misc/isapprox default tolerance/Double32
 misc/isapprox default tolerance/Double64

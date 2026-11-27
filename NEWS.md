@@ -114,6 +114,13 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   other errors. Every digit of the text is used. Parsing no longer sets
   the global `BigFloat` precision, even for a moment, so it is safe in
   several tasks at once. `parse(Complex{Double64}, s)` is `Base`'s method.
+- `csc` and `sec` of a pair are methods of `Base.csc` and `Base.sec`. The
+  package had functions of its own with those names; the values are the
+  same.
+- A `DomainError` thrown by the package carries the offending value in
+  `val` and a message in `msg`. Before, the message was put where the
+  value belongs.
+- `@via_df32` with three arrays returns `Float32`; it returned `Float64`.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.

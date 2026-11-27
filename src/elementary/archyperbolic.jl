@@ -20,7 +20,7 @@ end
 function Base.acosh(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
     isinf(x) && !signbit(x) && return x
-    (x < 1.0 || isinf(x)) && throw(DomainError("$x"))
+    (x < 1.0 || isinf(x)) && throw(DomainError(x, "acosh(x) is defined only for x >= 1"))
     if HI(x) >= 4.0 / eps(T)
         # sqrt(x^2 - 1) == x to double-double precision here, and
         # square(x) would overflow long before x does
@@ -34,7 +34,7 @@ end
 
 function Base.atanh(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    (abs(x) > 1.0 || isinf(x)) && throw(DomainError("$x"))
+    (abs(x) > 1.0 || isinf(x)) && throw(DomainError(x, "atanh(x) is defined only for -1 <= x <= 1"))
     ax = abs(x)
     if HI(ax) <= 0.5
         # 2x/(1 - x) carries full relative precision into log1p as x -> 0
@@ -53,7 +53,7 @@ end
 
 function Base.asech(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    (x < 0.0 || x > 1.0) && throw(DomainError("$x"))
+    (x < 0.0 || x > 1.0) && throw(DomainError(x, "asech(x) is defined only for 0 <= x <= 1"))
     iszero(HI(x)) && return inf(DoubleFloat{T})
     # v = 1/x - 1 formed with an exact numerator, keeping full relative
     # precision as x -> 1 (acosh(inv(x)) loses it in the inversion)
@@ -66,7 +66,7 @@ end
 
 function Base.acoth(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    (-1.0 < x < 1.0) && throw(DomainError("$x"))
+    (-1.0 < x < 1.0) && throw(DomainError(x, "acoth(x) is defined only for |x| >= 1"))
     ax = abs(x)
     # 1 + 2/(x - 1) == (x + 1)/(x - 1); x - 1 is exact, so full relative
     # precision is kept both as x -> 1 and as x -> Inf

@@ -39,6 +39,18 @@
             x = T(F(0.5))
             which(csc, Tuple{T}).module === DoubleFloats && which(sec, Tuple{T}).module === DoubleFloats
         end
+        property("misc/DomainError carries the value and a message/" * name) do
+            # For Double32 and Double16 the function is computed in Double64 and
+            # the error carries the value in that type: equal, not identical.
+            caught(f, x) = try
+                f(x)
+                nothing
+            catch err
+                err
+            end
+            all(((f, x),) -> (e = caught(f, x); e isa DomainError && e.val == x && e.msg isa String && !isempty(e.msg)),
+                ((sin, T(F(Inf))), (tan, T(F(-Inf))), (acosh, T(F(0.5))), (atanh, T(F(2))), (asech, T(F(2))), (acoth, T(F(0.5)))))
+        end
         property("misc/clamp/" * name) do
             clamp(T(5), T(1), T(2)) == 2 && clamp(T(5), 1, 2) == 2
         end

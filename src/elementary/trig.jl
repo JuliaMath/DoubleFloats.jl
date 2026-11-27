@@ -227,7 +227,7 @@ end
 
 function Base.cos(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    isinf(x) && throw(DomainError("cos(x) only defined for finite x"))
+    isinf(x) && throw(DomainError(x, "cos(x) is defined only for finite x"))
     if T === Float64 && abs(x.hi) < 6.28125
         ax = abs(x)
         HI(ax) <= _trig_taylor_cutoff && return cos_taylor(ax)
@@ -238,7 +238,7 @@ end
 
 function Base.sin(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    isinf(x) && throw(DomainError("sin(x) only defined for finite x"))
+    isinf(x) && throw(DomainError(x, "sin(x) is defined only for finite x"))
     if T === Float64 && abs(x.hi) < 6.28125
         HI(abs(x)) <= _trig_taylor_cutoff && return sin_taylor(x)
         s = sincos_kernel(abs(x))[1]
@@ -284,7 +284,7 @@ end
 
 function Base.tan(x::Double64)
     isnan(x) && return x
-    isinf(x) && throw(DomainError("tan(x) only defined for finite x"))
+    isinf(x) && throw(DomainError(x, "tan(x) is defined only for finite x"))
     abs(HI(x)) <= 0.5 && return _tan_local(x)
     if abs(HI(x)) < 6.28125
         # Extremely small reduced sine or cosine needs a more accurate
@@ -299,32 +299,32 @@ end
 
 function Base.cot(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    isinf(x) && throw(DomainError("cot(x) only defined for finite x"))
+    isinf(x) && throw(DomainError(x, "cot(x) is defined only for finite x"))
     abs(mod1pi(x)) <= eps(one(DoubleFloat{T})) && return DoubleFloat{T}(Inf)
     return inv(tan(x))
 end
 
 function Base.sinpi(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    isinf(x) && throw(DomainError("sinpi(x) only defined for finite x"))
+    isinf(x) && throw(DomainError(x, "sinpi(x) is defined only for finite x"))
     return DoubleFloat{T}(sinpi(Quadmath.Float128(x)))
 end
 
 function Base.cospi(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    isinf(x) && throw(DomainError("cospi(x) only defined for finite x"))
+    isinf(x) && throw(DomainError(x, "cospi(x) is defined only for finite x"))
     return DoubleFloat{T}(cospi(Quadmath.Float128(x)))
 end
 
 function Base.tanpi(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    isinf(x) && throw(DomainError("tanpi(x) only defined for finite x"))
+    isinf(x) && throw(DomainError(x, "tanpi(x) is defined only for finite x"))
     return sinpi(x)/cospi(x)
 end
 
 function Base.sincos(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x, x
-    isinf(x) && throw(DomainError("sincos(x) only defined for finite x"))
+    isinf(x) && throw(DomainError(x, "sincos(x) is defined only for finite x"))
     if T === Float64 && abs(x.hi) < 6.28125
         if signbit(x)
             s, c = sincos_kernel(-x)
@@ -337,19 +337,19 @@ end
 
 function Base.sincospi(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    isinf(x) && throw(DomainError("sincospi(x) only defined for finite x"))
+    isinf(x) && throw(DomainError(x, "sincospi(x) is defined only for finite x"))
     return sinpi(x), cospi(x)
 end
 
 function Base.cis(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    isinf(x) && throw(DomainError("cis(x) only defined for finite x"))
+    isinf(x) && throw(DomainError(x, "cis(x) is defined only for finite x"))
     return cos(x) + im*sin(x)
 end
 
 function Base.cispi(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    isinf(x) && throw(DomainError("cis(x) only defined for finite x"))
+    isinf(x) && throw(DomainError(x, "cis(x) is defined only for finite x"))
     return cospi(x) + im*sinpi(x)
 end
 
@@ -489,3 +489,8 @@ _batch_trig_kernel(::typeof(cis), kernel) = _BatchAlternatives(
     _BatchKernel(_batch_signed_trig_range, kernel),
     _BatchRepair(_BatchKernel(_batch_circle_cis_range, _batch_circle_cis), Double64(0.5)),
 )
+
+# `csc` and `sec` are Base's functions. Until 2.0 the package had functions
+# of its own with these names, which a caller's `csc(x)` did not reach.
+Base.csc(x::DoubleFloat{T}) where {T<:IEEEFloat} = inv(sin(x))
+Base.sec(x::DoubleFloat{T}) where {T<:IEEEFloat} = inv(cos(x))
