@@ -50,6 +50,11 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
 - A value that is not finite has a zero low word however it was made:
   `Double64(Inf)` stores `(Inf, 0.0)`, where it stored `(Inf, Inf)`.
   Nothing that reads only the value can tell.
+- The two words of a pair are passed as two arguments. `Double64((hi, lo))`,
+  `DoubleFloat((hi, lo))`, and `convert(Double64, (hi, lo))` are removed;
+  write `Double64(hi, lo)`, which normalizes.
+- `DoubleFloat(m, n)` with two integers is removed: it returned a
+  `Double64` whatever the integers were. Write `Double64(m) + n`.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.

@@ -62,8 +62,6 @@ const ComplexDF64 = Complex{DoubleFloat{Float64}}
 const ComplexDF32 = Complex{DoubleFloat{Float32}}
 const ComplexDF16 = Complex{DoubleFloat{Float16}}
 
-DoubleFloat(x::T1, y::T2) where {T1<:Real,T2<:Real} = DoubleFloat(promote(x, y)...)
-DoubleFloat(x::T, y::T) where {T<:Integer} = DoubleFloat{Float64}(BigFloat(x) + BigFloat(y))
 
 ComplexDF64(x::T) where {T<:Real} = ComplexDF64(x, zero(T))
 ComplexDF32(x::T) where {T<:Real} = ComplexDF32(x, zero(T))
@@ -85,44 +83,14 @@ ComplexDF16(x::T) where {T<:Real} = ComplexDF16(x, zero(T))
 @inline LO(x::Tuple{T1,T2}) where {T1,T2} = x[2]
 @inline HILO(x::Tuple{T1,T2}) where {T1,T2} = x
 
-"""
-    Double64(x::Tuple{Float64, Float64})
+# Words of another machine type, or integers, are converted to `T` one by
+# one and then normalized.
+@inline DoubleFloat{T}(hi::Union{IEEEFloat,Integer}, lo::Union{IEEEFloat,Integer}) where {T<:IEEEFloat} =
+    DoubleFloat{T}(T(hi), T(lo))
 
-Convert a tuple `x` of `Float64`s to a `Double64`.
-"""
-@inline Double64(x::Tuple{Float64,Float64}) = DoubleFloat(x[1], x[2])
-"""
-    Double32(x::Tuple{Float32, Float32})
-
-Convert a tuple `x` of `Float32`s to a `Double32`.
-"""
-@inline Double32(x::Tuple{Float32,Float32}) = DoubleFloat(x[1], x[2])
-"""
-    Double16(x::Tuple{Float16, Float16})
-
-Convert a tuple `x` of `Float16`s to a `Double16`.
-"""
-@inline Double16(x::Tuple{Float16,Float16}) = DoubleFloat(x[1], x[2])
-@inline Double64(x::Tuple{T,T}) where {T<:IEEEFloat} = DoubleFloat(Float64(x[1]), Float64(x[2]))
-@inline Double32(x::Tuple{T,T}) where {T<:IEEEFloat} = DoubleFloat(Float32(x[1]), Float32(x[2]))
-@inline Double16(x::Tuple{T,T}) where {T<:IEEEFloat} = DoubleFloat(Float16(x[1]), Float16(x[2]))
-@inline DoubleFloat(x::Tuple{T,T}) where {T<:IEEEFloat} = unsafe_double(T, x[1], x[2])
-
-for (F, D, U) in (
-    (:Float64, :Double64, :(Union{Float32,Float16})),
-    (:Float32, :Double32, :(Union{Float64,Float16})),
-    (:Float16, :Double16, :(Union{Float64,Float32})),
-)
-    @eval begin
-        @inline $D(hi::T, lo::T) where {T<:$U} = $D($F(hi), $F(lo))
-        @inline $D(hi::T, lo::I) where {T<:$U,I<:Integer} = $D($F(hi), $F(lo))
-        @inline $D(hi::I, lo::T) where {T<:$U,I<:Integer} = $D($F(hi), $F(lo))
-        @inline $D(hi::I, lo::I) where {I<:Integer} = $D($F(hi), $F(lo))
-    end
-end
-
-DoubleFloat{T}(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = DoubleFloat(x, DoubleFloat(y))
-DoubleFloat{T}(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = DoubleFloat(DoubleFloat(x), y)
+# Two words given without a type: the wider of the two machine types.
+DoubleFloat(hi::IEEEFloat, lo::Union{IEEEFloat,Integer}) = DoubleFloat(promote(hi, lo)...)
+DoubleFloat(hi::Integer, lo::IEEEFloat) = DoubleFloat(promote(hi, lo)...)
 
 ComplexDF64(x::ComplexDF64) = x
 ComplexDF32(x::ComplexDF32) = x

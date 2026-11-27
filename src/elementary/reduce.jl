@@ -112,7 +112,7 @@ function Base.rem2pi(x::DoubleFloat{Float64}, rounding::RoundingMode{:Nearest})
     w1 = mul323(inv_pi_2o1_t64, HILO(x))
     w2 = two_sum(w1[1] - round(w1[1]), w1[2], w1[3])
     y = mul322(pi_2o1_t64, w2)
-    z = Double64(y)
+    z = Double64(y...)
     return z
 end
 

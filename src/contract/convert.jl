@@ -42,8 +42,6 @@ function Base.convert(::Type{BigInt}, x::DoubleFloat{T}) where {T<:IEEEFloat}
     return res
 end
 
-Base.convert(::Type{DoubleFloat{T}}, x::Tuple{T,T}) where {T<:IEEEFloat} = unsafe_double(T, x[1], x[2])
-
 Base.convert(::Type{Complex{Double64}}, x::T) where {T<:AbstractIrrational} = Complex(Double64(x))
 Base.convert(::Type{Complex{Double32}}, x::T) where {T<:AbstractIrrational} = Complex(Double32(x))
 Base.convert(::Type{Complex{Double16}}, x::T) where {T<:AbstractIrrational} = Complex(Double16(x))
