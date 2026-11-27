@@ -498,17 +498,23 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 
 ## Next
 
-Step 1 of `apoth_completing.md` (W1.3c): bound the struct parameter to
-`IEEEFloat` and drop the nested-type methods. Then step 2 (W1.3b): exact
-construction from `Integer`, `Rational`, and `BigFloat`, by one method per
-argument kind in place of the per-type copies and the `@eval` loops in
-`core/type.jl` and `core/constructors.jl`.
+Done on 2026-11-27, in this order: steps 1, 4, 2, 3, 5, 6, 7 of
+`apoth_completing.md`; M2 and M3 of `gpu32_meld.md`; step 8. Forty-three
+conformance keys remain of the 103 at the start.
 
-Beside that sequence, steps M0 to M3 of `gpu32_meld.md` change no result
-and can start at any time: `KernelAbstractions` to a weak dependency, the
-device probe and survey file, the documented error-free transformations
-with `two_sum_ord`, and the exact oracle with the special-value table.
-D26 is ruled, so nothing blocks them. M0 is done except for the
-`test/gpu32/` environment, which comes with M1. M3's grid tests should be
-in before step 8, which now carries the corrected `trunc`, `floor`, and
-`ceil` with `round`.
+Next, in order:
+
+1. M4a, operators: total `+`, `-`, `*`, `/` in `arith/totals.jl` and the
+   operators of all three types moved onto them (guarded form on the
+   host). It must close the twelve `arith/… on the whole range` keys:
+   NaN for finite and overflowing results, the sign of a zero result,
+   and the two division defects M3 found (numerator at `floatmax`,
+   numerator near `floatmin`). The prototype of `div_w` handles neither;
+   it needs the numerator scaled at both ends.
+2. Step 9 with M5a: integer conversion that throws, from the pair.
+3. Steps 10 to 15, then Gate 1.
+4. M1 (the device probe and survey file) can be done at any point; it
+   changes no result.
+
+To look at with M4a: `mod(x, y)` takes 16 ns after step 8 against 9.5 ns
+in 1.13, though `floor` alone costs the same.
