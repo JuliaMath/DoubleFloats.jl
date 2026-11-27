@@ -75,6 +75,10 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
 - `BigFloat(x)` is the exact value of the pair, at a higher precision than
   the current one where the pair needs it. `BigFloat(x; precision = p)`
   rounds once.
+- A pair hashes like any equal number. `Dict` and `Set` find a `Double64`
+  under an equal `Float64` key, and `unique` merges equal values of
+  different types. A pair that no machine float equals costs about 120 ns
+  to hash.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.

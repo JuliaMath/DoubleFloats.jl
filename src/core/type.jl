@@ -110,10 +110,4 @@ Base.eltype(x::Double64) = Double64
 Base.eltype(x::Double32) = Double32
 Base.eltype(x::Double16) = Double16
 
-# a type specific hash function helps the type to 'just work'
-const hash_double_lo = (UInt === UInt64) ? 0x9bad5ebab034fe78 : 0x72da40cb
-const hash_0_double_lo = hash(zero(UInt), hash_double_lo)
-
-@inline Base.hash(z::DoubleFloat{T}, h::UInt) where {T<:IEEEFloat} = hash(z.hi, h) ⊻ hash(z.lo)
-
 Base.precision(::DoubleFloat{T}) where {T<:IEEEFloat} = 2 * precision(T)

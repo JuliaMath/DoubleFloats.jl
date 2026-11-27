@@ -25,18 +25,6 @@ misc/isapprox with NaN/Double64
 misc/randpm accepts any generator/Double16
 misc/randpm accepts any generator/Double32
 misc/randpm accepts any generator/Double64
-order/Dict lookup by an equal Float64/Double16
-order/Dict lookup by an equal Float64/Double32
-order/Dict lookup by an equal Float64/Double64
-order/Set merges equal values of two types/Double16
-order/Set merges equal values of two types/Double32
-order/Set merges equal values of two types/Double64
-order/hash equals that of an equal BigFloat/Double16
-order/hash equals that of an equal BigFloat/Double32
-order/hash equals that of an equal BigFloat/Double64
-order/hash equals that of an equal Float64/Double16
-order/hash equals that of an equal Float64/Double32
-order/hash equals that of an equal Float64/Double64
 parse/digits beyond the head are kept/Double32
 parse/parse of bad text throws ArgumentError/Double16
 parse/parse of bad text throws ArgumentError/Double32
