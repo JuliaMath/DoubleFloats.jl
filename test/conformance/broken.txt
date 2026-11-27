@@ -1,5 +1,0 @@
-promote/Double16 with Float32 gives Double32
-promote/Double16 with Float64 gives Double64
-promote/Double32 with Float64 gives Double64
-promote/Double64 with Float128 gives Float128
-promote/arithmetic follows the table

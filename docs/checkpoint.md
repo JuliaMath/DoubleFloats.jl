@@ -39,7 +39,7 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 371 properties, 366 hold, 5 listed in
+Conformance: 383 properties, all hold; nothing is listed in
 `test/conformance/broken.txt`. The stage is done when no Stage 1 key is
 left in that file.
 
@@ -58,7 +58,7 @@ left in that file.
 | W1.6a Integer conversion throws (step 9, with the host half of M5a) | done | this commit | Six keys gone (25 left); two properties added; no `BigFloat` on the path for integers of at most 64 bits; one parametric method each for `floor`, `ceil`, `trunc`, `round` to an integer type; corpus unchanged |
 | W1.6b `rationalize` (step 10) | done by step 8 | `40b4c1a8` | The package defines no `rationalize`; `Base`'s method is right now that `floor` is. `rationalize(Double64(1)/3)` is `1//3` for the three types. No change of its own |
 | W1.5 Parsing (step 11) | done | this commit | Seven keys gone (18 left); `io/parse.jl` rewritten, 105 lines to 45, no `setprecision`; one property was wrong for `Double32` and is corrected; one added; corpus unchanged |
-| W1.8 Promotion | | | |
+| W1.8 Promotion (step 12, second half) | done | this commit | Five keys gone: **none left**. Four parametric rules replace 27; the three-operand mixed methods are gone; seven `Float64` literals in generic complex code, found by a tripwire on `Double32` with `Float64`, are word-typed; `atan` with an integer keeps the pair's type; corpus unchanged |
 | W1.7c Macros, `csc`/`sec`, `DomainError` (step 14) | done | this commit | Four keys gone (14 left); one property added; 16 throw sites carry the value and a constant message; corpus unchanged |
 | W1.7b `rand`, `randpm` (step 13) | done | this commit | Three keys gone (11 left); two properties added: on the grid, mean and variance within five standard errors over 100,000 draws; `randn`'s loop condition parsed as `s >= (1 | iszero(s))` and is corrected; corpus unchanged |
 | W1.7a `isapprox` (step 12, first half) | done | this commit | Six keys gone (5 left, all promotion); the package's four methods deleted, `Base`'s applies (D20); one unit test relied on the silent `1e-32` absolute tolerance at `sinpi` of an integer and now states its tolerances |
@@ -274,6 +274,22 @@ Files changed for D30: apothecary (R10, D30, §9, §11, ledger, §13),
 (§5.2, §6, §7, §8).
 
 ## Findings so far
+
+- Step 12. With promotion no longer narrowing, a `Float64` literal in
+  code generic over the word type sends a `Double32` through `Double64`
+  and back: slower, and different in the last bit. Text search for
+  literals gives hundreds of candidates, nearly all harmless
+  (comparisons, `Double64`-only methods). The reliable finder was a
+  tripwire: methods for `Double32` and `Double16` with a wider float,
+  defined in a scratch session, that record the calling line and run the
+  whole corpus. Seven sites, all in `elementary/complex.jl`. The
+  tripwire belongs in the test suite as the host form of P-F32; it sees
+  only what the corpus exercises.
+- `Base.atan(y::Real, x::Real)` promotes through `float`, so an integer
+  second argument became a `Float64` and `atan(Double32, Int)` a
+  `Double64`. The package now has that method itself. Other two-argument
+  functions were checked through the corpus (`hypot`, `^`, `mod`, `rem`
+  with integers are unchanged).
 
 - A mistake of mine: the script that runs the suite returned success
   whatever the suite did, so one commit (the word-and-pair operators)

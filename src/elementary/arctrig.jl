@@ -48,3 +48,9 @@ Base.atan(y::Double16, x::Double16) = Double16(atan(Quadmath.Float128(y), Quadma
 
 _batch_kernel(::typeof(atan), ::Type{Double64}, ::Type{Double64}) =
     _BatchKernel(x -> _batch_bounded(x, 0.005, prevfloat(1.0)), _atan_unit)
+
+# With an integer or a rational as the other argument the result has the
+# pair's type. Base's fallback would first make the integer a Float64, and
+# a Double32 with a Float64 is a Double64.
+Base.atan(y::DoubleFloat{F}, x::Union{Integer,Rational}) where {F<:IEEEFloat} = atan(y, DoubleFloat{F}(x))
+Base.atan(y::Union{Integer,Rational}, x::DoubleFloat{F}) where {F<:IEEEFloat} = atan(DoubleFloat{F}(y), x)

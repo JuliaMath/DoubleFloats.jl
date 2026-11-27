@@ -53,9 +53,8 @@ Base.convert(::Type{Double64}, x::Quadmath.Float128) = Double64(x)
 Base.convert(::Type{Double32}, x::Quadmath.Float128) = Double32(x)
 Base.convert(::Type{Double16}, x::Quadmath.Float128) = Double16(x)
 
-Base.promote_rule(::Type{Double64}, ::Type{Quadmath.Float128}) = Double64
-Base.promote_rule(::Type{Double32}, ::Type{Quadmath.Float128}) = Double32
-Base.promote_rule(::Type{Double16}, ::Type{Quadmath.Float128}) = Double16
+# Float128 holds 113 bits, more than any pair's 106: promotion goes to it.
+Base.promote_rule(::Type{DoubleFloat{F}}, ::Type{Quadmath.Float128}) where {F<:IEEEFloat} = Quadmath.Float128
 
 # Complex
 
@@ -75,6 +74,3 @@ Base.convert(::Type{ComplexDF64}, x::Quadmath.ComplexF128) = ComplexDF64(x)
 Base.convert(::Type{ComplexDF32}, x::Quadmath.ComplexF128) = ComplexDF32(x)
 Base.convert(::Type{ComplexDF16}, x::Quadmath.ComplexF128) = ComplexDF16(x)
 
-Base.promote_rule(::Type{ComplexDF64}, ::Type{Quadmath.ComplexF128}) = ComplexDF64
-Base.promote_rule(::Type{ComplexDF32}, ::Type{Quadmath.ComplexF128}) = ComplexDF32
-Base.promote_rule(::Type{ComplexDF16}, ::Type{Quadmath.ComplexF128}) = ComplexDF16

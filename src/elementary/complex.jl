@@ -77,7 +77,7 @@ function Base.log(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
         signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-real(x), T(pi)) : Complex{DoubleFloat{T}}(real(x), zero(T))
     else
         rea, ima = reim(x)
-        realpart = log(square(rea) + square(ima)) * 0.5
+        realpart = log(square(rea) + square(ima)) * T(0.5)
         imagpart = atan(ima, rea)
         return Complex{DoubleFloat{T}}(realpart, imagpart)
     end
@@ -397,8 +397,8 @@ function Base.asin(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     ysq = square(ima)
     xp1py = sqrt(xp1sq + ysq)
     xm1py = sqrt(xm1sq + ysq)
-    rea = asin((xp1py - xm1py) * 0.5)
-    x = (xm1py + xp1py) * 0.5
+    rea = asin((xp1py - xm1py) * T(0.5))
+    x = (xm1py + xp1py) * T(0.5)
     ima = sign(ima) * log(x + sqrt(square(x) - 1))
     return Complex{DoubleFloat{T}}(rea, ima)
 end
@@ -436,8 +436,8 @@ function Base.acos(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     ysq = square(ima)
     xp1py = sqrt(xp1sq + ysq)
     xm1py = sqrt(xm1sq + ysq)
-    rea = acos((xp1py - xm1py) * 0.5)
-    x = (xm1py + xp1py) * 0.5
+    rea = acos((xp1py - xm1py) * T(0.5))
+    x = (xm1py + xp1py) * T(0.5)
     ima = -sign(ima) * log(x + sqrt(square(x) - 1))
     return Complex{DoubleFloat{T}}(rea, ima)
 end
@@ -462,8 +462,8 @@ function Base.atan(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = reim(x)
     ima2 = square(ima)
     rea2 = square(rea)
-    realpart = 0.5*(atan(2*rea/(1-rea2-ima2)) + (pi1o2(DoubleFloat{T})*(sign(rea2+ima2-1)+1)) * sign(rea))
-    imagpart = (log(square(ima + 1) + rea2) - log(rea2 + square(1 - ima))) * 0.25
+    realpart = T(0.5)*(atan(2*rea/(1-rea2-ima2)) + (pi1o2(DoubleFloat{T})*(sign(rea2+ima2-1)+1)) * sign(rea))
+    imagpart = (log(square(ima + 1) + rea2) - log(rea2 + square(1 - ima))) * T(0.25)
     return Complex{DoubleFloat{T}}(realpart, imagpart)
 end
 

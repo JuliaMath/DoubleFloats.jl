@@ -140,6 +140,14 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   held for a tiny `x`. `isapprox(NaN, NaN)` is `false`, and mixed types
   with keywords no longer throw. A test that compares with zero needs an
   explicit `atol`; note that giving `atol` sets the default `rtol` to zero.
+- No promotion narrows. A `Double32` with a `Float64` gives a `Double64`,
+  a `Double16` with a `Float32` a `Double32`, and any pair with a
+  `Float128` a `Float128`; each gave the pair's own type, rounding the
+  other operand to it. The visible effect is on literals: `0.5 * x` and
+  `2.0 .* v` for `Double32` data are now `Double64`. Write `x / 2`,
+  `0.5f0 * x`, or `2 .* v` to stay in `Double32`. Integers, rationals,
+  and irrationals leave the pair's type as it is.
+- `atan(y, n)` with an integer `n` returns the type of `y`.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.
