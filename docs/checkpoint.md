@@ -39,7 +39,7 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 317 properties, 260 hold, 57 listed in
+Conformance: 326 properties, 275 hold, 51 listed in
 `test/conformance/broken.txt`. The stage is done when no Stage 1 key is
 left in that file.
 
@@ -54,7 +54,7 @@ left in that file.
 | Conversion between widths (step 3) | done | add, then this fix | Four keys added and gone (63 left); `_round_to` and the narrowing constructor; corpus: 50 `Double32` subjects, every one computed in `Double64` or a conversion, none for `Double16` or `Double64`; suite passes; `Double32` elementary error 0.131 to 0.125 |
 | W1.4a `decompose`, `Rational` (step 5) | done | this commit | Six keys gone (57 left); new `contract/decompose.jl`; corpus unchanged; suite passes |
 | W1.4b `hash` | | | |
-| W1.2b Exact mixed comparison | | | |
+| W1.2b Exact mixed comparison (step 6) | done | this commit | Six keys gone (51 left); nine properties added and holding; `Double32 == Double64` works; ambiguities 12 to 5; corpus unchanged; `x < 0.5` costs 0.28 ns (1.13: 0.15 to 0.41); exact `BigFloat(x)` |
 | W1.6a Integer conversion throws | | | |
 | W1.6b `rationalize` | | | |
 | W1.5 Parsing | | | |

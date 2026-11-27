@@ -81,6 +81,27 @@
         property("order/mixed <=/" * name) do
             all(((a, y),) -> (a <= y) === (reflt(a, y) || refeq(a, y)), mixed)
         end
+        property("order/pairs of different widths compare exactly/" * name) do
+            all(CONFORMANCE_TYPES) do S
+                ys = ordervalues(S)
+                all((a == y) === refeq(a, y) && (a < y) === reflt(a, y) && (a <= y) === (reflt(a, y) || refeq(a, y)) &&
+                    isequal(a, y) === refisequal(a, y) && isless(a, y) === refisless(a, y) for a in xs for y in ys)
+            end
+        end
+        property("order/a machine number no pair of this type holds/" * name) do
+            ys = Any[0.1, 1 / 3, prevfloat(1.0), nextfloat(1.0), Float32(1) / 3, typemax(Int64), typemin(Int64), typemax(UInt64),
+                     Int128(2)^106 + 1, -(Int128(2)^100), big(2)^300 + 1, 5.0e-324, floatmax(Float64), true]
+            all((a == y) === refeq(a, y) && (y == a) === refeq(y, a) && (a < y) === reflt(a, y) && (y < a) === reflt(y, a) &&
+                (a <= y) === (reflt(a, y) || refeq(a, y)) && (y <= a) === (reflt(y, a) || refeq(y, a)) for a in xs for y in ys)
+        end
+        property("order/comparison with a machine number does not allocate/" * name) do
+            x = words(T, 1, eps(F) / 4)
+            f1(x) = x == 1
+            f2(x) = x < 0.5
+            f3(x, y) = x <= y
+            f1(x); f2(x); f3(x, 0.1); f3(x, 7)
+            (@allocated f1(x)) == 0 && (@allocated f2(x)) == 0 && (@allocated f3(x, 0.1)) == 0 && (@allocated f3(x, 7)) == 0
+        end
         property("order/a third is not 1//3/" * name) do
             T(1) / 3 != 1 // 3
         end

@@ -20,7 +20,31 @@ Base.Int32(x::DoubleFloat{T}) where {T<:IEEEFloat} = Int32(round(BigInt, BigFloa
 Base.Int16(x::DoubleFloat{T}) where {T<:IEEEFloat} = Int16(round(BigInt, BigFloat(HI(x)) + BigFloat(LO(x))))
 Base.Int8(x::DoubleFloat{T}) where {T<:IEEEFloat} = Int8(round(BigInt, BigFloat(HI(x)) + BigFloat(LO(x))))
 
-@inline Base.BigFloat(x::DoubleFloat{T}) where {T<:IEEEFloat} = BigFloat(HI(x)) + BigFloat(LO(x))
+# The number of bits that hold a pair exactly: from the leading bit of the
+# high word to the last bit of the low word, and one more for a carry.
+function _exact_precision(x::DoubleFloat{F}) where {F<:IEEEFloat}
+    hi, lo = HILO(x)
+    (iszero(lo) | !isfinite(hi)) && return precision(F)
+    return exponent(hi) - exponent(lo) + precision(F) + 1
+end
+
+# The exact value of a pair, at the precision it needs. The precision is set
+# for this task alone and for the one addition.
+function _exactbig(x::DoubleFloat)
+    isfinite(HI(x)) || return BigFloat(HI(x))
+    return setprecision(() -> BigFloat(HI(x)) + BigFloat(LO(x)), BigFloat, max(_exact_precision(x), 2))
+end
+
+"""
+    BigFloat(x::DoubleFloat; precision)
+
+The value of `x`. With no `precision` the result is exact: it has the
+current `BigFloat` precision, or more where the pair needs more. With
+`precision` given the exact value is rounded to it once.
+"""
+function Base.BigFloat(x::DoubleFloat; precision::Integer = max(Base.precision(BigFloat), _exact_precision(x)))
+    return BigFloat(_exactbig(x); precision = precision)
+end
 @inline Base.BigInt(x::DoubleFloat{T}) where {T<:IEEEFloat} = BigInt(BigFloat(x))
 
 Base.convert(::Type{Double64}, x::Double64) = x
@@ -36,10 +60,6 @@ function Base.convert(::Type{I}, x::DoubleFloat{T}) where {T<:IEEEFloat,I<:Integ
     convert(Int64, bi)
 end
 
-function Base.convert(::Type{BigFloat}, x::DoubleFloat{T}) where {T<:IEEEFloat}
-    res = Base.BigFloat(HI(x)) + Base.BigFloat(LO(x))
-    return res
-end
 
 function Base.convert(::Type{BigInt}, x::DoubleFloat{T}) where {T<:IEEEFloat}
     res = round(Base.BigInt, Base.BigFloat(HI(x)) + Base.BigFloat(LO(x)))

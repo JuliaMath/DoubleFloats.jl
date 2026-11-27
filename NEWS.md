@@ -68,6 +68,13 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
 - `Rational(x)` is the exact value of the pair, as a `Rational{BigInt}`;
   `Rational{T}(x)` is exact or throws. `Base.decompose(x)` is exact; it
   threw.
+- Comparison with a number of another type compares the exact values.
+  `Double64(1) / 3 == 1 // 3` is `false`, as `1 / 3 == 1 // 3` is;
+  `Double32(1) == Double64(1)` is `true` where it was an ambiguity error;
+  a `Double32` is compared with a `Float64` without rounding either.
+- `BigFloat(x)` is the exact value of the pair, at a higher precision than
+  the current one where the pair needs it. `BigFloat(x; precision = p)`
+  rounds once.
 - `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
   such as `DoubleFloat{Double32}`, was never constructible and can no
   longer be named; naming it throws `TypeError`.
