@@ -1,13 +1,25 @@
 """
-    DoubleFloat{T} <: MultipartFloat
+    MultipartFloat <: AbstractFloat
 
-A pair of magnitude-ordered, non-overlapping Floats of type `T`.
+Supertype of the floating-point types this package builds from several
+machine words.
+"""
+abstract type MultipartFloat <: AbstractFloat end
+
+"""
+    DoubleFloat{T<:IEEEFloat} <: MultipartFloat
+
+A number held as two machine floats of type `T`, a high word and a low
+word, whose value is their exact sum. A finite value is normalized: the
+high word is that sum rounded to nearest, so the low word is at most half
+a unit in the last place of the high word.
 
 `Double16`, `Double32`, `Double64` are aliases for
 `DoubleFloat{Float16}`, `DoubleFloat{Float32}`, and
-`DoubleFloat{Float64}`, respectively.
+`DoubleFloat{Float64}`, respectively. `T` is a machine float: a pair of
+pairs cannot be named.
 """
-struct DoubleFloat{T} <: MultipartFloat
+struct DoubleFloat{T<:IEEEFloat} <: MultipartFloat
     hi::T
     lo::T
 

@@ -23,6 +23,9 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   an integer, such as `Double64(1.0, -1.0e-17)`, gave the integer `1` and a
   negative fraction, and the integer part of a negative fraction was `0.0`
   where `Base` gives `-0.0`.
+- `DoubleFloat{T}` requires `T` to be a machine float. A pair of pairs,
+  such as `DoubleFloat{Double32}`, was never constructible and can no
+  longer be named; naming it throws `TypeError`.
 
 ### Added
 

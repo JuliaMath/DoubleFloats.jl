@@ -8,9 +8,6 @@ construct/decompose is exact/Double64
 construct/integers wider than a word are exact/Double16
 construct/integers wider than a word are exact/Double32
 construct/integers wider than a word are exact/Double64
-construct/nested pair type cannot be named/Double16
-construct/nested pair type cannot be named/Double32
-construct/nested pair type cannot be named/Double64
 construct/typemax(Int64) is exact/Double64
 convert/Int64 of a fraction throws InexactError/Double16
 convert/Int64 of a fraction throws InexactError/Double32
