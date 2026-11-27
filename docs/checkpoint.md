@@ -2,7 +2,8 @@
 
 Progress record for the 2.0 transformation. The plan is `apothic.md`; the
 design is `apothecary.md`; what the source still lacks is in
-`apoth_remains.md`; the working sequence of steps is `apoth_completing.md`.
+`apoth_remains.md`; the working sequence of steps is `apoth_completing.md`;
+`Double32` on devices with only 32-bit floats is in `apothic_gpu32.md`.
 Updated at the end of each work item.
 
 ## State
@@ -105,6 +106,48 @@ are new in Stage 1: conversion between widths, and `round`.
 The ignored root `Manifest.toml` pins a GenericLinearAlgebra that does not
 precompile on Julia 1.13.3; `julia --project=.` cannot load the package
 until it is deleted or updated.
+
+## Double32 on 32-bit devices (2026-11-26)
+
+No source change by this work. `apothic_gpu32.md` holds the design and a
+thirteen-step plan (G1 to G13) for `Double32` on GPUs that have no
+`Float64`. Measured on one NVIDIA GPU with CUDA.jl, by searching the
+compiled device code for `double`; nothing was run on Metal or any other
+backend, and every statement about them is marked *confirm* there.
+
+- Arithmetic, comparison, rounding, `sqrt`, reductions, and the matrix
+  product compile to `Float32` only. No elementary function does: each
+  reaches `Float64`, `Float128`, `BigFloat`, or MPFR.
+- Native `Float32` kernels for `exp2`, `log2`, `sinh`, `tan`, `tanh`,
+  `atan`, `log1p` are in the source and bypassed by the scalar path.
+  Called directly they are within 2.2 units of `ε_D`; the `Float64` route
+  is within 0.13.
+- The operators are 13 to 21 times slower on the device than the
+  branch-free kernels they wrap.
+- CPU and device bits differ (`*` on 17% of inputs, `inv` on 29%): the
+  device fuses `a*b + c`. With explicit `fma` 20,000 of 20,000 agree.
+- `trunc`, `floor`, `ceil` are wrong when the high word is an integer of
+  2^24 or more and the low word has a fraction.
+- `*` returns NaN on overflow; `+` returns NaN for some finite sums in
+  the top binade.
+- The promotion ruling makes `x * 0.5` reach `Double64`; device code must
+  write `0.5f0`.
+
+Not run: trigonometric range reduction (a sketch only), the inverse
+trigonometric, hyperbolic, and power designs, the top-binade fix for the
+branch-free operators, and the effect of the rewrites on `Double64`.
+
+Two further documents on the same question are in `docs/`, written
+outside this work: `gpu32.md` and `gpu32_gpt.md`. Both propose a separate
+type `GPUDouble32 <: MultipartFloat` with Metal as the first target;
+`gpu32_gpt.md` reviews `apothic_gpu32.md`. `apothic_gpu32.md` keeps
+`Double32 = DoubleFloat{Float32}` and adds no type. The three are not
+reconciled.
+
+`KernelAbstractions` was added to `[deps]` and `[compat]` and imported in
+`src/DoubleFloats.jl`; nothing uses it yet. The package loads with it.
+All three documents assume GPU packages stay optional, so a hard
+dependency is a choice still to be made.
 
 ## Findings so far
 
@@ -249,6 +292,12 @@ Decisions that are the maintainer's:
    `normalize`; the constructors and `convert` from a tuple;
    `DoubleFloat(::Integer, ::Integer)`; the default tolerance of
    `isapprox`. Each has a recommendation; steps 2 and 12 wait on them.
+
+4. Rulings D21 to D25 of `apothic_gpu32.md` §3. D21 first: the native
+   `Float32` route everywhere (recommended), or the `Float64` route on
+   the CPU and the native route per backend.
+5. One type or two for the device (`Double32` or `GPUDouble32`), and
+   whether `KernelAbstractions` is a dependency or an extension.
 
 Still to confirm: the `5u²` multiplication bound; a target without
 hardware FMA.
