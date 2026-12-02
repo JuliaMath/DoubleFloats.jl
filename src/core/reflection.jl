@@ -1,3 +1,24 @@
+Base._precision_with_base_2(::Type{DoubleFloat{F}}) where {F<:IEEEFloat} = 2 * precision(F)
+Base.precision(::DoubleFloat{F}) where {F<:IEEEFloat} = 2 * precision(F)
+
+"""
+    floatmin_full(T[, mode])
+
+Return the smallest positive power of two for which `T` has its full
+pair precision. With `:gradual` underflow, the result is the word's
+minimum normal value times `2^p`, where `p` is the word precision.
+With `:flush`, the factor is `2^(2p)`.
+"""
+floatmin_full(::Type{DoubleFloat{F}}, mode::Symbol = :gradual) where {F<:IEEEFloat} =
+    DoubleFloat{F}(_full_floor(F, mode))
+
+function _full_floor(::Type{F}, mode::Symbol) where {F<:IEEEFloat}
+    p = precision(F)
+    mode === :gradual && return ldexp(floatmin(F), p)
+    mode === :flush && return ldexp(floatmin(F), 2p)
+    throw(ArgumentError("unknown underflow mode $mode"))
+end
+
 @inline Base.signbit(a::DoubleFloat{T}) where {T} = signbit(HI(a))
 @inline Base.sign(a::DoubleFloat{T}) where {T} = DoubleFloat{T}(sign(HI(a)))
 

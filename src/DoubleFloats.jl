@@ -75,7 +75,7 @@ export DoubleFloat,
     erfc,
     matrixfunction
 
-public devicecheck, guarantee, route
+public devicecheck, floatmin_full, guarantee, route
 
 """
     devicecheck(backend)

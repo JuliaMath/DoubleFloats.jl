@@ -237,6 +237,13 @@ passed.
   The route suite passed 420,465 focused checks on Julia 1.12.0 and 1.13.3.
   All 48 direct arithmetic corpus subjects matched. The focused Double64
   division route and guarantee queries measured 7.6 ns and 1.1 μs.
+- N-22 complete. `floatmin_full` provides both gradual and flushed floors
+  for the three widths, and precision reflection lives together. The
+  route fixtures apply the absolute lattice tolerance below the gradual
+  floor. The focused reflection checks passed on Julia 1.12.0 and
+  1.13.3, and the flushed multiplication and division checks preserved
+  the two known division exceptions. A dynamic-mode Double32 lookup took
+  1.8 ns with zero allocations.
 
 ## Audit of the source (2026-11-26)
 
@@ -741,7 +748,7 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-22, `floatmin_full` and reflection.
+task is N-23, the `GPUDouble32` carrier and device arithmetic.
 
 Previous state on 2026-11-27, branch `stage1`:
 

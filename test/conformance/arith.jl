@@ -16,7 +16,7 @@
 
 unitof(::Type{T}) where {T} = (big(2) // 1)^(2 - 2 * precision(wordof(T)))          # 4u^2
 overflowthreshold(::Type{F}) where {F} = Rational{BigInt}(floatmax(F)) + Rational{BigInt}(eps(floatmax(F))) / 2
-fullfloor(::Type{F}) where {F} = Rational{BigInt}(floatmin(F)) * big(2)^precision(F)
+fullfloor(::Type{F}) where {F} = Rational{BigInt}(HI(DoubleFloats.floatmin_full(DoubleFloat{F})))
 
 include("../support/arithgrid.jl")
 

@@ -35,7 +35,8 @@ function fixture(::typeof(toy), ::Type{Double64}, mode...)
         @assert metric === forward
         return isequal(exactbig(a), exactbig(b)) ? 0.0 : relerr(a, exactbig(b))
     end
-    return (; inputs = map(x -> (x,), inputs), seams, error, distance)
+    within_bound(metric, bound, args...) = error(metric, args...) <= bound
+    return (; inputs = map(x -> (x,), inputs), seams, error, distance, within_bound)
 end
 
 const ARITHMETIC_OPS = (+, -, *, /, inv, sqrt, fma)
@@ -52,14 +53,26 @@ function fixture(f, ::Type{DoubleFloat{F}}) where {F}
     inputs = [ntuple(_ -> operand(), arity) for _ in 1:10_000]
     push!(inputs, ntuple(_ -> T(Inf), arity))
     push!(inputs, ntuple(i -> T(i == 1 ? 1 : 0), arity))
+    reference(args) = f(map(exactbig, Base.front(args))...)
     function error(metric, args...)
         @assert metric === forward
         computed = last(args)
-        operands = map(exactbig, Base.front(args))
-        expected = f(operands...)
+        expected = reference(args)
         return isequal(exactbig(computed), expected) ? 0.0 : relerr(computed, expected)
     end
-    return (; inputs, seams = (), error, distance = nothing)
+    floor = exactbig(DoubleFloats.floatmin_full(T))
+    delta = BigFloat(nextfloat(zero(F)))
+    unit = BigFloat(ldexp(1.0, 2 - 2 * precision(F)))
+    function within_bound(metric, bound, args...)
+        expected = reference(args)
+        computed = last(args)
+        isequal(exactbig(computed), expected) && return true
+        if metric === forward && 0 < abs(expected) < floor
+            return abs(exactbig(computed) - expected) <= 4 * (delta + unit * abs(expected))
+        end
+        return relerr(computed, expected) <= bound
+    end
+    return (; inputs, seams = (), error, distance = nothing, within_bound)
 end
 
 # Each concrete declaration must supply a fixture. Reflection keeps the
@@ -118,7 +131,7 @@ head_in((lo, hi), args) = lo <= HI(first(args)) <= hi
                         return admitted && head_in(r.measured, args)
                     end
                     @test !isempty(measured)
-                    @test all(args -> data.error(r.metric, args..., r.kernel(args...)) <= r.bound, measured)
+                    @test all(args -> data.within_bound(r.metric, r.bound, args..., r.kernel(args...)), measured)
                 end
             end
             @testset "P-SEAM" begin

@@ -93,7 +93,3 @@ DoubleFloat(hi::Integer, lo::IEEEFloat) = DoubleFloat(promote(hi, lo)...)
 ComplexDF64(x::ComplexDF64) = x
 ComplexDF32(x::ComplexDF32) = x
 ComplexDF16(x::ComplexDF16) = x
-
-Base._precision_with_base_2(::Type{DoubleFloat{T}}) where {T<:IEEEFloat} = 2 * precision(T)
-
-Base.precision(::DoubleFloat{T}) where {T<:IEEEFloat} = 2 * precision(T)

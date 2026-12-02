@@ -183,6 +183,8 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   KernelAbstractions is loaded.
 - `DoubleFloats.route(f, x)` and `DoubleFloats.guarantee(f, T)` query
   explicitly declared kernel routes and their accuracy metadata.
+- `DoubleFloats.floatmin_full(T, mode)` reports the full-precision floor
+  for gradual or flushed underflow.
 
 ### Performance
 

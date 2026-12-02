@@ -48,7 +48,7 @@ function check_pair_arithmetic(::Type{F}, cases) where {F}
     p = precision(F)
     unit = (big(2) // 1)^(2 - 2p)
     lattice = exactword(FLUSHED ? floatmin(F) : nextfloat(zero(F)))
-    full = exactword(floatmin(F)) * big(2)^(FLUSHED ? 2p : p)
+    full = exactword(HI(DoubleFloats.floatmin_full(DoubleFloat{F}, FLUSHED ? :flush : :gradual)))
     overflow = exactword(floatmax(F)) + exactword(eps(floatmax(F))) / 2
     flushes_half = FLUSHED && F === Float16 && iszero(Base.inferencebarrier(floatmin(F)) * F(0.25))
     for (op, select, guard) in ((+, add_w, add_g), (*, mul_w, mul_g), (/, div_w, div_g))
