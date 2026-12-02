@@ -48,13 +48,24 @@ remainder_matches(z::Tuple, w::Tuple) = all(splat(remainder_matches), zip(z, w))
 remainder_matches(z, w) = false
 
 function remainder_special_reference(f, x, y)
-    # Julia 1.13 returns x for mod(x, ±Inf). Use the same convention on
-    # every supported Julia version, including for the signed zero quotient.
-    if isfinite(x) && isinf(y)
+    # Match the signed-zero and non-finite conventions of Julia 1.13
+    # independently of the Julia version running the test.
+    if !isfinite(x) || isnan(y) || iszero(y)
+        q = r = NaN
+    elseif isinf(y)
         q = copysign(0.0, y)
-        return f === rem || f === mod ? x : f === divrem || f === fldmod ? (q, x) : q
+        r = x
+    else
+        r = if f === fld || f === mod || f === fldmod
+            copysign(0.0, y)
+        elseif f === cld
+            copysign(0.0, -y)
+        else
+            x
+        end
+        q = (x - r) / y
     end
-    return f(x, y)
+    return f === rem || f === mod ? r : f === divrem || f === fldmod ? (q, r) : q
 end
 
 @testset "exact division quotients and remainders" begin
