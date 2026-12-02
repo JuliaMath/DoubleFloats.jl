@@ -1,4 +1,4 @@
-@inline function Base.fma(xhi::T, xlo::T, yhi::T, ylo::T, zhi::T, zlo::T) where {T<:IEEEFloat}
+@inline function _fma_words(xhi::T, xlo::T, yhi::T, ylo::T, zhi::T, zlo::T) where {T<:IEEEFloat}
     chi, c1 = two_prod(xhi, yhi)
     t0 = xlo * ylo
     t1 = fma(xhi, ylo, t0)
@@ -16,7 +16,7 @@
 end
 
 @inline function Base.fma(x::DoubleFloat{T}, y::DoubleFloat{T}, z::DoubleFloat{T}) where {T<:IEEEFloat}
-    return fma(x.hi, x.lo, y.hi, y.lo, z.hi, z.lo)
+    return _fma_words(x.hi, x.lo, y.hi, y.lo, z.hi, z.lo)
 end
 
 # The fast double-double FMA loses relative accuracy only when the product
@@ -95,13 +95,13 @@ function _fma_refined(x::Double64, y::Double64, z::Double64)
 end
 
 @inline function Base.fma(x::Double64, y::Double64, z::Double64)
-    result = fma(x.hi, x.lo, y.hi, y.lo, z.hi, z.lo)
+    result = _fma_words(x.hi, x.lo, y.hi, y.lo, z.hi, z.lo)
     (!isfinite(result) || _fma_cancellation_ratio(x.hi, x.lo, y.hi, y.lo, z.hi, z.lo, result.hi) >= 0x1.0p-6) &&
         return result
     return _fma_refined(x, y, z)
 end
 
-@inline function Base.fma(x::T, y::T, zhi::T, zlo::T) where {T<:IEEEFloat}
+@inline function _fma_words(x::T, y::T, zhi::T, zlo::T) where {T<:IEEEFloat}
     chi, c1 = two_prod(x, y)
     shi, slo = two_sum(zhi, chi)
     thi, tlo = two_sum(zlo, c1)
@@ -113,10 +113,10 @@ end
 end
 
 @inline function Base.fma(x::T, y::T, z::DoubleFloat{T}) where {T<:IEEEFloat}
-    return fma(x, y, z.hi, z.lo)
+    return _fma_words(x, y, z.hi, z.lo)
 end
 
-@inline function Base.fma(xhi::T, xlo::T, yhi::T, ylo::T, z::T) where {T<:IEEEFloat}
+@inline function _fma_words(xhi::T, xlo::T, yhi::T, ylo::T, z::T) where {T<:IEEEFloat}
     chi, c1 = two_prod(xhi, yhi)
     t0 = xlo * ylo
     t1 = fma(xhi, ylo, t0)
@@ -130,7 +130,7 @@ end
 end
 
 @inline function Base.fma(x::DoubleFloat{T}, y::DoubleFloat{T}, z::T) where {T<:IEEEFloat}
-    return fma(x.hi, x.lo, y.hi, y.lo, z)
+    return _fma_words(x.hi, x.lo, y.hi, y.lo, z)
 end
 
 @inline function Base.muladd(x::DoubleFloat{T}, y::DoubleFloat{T}, z::DoubleFloat{T}) where {T<:IEEEFloat}
