@@ -156,7 +156,8 @@ include("contract/convert.jl")
 include("contract/compare.jl")
 include("contract/decompose.jl")
 include("contract/hash.jl")
-include("contract/approx.jl")
+include("contract/clamp.jl")
+include("contract/ranges.jl")
 include("contract/quadmath.jl")
 
 # 6. Constants and coefficient tables
