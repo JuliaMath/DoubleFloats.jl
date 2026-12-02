@@ -1,33 +1,10 @@
-function Base.hypot(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    ax = abs(x)
-    ay = abs(y)
-    ay, ax = minmax(ax, ay)
-
-    r = ay
-    if !iszero(ax)
-        r /= ax
-    end
-    r *= r
-
-    rr = ax * sqrt(one(DoubleFloat{T}) + r)
-
-    # from Base
-    # use type of rr to make sure that return type
-    #    is the same for all branches
-    if isnan(ay)
-        isinf(ax) && return oftype(rr, Inf)
-        isinf(ay) && return oftype(rr, Inf)
-        return oftype(rr, r)
-    end
-    return rr
+@inline function Base.hypot(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat}
+    return unsafe_double(F, hypot_g(HILO(x)..., HILO(y)...)...)
 end
 
-"""
-    normalize(x,y)
-
-    x_normalized^2 + y_normalized^2 == one(promote_type(typeof(x),typeof(y)))
-"""
-function normalize(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
+# `x` and `y` divided by their hypotenuse, so that the squares of the two
+# results sum to one.
+function _unit_pair(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
     hypotenuse = hypot(x, y)
     if !iszero(hypotenuse) && isfinite(hypotenuse)
         xnorm = x / hypotenuse
@@ -61,12 +38,12 @@ end
     return _batch_div(x, h), _batch_div(y, h)
 end
 
-_batch_kernel(::typeof(hypot), ::Type{Double64}, ::Type{Double64}, ::Type{Double64}) = _BatchAlternatives(
+routes(::typeof(hypot), ::Type{Double64}, ::_BatchCall{Double64,Double64}) = _BatchAlternatives(
     _BatchKernel(_batch_positive_hypot_range, _batch_positive_hypot),
     _BatchKernel(_batch_hypot_range, _batch_hypot),
 )
 
-_batch_kernel(::typeof(normalize), ::Type{Tuple{Double64,Double64}}, ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(_unit_pair), ::Type{Double64}, ::_BatchCall{Tuple{Double64,Double64},Double64}) =
     _BatchAlternatives(
         _BatchKernel(_batch_positive_hypot_range, (x, y) -> _batch_normalize(x, y, _batch_positive_hypot)),
         _BatchKernel(_batch_hypot_range, (x, y) -> _batch_normalize(x, y, _batch_hypot)),

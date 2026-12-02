@@ -1,4 +1,5 @@
 using DoubleFloats, LinearAlgebra
+using GenericLinearAlgebra, GenericSchur, SpecialFunctions
 using Quadmath
 using Test
 
@@ -15,8 +16,17 @@ include("support/selftest.jl")
 include("golden.jl")
 include("layering.jl")
 include("quality.jl")
+include("conformance.jl")
+include("routes.jl")
+include("contraction.jl")
+include("generated32.jl")
+include("eft32.jl")
+include("pair32.jl")
+include("devicecheck.jl")
+include("tripwire.jl")
 
 include("unit/specialvalues.jl")
+include("unit/deprecated.jl")
 include("unit/construct.jl")
 include("unit/compare.jl")
 include("unit/promote.jl")
@@ -26,6 +36,12 @@ include("unit/arithmetic.jl")
 include("unit/fma.jl")
 include("unit/modrem.jl")
 include("unit/functions.jl")
+include("unit/trigpi.jl")
+
+module RealPowerTests
+include("gpu32/power.jl")
+assess_power(2_000)
+end
 include("unit/explog_boundaries.jl")
 include("unit/elementary_fast_paths.jl")
 include("unit/double32_fast_paths.jl")

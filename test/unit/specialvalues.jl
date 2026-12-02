@@ -39,8 +39,9 @@ end
 @testset "Inf and NaN layout $T" for T in (Double16, Double32, Double64)
     @test isinf(HI(T(Inf)))
     @test isnan(HI(T(NaN)))
-    @test isinf(LO(T(Inf)))
-    @test isnan(LO(T(NaN)))
+    # A constructed value that is not finite has a zero low word (ruling R7).
+    @test iszero(LO(T(Inf)))
+    @test iszero(LO(T(NaN)))
 end
 
 @testset "Inf and NaN conversion" for T in (Double16, Double32, Double64)
@@ -100,6 +101,26 @@ end
 end
 
 @testset "floatmin2 $T" for T in (Double16, Double32, Double64)
-    trueval = (twopar = 2one(T); twopar^trunc(Integer, log(floatmin(T)/eps(T))/log(twopar)/twopar))
+    # Both factors are powers of two. Get the exponent before dividing
+    # so a rounded logarithm cannot move the result across an integer.
+    power = div(exponent(floatmin(T)) - exponent(eps(T)), 2)
+    trueval = ldexp(one(T), power)
     @test LinearAlgebra.floatmin2(T) == trueval
+end
+
+@testset "Subnormal offsets retain their sign under negation" begin
+    original = Base.get_zero_subnormals()
+    try
+        for flush in (false, true)
+            Base.set_zero_subnormals(flush) || continue
+            x = DoubleFloats.unsafe_double(Float64, 1.0, reinterpret(Float64, 0x0000000000000001))
+            y = DoubleFloats.unsafe_gpudouble(1f0, reinterpret(Float32, 0x00000001))
+            @test reinterpret(UInt64, LO(-x)) == 0x8000000000000001
+            @test reinterpret(UInt32, LO(-y)) == 0x80000001
+            @test isfinite(acoth(x)) && acoth(-x) == -acoth(x)
+            @test isfinite(acoth(y)) && acoth(-y) == -acoth(y)
+        end
+    finally
+        Base.set_zero_subnormals(original)
+    end
 end

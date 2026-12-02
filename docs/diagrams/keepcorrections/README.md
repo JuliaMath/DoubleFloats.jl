@@ -2,7 +2,7 @@
 
 A small correction can determine the answer even when it lies below
 the spacing of the base float. This guide turns the first transformation
-in [DoubleFloats at its best](../../apotheosis.md) into a design for a
+in [DoubleFloats at its best](../../../planning/apotheosis.md) into a design for a
 standalone Julia package and a design that uses existing DoubleFloats
 functions wherever their behavior meets the calculation's requirements.
 Both designs cover the value's path from input to output, including
@@ -146,4 +146,4 @@ For the matrix example, the known solution tests forward error
 directly. For other systems a residual on the retained data measures
 how well the result satisfies the equations. Relating that residual
 to forward error requires information about conditioning.
-[Worked matrix example](../../apotheosis.md#a-correction-that-changes-the-problem)
+[Worked matrix example](../../../planning/apotheosis.md#a-correction-that-changes-the-problem)

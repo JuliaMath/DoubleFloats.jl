@@ -2,13 +2,13 @@
 # Double-word arithmetic for the exp/log kernels, on raw (hi, lo) tuples.
 #
 # Addition, multiplication, and squaring use the branch-free hot-path kernels
-# from math/ops (add_dddd_dd_ / mul_dddd_dd_ / square_dd_dd_), which are the
+# from math/ops (add_pair_core / mul_pair_core / square_core), which are the
 # same algorithms without the saturating `!isfinite` guard of the public
 # EFTs. Polynomial operands stay in a reduced range. The public exp/log
 # paths handle overflow, underflow, and other special values separately.
 #
 # Division keeps a local kernel: _mf_div is reciprocal-based
-# (Karp–Markstein, one division) where ops' dvi_dddd_dd divides twice; it is
+# (Karp–Markstein, one division) where the arithmetic div_pair_core divides twice; it is
 # measurably faster and only this file relies on its exact rounding.
 # ---------------------------------------------------------------------------
 
@@ -31,12 +31,12 @@ end
 @inline _int_type(::Type{Float32}) = Int32
 
 @inline function _pow2(::Type{T}, k::Integer) where {T<:IEEEFloat}
-    U = Base.uinttype(T)
+    U = _uinttype(T)
     return reinterpret(T, reinterpret(U, one(T)) + (k % U) << Base.significand_bits(T))
 end
 
 @inline function _raw_exponent(x::T) where {T<:IEEEFloat}
-    U = Base.uinttype(T)
+    U = _uinttype(T)
     biased = (reinterpret(U, x) & Base.exponent_mask(T)) >> Base.significand_bits(T)
     return Int(biased) - Base.exponent_bias(T)
 end
@@ -44,13 +44,13 @@ end
 # Both source and destination exponent fields must be finite and normal.
 # Zero is also accepted.
 @inline function _uldexp(x::T, k::Integer) where {T<:IEEEFloat}
-    U = Base.uinttype(T)
+    U = _uinttype(T)
     shifted = reinterpret(U, x) + (k % U) << Base.significand_bits(T)
     return ifelse(iszero(x), x, reinterpret(T, shifted))
 end
 
 @inline function _log2_index(x::T) where {T<:IEEEFloat}
-    U = Base.uinttype(T)
+    U = _uinttype(T)
     return Int((reinterpret(U, x) >> (Base.significand_bits(T) - 5)) & U(0x1F))
 end
 
@@ -87,7 +87,7 @@ end
 end
 
 # the same fusion for a double-word multiplier: one Horner step  c + p*r  on
-# raw (hi, lo) pairs.  A separate mul_dddd_dd_ then add_dddd_dd_ renormalizes
+# raw (hi, lo) pairs.  A separate mul_pair_core then add_pair_core renormalizes
 # twice and throws away the exact product bits in between; keeping them costs
 # a third of the flops and a much shorter dependency chain.
 #
@@ -253,14 +253,14 @@ end
     # can move r slightly past ±1/16 at an endpoint.
     n_float = trunc(x[1] + copysign(_half, x[1]))
     # x₁ and n_float share x₁'s ulp grid and differ by ≤ 1/2, so the
-    # subtraction is exact; one two_sum replaces the full add_dddd_dd_.  Both
+    # subtraction is exact; one two_sum replaces the full add_pair_core.  Both
     # operands are bounded by 1/2 here, so the branch-free form applies.
     rh, rl = two_sum_(x[1] - n_float, x[2])
     rl += x3          # third limb of the base-conversion product, if any
     r = (_eighth * rh, _eighth * rl)
     # kernel: 2^(x-n) = (2^r)^8
     p = _exp2_poly(r)
-    p = square_dd_dd_(square_dd_dd_(square_dd_dd_(p)))
+    p = square_core(square_core(square_core(p)))
     return p, unsafe_trunc(_int_type(T), n_float)
 end
 
@@ -381,7 +381,7 @@ end
     end
     # The IEEE encoding is the lattice index from zero through the first
     # normal binade. Construct it directly to avoid subnormal multiplication.
-    U = Base.uinttype(T)
+    U = _uinttype(T)
     return reinterpret(T, unsafe_trunc(U, k))
 end
 
@@ -452,7 +452,7 @@ const _EXP2_SIXTEENTHS_32 = (
     r = rh, rl + x3
     p = _horner_step_dd((one(T), zero(T)), _exp2_poly_tail(r), r)
     tab = @inbounds _exp2_sixteenths(T)[(k & 15) + 1]
-    ph, pl = mul_dddd_dd_(tab, p)
+    ph, pl = mul_pair_core(tab, p)
     # The normal-range guard keeps this single scale finite and normal.
     scale = _pow2(T, k >> 4)
     return scale * ph, scale * pl
@@ -471,16 +471,14 @@ const _DF64or32 = Union{Float64,Float32}
 
 # Keep the public zero case exact and skip conversion and reduction.
 
-function Base.exp2(x::DoubleFloat{T}) where {T<:_DF64or32}
+function _exp2_host(x::DoubleFloat{T}) where {T<:_DF64or32}
     iszero(x) && return one(DoubleFloat{T})
     input = HILO(x)
-    if T === Float32
-        y = _double32_exact(exp2, input...)
-        y === nothing || return _double32_split(exp2(y))
-    end
     p = T === Float64 && _exp2_fine_range(input[1]) ? _exp2_fine(input) : _exp2_clamped(input, zero(T), exp2, input)
     return unsafe_double(T, p[1], p[2])
 end
+
+Base.exp2(x::Double64) = _exp2_host(x)
 
 function Base.exp(x::DoubleFloat{T}) where {T<:_DF64or32}
     iszero(x) && return one(DoubleFloat{T})
@@ -493,23 +491,6 @@ function Base.exp(x::DoubleFloat{T}) where {T<:_DF64or32}
     return unsafe_double(T, p[1], p[2])
 end
 
-function Base.exp(x::Double32)
-    h, l = HILO(x)
-    y = _double32_exact(exp, h, l)
-    y === nothing || return _double32_split(exp(y))
-    # Above -87 the result is normal in Float32. Preserve the promoted
-    # method except in the low band, where rounding must target Float32.
-    if h <= -87.0f0
-        input = (h, l)
-        y1, y2, y3 = _mf_mul3(input, _log2_e3(Float32))
-        if y1 <= _exp2_min(Float32)
-            p = _exp2_clamped((y1, y2), y3, exp, input)
-            return unsafe_double(Float32, p[1], p[2])
-        end
-    end
-    return Double32(exp(Double64(x)))
-end
-
 function Base.exp10(x::DoubleFloat{T}) where {T<:_DF64or32}
     iszero(x) && return one(DoubleFloat{T})
     input = HILO(x)
@@ -517,11 +498,6 @@ function Base.exp10(x::DoubleFloat{T}) where {T<:_DF64or32}
     p = _exp2_clamped((y1, y2), y3, exp10, input)
     return unsafe_double(T, p[1], p[2])
 end
-
-# templated.jl promotes exp/expm1/log/log1p/log2/log10 for Double16, but
-# exp2/exp10 are not in its list — cover them here the same way
-Base.exp2(x::Double16) = Double16(exp2(Double64(x)))
-Base.exp10(x::Double16) = Double16(exp10(Double64(x)))
 
 ## 4. The `log2` / `log` / `log10` family
 
@@ -658,8 +634,8 @@ end
 end
 
 @inline function _log2_direct(x::Tuple{T,T}) where {T<:IEEEFloat}
-    t = _mf_div(add_dddd_dd_(x, (-one(T), zero(T))), add_dddd_dd_(x, (one(T), zero(T))))
-    return mul_dddd_dd_(t, _log2_poly_wide(square_dd_dd_(t)))
+    t = _mf_div(add_pair_core(x, (-one(T), zero(T))), add_pair_core(x, (one(T), zero(T))))
+    return mul_pair_core(t, _log2_poly_wide(square_core(t)))
 end
 
 @inline function _log2_table(x::Tuple{T,T}, shift::Int) where {T<:IEEEFloat}
@@ -678,8 +654,8 @@ end
     c = @inbounds _log2_centers(T)[i]
     v = @inbounds _log2_values(T)[i]
     # numerator is Sterbenz-exact
-    t = _mf_div(add_dddd_dd_(m, (-c, -_zero)), add_dddd_dd_(m, (c, _zero)))
-    return add_dddd_dd_(add_dddd_dd_((T(e), _zero), v), mul_dddd_dd_(t, _log2_poly_narrow(square_dd_dd_(t))))
+    t = _mf_div(add_pair_core(m, (-c, -_zero)), add_pair_core(m, (c, _zero)))
+    return add_pair_core(add_pair_core((T(e), _zero), v), mul_pair_core(t, _log2_poly_narrow(square_core(t))))
 end
 
 @inline function _log_special(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
@@ -709,14 +685,14 @@ function Base.log(x::DoubleFloat{T}) where {T<:_DF64or32}
     _log_domain_check(t)
     y =
         T === Float64 && _log_fine_range(t[1]) ? _log_fine(t, Val(false)) :
-        _log_special(t, mul_dddd_dd_(_unsafe_log2(t), _ln_2(T)))
+        _log_special(t, mul_pair_core(_unsafe_log2(t), _ln_2(T)))
     return unsafe_double(T, y[1], y[2])
 end
 
 function Base.log10(x::DoubleFloat{T}) where {T<:_DF64or32}
     t = HILO(x)
     _log_domain_check(t)
-    y = _log_special(t, mul_dddd_dd_(_unsafe_log2(t), _log10_2(T)))
+    y = _log_special(t, mul_pair_core(_unsafe_log2(t), _log10_2(T)))
     return unsafe_double(T, y[1], y[2])
 end
 
@@ -733,8 +709,8 @@ function Base.log1p(x::DoubleFloat{T}) where {T<:_DF64or32}
 end
 
 @inline function _log1p_direct(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    t = _mf_div(HILO(x), add_dddd_dd_(HILO(x), (T(2), zero(T))))
-    y = mul_dddd_dd_(mul_dddd_dd_(t, _log2_poly_wide(square_dd_dd_(t))), _ln_2(T))
+    t = _mf_div(HILO(x), add_pair_core(HILO(x), (T(2), zero(T))))
+    y = mul_pair_core(mul_pair_core(t, _log2_poly_wide(square_core(t))), _ln_2(T))
     return unsafe_double(T, y...)
 end
 
@@ -751,26 +727,6 @@ for (T, prec, nterms) in ((Float64, 160, 12), (Float32, 80, 8))
 end
 
 ## 5. Powers
-
-function Base.:(^)(r::DoubleFloat{T}, n::Int) where {T<:IEEEFloat}
-    n == 0 && return one(DoubleFloat{T})
-    s = one(DoubleFloat{T})
-    nabs = abs(n)
-    if nabs > 1
-        while nabs > 0
-            if isodd(nabs)
-                s = s * r
-            end
-            nabs >>= 1
-            if nabs > 0
-                r = square(r)
-            end
-        end
-    else
-        s = r
-    end
-    return n < 0 ? inv(s) : s
-end
 
 function Base.:(^)(r::DoubleFloat{T}, n::DoubleFloat{T}) where {T<:IEEEFloat}
     if isinteger(n) && abs(HI(n)) <= 0x1p20
@@ -802,13 +758,13 @@ end
     q = _expm1_offset(h - n, l, t)
     iszero(n) && return unsafe_double(Float64, q...)
     scale = ifelse(n > 0.0, 2.0, 0.5)
-    return unsafe_double(Float64, add_dddd_dd_((scale - 1.0, 0.0), (scale * q[1], scale * q[2]))...)
+    return unsafe_double(Float64, add_pair_core((scale - 1.0, 0.0), (scale * q[1], scale * q[2]))...)
 end
 
 @inline function _expm1_offset(h, l, t)
     rh, rl = two_sum_(h, l)
     r = 0.125 * rh, 0.125 * (rl + t)
-    q = mul_dddd_dd_(r, _exp2_poly_tail(r))
+    q = mul_pair_core(r, _exp2_poly_tail(r))
     return _expm1_double_fused(_expm1_double_fused(_expm1_double_fused(q)))
 end
 
@@ -829,15 +785,15 @@ end
     for j in (length(c) - 1):-1:1
         p = _expm1_horner(p, s, c[j])
     end
-    e = mul_dddd_dd_(s, p)
+    e = mul_pair_core(s, p)
     for _ in 1:k
         e = _expm1_double(e)
     end
     return unsafe_double(T, e[1], e[2])
 end
 
-@inline _expm1_horner(p, s, c) = add_dddd_dd_(mul_dddd_dd_(p, s), c)
-@inline _expm1_double(e::Tuple{T,T}) where {T} = mul_dddd_dd_(e, add_dddd_dd_(e, (T(2), zero(T))))
+@inline _expm1_horner(p, s, c) = add_pair_core(mul_pair_core(p, s), c)
+@inline _expm1_double(e::Tuple{T,T}) where {T} = mul_pair_core(e, add_pair_core(e, (T(2), zero(T))))
 
 include("fast_explog.jl")
 
@@ -864,10 +820,10 @@ end
 @inline _batch_exp(x) = unsafe_double(Float64, _exp_fine(HILO(x))...)
 @inline _batch_exp10(x) = _batch_converted_exp(x, _log2_10_3(Float64))
 
-_batch_kernel(::typeof(exp2), ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(exp2), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
     _BatchRepair(_BatchKernel(_batch_exp2_range, _batch_exp2), Double64(1.0))
-_batch_kernel(::typeof(exp), ::Type{Double64}, ::Type{Double64}) = _BatchKernel(_batch_exp_range, _batch_exp)
-_batch_kernel(::typeof(exp10), ::Type{Double64}, ::Type{Double64}) = _BatchKernel(_batch_exp10_range, _batch_exp10)
+routes(::typeof(exp), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _BatchKernel(_batch_exp_range, _batch_exp)
+routes(::typeof(exp10), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _BatchKernel(_batch_exp10_range, _batch_exp10)
 
 # The branch is selected by the head in the scalar kernel. Above the
 # tiny cutoff, table normalization uses the same low-word exponent guards
@@ -877,17 +833,17 @@ _batch_kernel(::typeof(exp10), ::Type{Double64}, ::Type{Double64}) = _BatchKerne
     _batch_bounded(x, _log_tiny(Float64), 0.9375) | _batch_bounded(x, 1.0625, floatmax(Float64))
 @inline _batch_log2_direct(x) = unsafe_double(Float64, _log_fine_near(HILO(x), Val(true), Val(true))...)
 @inline _batch_log_direct(x) = unsafe_double(Float64, _log_fine_near(HILO(x), Val(false), Val(true))...)
-@inline _batch_log10_direct(x) = unsafe_double(Float64, mul_dddd_dd_(_log2_direct(HILO(x)), _log10_2(Float64))...)
+@inline _batch_log10_direct(x) = unsafe_double(Float64, mul_pair_core(_log2_direct(HILO(x)), _log10_2(Float64))...)
 @inline _batch_log_fine_range(x) = _batch_bounded(x, 0x1p-500, 0.9375) | _batch_bounded(x, 1.0625, 0x1p500)
 @inline _batch_log2_table(x) = unsafe_double(Float64, _log_fine_table(HILO(x), Val(true))...)
 @inline _batch_log_table(x) = unsafe_double(Float64, _log_fine_table(HILO(x), Val(false))...)
-@inline _batch_log10_table(x) = unsafe_double(Float64, mul_dddd_dd_(_log2_table(HILO(x), 0), _log10_2(Float64))...)
+@inline _batch_log10_table(x) = unsafe_double(Float64, mul_pair_core(_log2_table(HILO(x), 0), _log10_2(Float64))...)
 
-_batch_kernel(::typeof(log2), ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(log2), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
     (_BatchKernel(_batch_log_direct_range, _batch_log2_direct), _BatchKernel(_batch_log_fine_range, _batch_log2_table))
-_batch_kernel(::typeof(log), ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(log), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
     (_BatchKernel(_batch_log_direct_range, _batch_log_direct), _BatchKernel(_batch_log_fine_range, _batch_log_table))
-_batch_kernel(::typeof(log10), ::Type{Double64}, ::Type{Double64}) = (
+routes(::typeof(log10), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = (
     _BatchKernel(_batch_log_direct_range, _batch_log10_direct),
     _BatchKernel(_batch_log_table_range, _batch_log10_table),
 )
@@ -897,7 +853,7 @@ _batch_kernel(::typeof(log10), ::Type{Double64}, ::Type{Double64}) = (
     dh, dl = two_sum_(h, 2.0)
     return unsafe_double(Float64, _log_near_regular(h, l, dh, dl, l, _LOG_FINE_COEFFS)...)
 end
-_batch_kernel(::typeof(log1p), ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(log1p), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
     _BatchKernel(x -> _batch_bounded(x, 0.005, 0.05), _batch_log1p)
 
 # This band has n = 0 in the scalar offset reduction.
@@ -907,13 +863,13 @@ _batch_kernel(::typeof(log1p), ::Type{Double64}, ::Type{Double64}) =
     h, l, t = _mf_mul3(two_prod_, HILO(x), _log2_e3(Float64))
     return unsafe_double(Float64, _expm1_offset(h, l, t)...)
 end
-@inline _batch_expm1_ordinary(x) = unsafe_double(Float64, sub_dddd_dd_(HILO(_batch_exp(x)), (1.0, 0.0))...)
+@inline _batch_expm1_ordinary(x) = unsafe_double(Float64, sub_pair_core(HILO(_batch_exp(x)), (1.0, 0.0))...)
 @inline _batch_expm1_central(x) = _expm1_central(x, two_prod_)
 
 # Repair isolated alternate regimes in an otherwise ordinary block.
 # The shared repair guard only admits finite normalized heads on [-128,128],
 # where scalar expm1 and the exact Double64 assignment cannot throw.
-_batch_kernel(::typeof(expm1), ::Type{Double64}, ::Type{Double64}) = _BatchAlternatives(
+routes(::typeof(expm1), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _BatchAlternatives(
     _BatchKernel(_batch_expm1_series_range, _batch_expm1_series),
     _BatchAlternatives(
         _BatchKernel(_batch_expm1_central_range, _batch_expm1_central),
@@ -923,18 +879,18 @@ _batch_kernel(::typeof(expm1), ::Type{Double64}, ::Type{Double64}) = _BatchAlter
 
 @inline _batch_pow5_range(x, n) = _batch_bounded(x, 0.5, 1.5)
 @inline function _batch_pow5(x, n)
-    result = mul_dddd_dd_((1.0, 0.0), HILO(x))
-    x4 = square_dd_dd_(square_dd_dd_(HILO(x)))
-    return unsafe_double(Float64, mul_dddd_dd_(result, x4)...)
+    result = mul_pair_core((1.0, 0.0), HILO(x))
+    x4 = square_core(square_core(HILO(x)))
+    return unsafe_double(Float64, mul_pair_core(result, x4)...)
 end
 
 # Test the scalar exponent once. Varying integer exponents use scalar power.
-@inline _batch_kernel(::typeof(^), ::Type{Double64}, ::Type{Double64}, n::Int) =
-    n == 5 ? _BatchKernel(_batch_pow5_range, _batch_pow5) : nothing
+@inline routes(::typeof(^), ::Type{Double64}, call::_BatchCall{Double64,Int}) =
+    call.exponent == 5 ? _BatchKernel(_batch_pow5_range, _batch_pow5) : nothing
 
 # 0.2*log(1.1) < y*log(x) < 0.9*log(1.5), with ample room for
 # two-limb corrections. The exponent cannot take the integer branch.
 @inline _batch_pow_range(x, y) = _batch_bounded(x, 1.1, 1.5) & _batch_bounded(y, 0.2, 0.9)
-@inline _batch_pow(x, y) = _batch_exp(unsafe_double(Float64, mul_dddd_dd_(HILO(y), HILO(_batch_log_table(x)))...))
-_batch_kernel(::typeof(^), ::Type{Double64}, ::Type{Double64}, ::Type{Double64}) =
+@inline _batch_pow(x, y) = _batch_exp(unsafe_double(Float64, mul_pair_core(HILO(y), HILO(_batch_log_table(x)))...))
+routes(::typeof(^), ::Type{Double64}, ::_BatchCall{Double64,Double64}) =
     _BatchKernel(_batch_pow_range, _batch_pow)

@@ -10,7 +10,7 @@ function square(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
 end
 Base.abs2(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat} = square(real(x)) + square(imag(x))
 
-Base.sqrt(x::ComplexDF64) = ComplexDF64ComplexF128(sqrt, x)
+_complex_kernel(::typeof(sqrt), x::ComplexDF64) = ComplexDF64ComplexF128(sqrt, x)
 
 # development from functions.wolfram.com
 
@@ -50,7 +50,7 @@ t1 = exp(r)
 t2 = sin(i)
 t3 = t2 * t1
 =#
-function Base.exp(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(exp), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         signbit(HI(real(x))) ? zero(Complex{DoubleFloat{T}}) : Complex{DoubleFloat{T}}(T(Inf), zero(T))
     else
@@ -72,12 +72,12 @@ t5 = t4 / 2
 Julia(evalc(Im(log(r+i*sqrt(-1)))), optimize = true);
 t1 = atan2(i, r)
 =#
-function Base.log(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(log), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-real(x), T(pi)) : Complex{DoubleFloat{T}}(real(x), zero(T))
     else
         rea, ima = reim(x)
-        realpart = log(square(rea) + square(ima)) * 0.5
+        realpart = log(square(rea) + square(ima)) * T(0.5)
         imagpart = atan(ima, rea)
         return Complex{DoubleFloat{T}}(realpart, imagpart)
     end
@@ -93,7 +93,7 @@ t1 = cos(r)
 t2 = sinh(i)
 t3 = t2 * t1
 =#
-function Base.sin(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(sin), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = reim(x)
     rea, ima = sin(rea) * cosh(ima), cos(rea) * sinh(ima)
     return Complex{DoubleFloat{T}}(rea, ima)
@@ -109,7 +109,7 @@ t1 = sin(r)
 t2 = sinh(i)
 t4 = -t2 * t1
 =#
-function Base.cos(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(cos), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = reim(x)
     rea, ima = cos(rea) * cosh(ima), -sin(rea) * sinh(ima)
     return Complex{DoubleFloat{T}}(rea, ima)
@@ -131,7 +131,7 @@ t5 = t4 ^ 2
 t6 = t1 ^ 2
 t9 = 0.1e1 / (t5 + t6) * t2 * t1
 =#
-function Base.tan(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(tan), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = 2*real(x), 2*imag(x)
     den = cos(rea) + cosh(ima)
     rea = sin(rea) / den
@@ -155,7 +155,7 @@ t5 = t4 ^ 2
 t6 = t2 ^ 2
 t10 = -0.1e1 / (t5 + t6) * t2 * t1
 =#
-function csc(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(csc), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = reim(x)
     den = cos(2*rea) - cosh(2*ima)
     rea, ima = 2*(sin(rea)*cosh(ima)), 2*(cos(rea)*sinh(ima))
@@ -180,7 +180,7 @@ t5 = t4 ^ 2
 t6 = t2 ^ 2
 t9 = 0.1e1 / (t5 + t6) * t2 * t1
 =#
-function sec(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(sec), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = reim(x)
     den = cos(2*rea) + cosh(2*ima)
     rea, ima = 2*(cos(rea)*cosh(ima)), 2*(sin(rea)*sinh(ima))
@@ -205,7 +205,7 @@ t5 = t4 ^ 2
 t6 = t1 ^ 2
 t10 = -0.1e1 / (t5 + t6) * t2 * t1
 =#
-function Base.cot(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(cot), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = 2*real(x), 2*imag(x)
     den = cos(rea) - cosh(ima)
     rea = -sin(rea) / den
@@ -223,7 +223,7 @@ t1 = cosh(r)
 t2 = sin(i)
 t3 = t2 * t1
 =#
-function Base.sinh(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(sinh), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return x
     end
@@ -242,7 +242,7 @@ t1 = sinh(r)
 t2 = sin(i)
 t3 = t2 * t1
 =#
-function Base.cosh(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(cosh), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(DoubleFloat{T}(abs(real(x))), DoubleFloat{T}(-zero(T))) :
                x
@@ -268,7 +268,7 @@ t5 = t4 ^ 2
 t6 = t2 ^ 2
 t9 = 0.1e1 / (t5 + t6) * t2 * t1
 =#
-function Base.tanh(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(tanh), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-one(T), zero(T)) :
                Complex{DoubleFloat{T}}(one(T), zero(T))
@@ -295,7 +295,7 @@ t4 = sinh(r)
 t5 = t4 ^ 2
 t6 = t2 ^ 2
 =#
-function Base.csch(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(csch), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(T), -zero(T)) :
                Complex{DoubleFloat{T}}(zero(T), zero(T))
@@ -324,7 +324,7 @@ t5 = cos(i)
 t6 = t5 ^ 2
 t10 = -0.1e1 / (t4 + t6) * t2 * t1
 =#
-function Base.sech(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(sech), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return zero(Complex{DoubleFloat{T}})
     end
@@ -352,7 +352,7 @@ t5 = t4 ^ 2
 t6 = t1 ^ 2
 t10 = -0.1e1 / (t5 + t6) * t2 * t1
 =#
-function Base.coth(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(coth), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-one(T), -zero(T)) :
                Complex{DoubleFloat{T}}(one(T), zero(T))
@@ -386,7 +386,7 @@ t18 = sqrt((t8 + t13) ^ 2 / 4 - 1)
 t20 = log(t8 / 2 + t13 / 2 + t18)
 t21 = t20 * t3
 =#
-function Base.asin(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(asin), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(DoubleFloat{T}(T(-halfpi)), -real(x)) :
                Complex{DoubleFloat{T}}(DoubleFloat{T}(T(halfpi)), real(x))
@@ -397,8 +397,8 @@ function Base.asin(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     ysq = square(ima)
     xp1py = sqrt(xp1sq + ysq)
     xm1py = sqrt(xm1sq + ysq)
-    rea = asin((xp1py - xm1py) * 0.5)
-    x = (xm1py + xp1py) * 0.5
+    rea = asin((xp1py - xm1py) * T(0.5))
+    x = (xm1py + xp1py) * T(0.5)
     ima = sign(ima) * log(x + sqrt(square(x) - 1))
     return Complex{DoubleFloat{T}}(rea, ima)
 end
@@ -425,7 +425,7 @@ t18 = sqrt((t8 + t13) ^ 2 / 4 - 1)
 t20 = log(t8 / 2 + t13 / 2 + t18)
 t22 = -t20 * t3
 =#
-function Base.acos(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(acos), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(DoubleFloat{T}(T(onepi)), real(x)) :
                Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), -real(x))
@@ -436,8 +436,8 @@ function Base.acos(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     ysq = square(ima)
     xp1py = sqrt(xp1sq + ysq)
     xm1py = sqrt(xm1sq + ysq)
-    rea = acos((xp1py - xm1py) * 0.5)
-    x = (xm1py + xp1py) * 0.5
+    rea = acos((xp1py - xm1py) * T(0.5))
+    x = (xm1py + xp1py) * T(0.5)
     ima = -sign(ima) * log(x + sqrt(square(x) - 1))
     return Complex{DoubleFloat{T}}(rea, ima)
 end
@@ -454,7 +454,7 @@ t6 = (i - 1) ^ 2
 t10 = log(1 / (t1 + t6) * (t1 + t3))
 t11 = t10 / 4
 =#
-function Base.atan(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(atan), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(DoubleFloat{T}(T(-halfpi)), zero(DoubleFloat{T})) :
                Complex{DoubleFloat{T}}(DoubleFloat{T}(T(halfpi)), zero(DoubleFloat{T}))
@@ -462,8 +462,8 @@ function Base.atan(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = reim(x)
     ima2 = square(ima)
     rea2 = square(rea)
-    realpart = 0.5*(atan(2*rea/(1-rea2-ima2)) + (pi1o2(DoubleFloat{T})*(sign(rea2+ima2-1)+1)) * sign(rea))
-    imagpart = (log(square(ima + 1) + rea2) - log(rea2 + square(1 - ima))) * 0.25
+    realpart = T(0.5)*(atan(2*rea/(1-rea2-ima2)) + (pi1o2(DoubleFloat{T})*(sign(rea2+ima2-1)+1)) * sign(rea))
+    imagpart = (log(square(ima + 1) + rea2) - log(rea2 + square(1 - ima))) * T(0.25)
     return Complex{DoubleFloat{T}}(realpart, imagpart)
 end
 
@@ -499,7 +499,7 @@ t24 = sqrt((t14 + t19) ^ 2 / 4 - 1)
 t26 = log(t14 / 2 + t19 / 2 + t24)
 t28 = -t26 * t2
 =#
-function Base.acsc(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(acsc), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(DoubleFloat{T}), -zero(DoubleFloat{T})) :
                Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), zero(DoubleFloat{T}))
@@ -539,7 +539,7 @@ t24 = sqrt((t14 + t19) ^ 2 / 4 - 1)
 t26 = log(t14 / 2 + t19 / 2 + t24)
 t27 = t26 * t2
 =#
-function Base.asec(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(asec), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(DoubleFloat{T}(halfpi), zero(DoubleFloat{T})) :
                Complex{DoubleFloat{T}}(DoubleFloat{T}(halfpi), -zero(DoubleFloat{T}))
@@ -559,7 +559,7 @@ t6 = (i - 1) ^ 2
 t10 = log(1 / (t1 + t6) * (t1 + t3))
 t12 = -t10 / 4
 =#
-function Base.acot(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(acot), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(DoubleFloat{T}), -zero(DoubleFloat{T})) :
                Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), zero(DoubleFloat{T}))
@@ -596,7 +596,7 @@ t11 = asin(-t5 / 2 + t9 / 2)
 t12 = -t11
 =#
 
-function Base.asinh(x::Complex{DoubleFloat{T}}) where {T}
+function _complex_kernel(::typeof(asinh), x::Complex{DoubleFloat{T}}) where {T}
     if isinf(x)
         return x
     end
@@ -643,7 +643,7 @@ t12 = sqrt(t10 + t6)
 t14 = acos(-t8 / 2 + t12 / 2)
 t16 = (pi - t14) * t3
 =#
-function Base.acosh(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(acosh), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-real(x), DoubleFloat{T}(T(onepi))) :
                Complex{DoubleFloat{T}}(real(x), zero(DoubleFloat{T}))
@@ -657,7 +657,7 @@ function Base.acosh(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     t15 = sqrt((t5 + t10) ^ 2 / 4 - 1)
     t17 = log(t5 / 2 + t10 / 2 + t15)
     t19 = acos(-t10 / 2 + t5 / 2)
-    t19 = pi1o1(DoubleFloat{T}) - t19
+    t19 = copysign(pi1o1(DoubleFloat{T}) - t19, ima)
     return Complex{DoubleFloat{T}}(t17, t19)
 end
 
@@ -674,7 +674,7 @@ t4 = atan2(-i, 1 - r)
 t6 = t2 / 2 - t4 / 2
 =#
 
-function Base.atanh(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(atanh), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(DoubleFloat{T}), DoubleFloat{T}(T(halfpi))) :
                Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), DoubleFloat{T}(T(halfpi)))
@@ -720,7 +720,7 @@ t16 = sqrt(t6 + t14)
 t18 = asin(-t12 / 2 + t16 / 2)
 t19 = -t18
 =#
-function Base.acsch(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(acsch), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(DoubleFloat{T}), -zero(DoubleFloat{T})) :
                Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), zero(DoubleFloat{T}))
@@ -785,7 +785,7 @@ t19 = sqrt(t17 + t13)
 t21 = acos(-t15 / 2 + t19 / 2)
 t23 = (pi - t21) * t5
 =#
-function Base.asech(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(asech), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), DoubleFloat{T}(T(halfpi))) :
                Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), -DoubleFloat{T}(T(halfpi)))
@@ -805,7 +805,7 @@ t2 = atan2(i, r + 1)
 t4 = atan2(i, r - 1)
 t6 = t2 / 2 - t4 / 2
 =#
-function Base.acoth(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+function _complex_kernel(::typeof(acoth), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     if isinf(x)
         return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(DoubleFloat{T}), -zero(DoubleFloat{T})) :
                Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), zero(DoubleFloat{T}))
@@ -823,6 +823,88 @@ function Base.acoth(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     imagpart = (atanxy(num1 + 1, -num2) - atanxy(1 - num1, num2)) * 0.5
     return Complex{DoubleFloat{T}}(realpart, imagpart)
 end
+
+struct _ComplexScalar{F}
+    operation::F
+end
+
+@inline (k::_ComplexScalar)(x) = _complex_kernel(k.operation, x)
+
+struct _ComplexWide{F}
+    operation::F
+end
+
+@inline function _complex_word128(x)
+    h, l = HILO(x)
+    high, low = Float128(h), Float128(l)
+    combined = iszero(l) ? high : high + low
+    return combined, combined - high == low
+end
+
+@noinline function _complex_big(f, x::Complex{T}) where {T<:DoubleFloat}
+    a, b = reim(x)
+    p = max(256, _exact_precision(a) + 64, _exact_precision(b) + 64)
+    return setprecision(BigFloat, p) do
+        result = f(complex(BigFloat(a), BigFloat(b)))
+        complex(T(real(result)), T(imag(result)))
+    end
+end
+
+@inline function (k::_ComplexWide)(x::Complex{T}) where {T<:DoubleFloat}
+    a, exact_a = _complex_word128(real(x))
+    b, exact_b = _complex_word128(imag(x))
+    exact_a && exact_b || return _complex_big(k.operation, x)
+    result = k.operation(complex(a, b))
+    return complex(_normalized_from_quad(T, real(result)), _normalized_from_quad(T, imag(result)))
+end
+
+# The complex Float128 inverse circular functions can produce different low
+# words across platforms. Use the high-precision kernel for these wide routes.
+@inline (k::_ComplexWide{F})(x::ComplexDF64) where {F<:Union{typeof(asin),typeof(acos)}} =
+    _complex_big(k.operation, x)
+
+const _COMPLEX_WIDE = (
+    csc, cot, csch, coth, asin, acos, acsc, asec, asinh, acosh, atanh, acsch,
+)
+const _COMPLEX_WIDE_HALF = (log, sin, tan, tanh)
+
+@inline _complex_scalar_window(f, x) = false
+@inline _complex_scalar_window(::Union{typeof(csc),typeof(cot)}, x::ComplexDF64) =
+    _batch_complex_circular_double_range(x)
+@inline _complex_scalar_window(::Union{typeof(csch),typeof(coth)}, x::ComplexDF64) =
+    _batch_complex_hyp_double_range(x)
+@inline _complex_scalar_window(::Union{typeof(acos),typeof(acosh)}, x::ComplexDF64) =
+    abs(HI(real(x))) <= 0.75 && 0.25 <= abs(HI(imag(x))) <= 0.75
+
+@inline _complex_wide_admits(f, x) = isfinite(x) && !iszero(x) && !_complex_scalar_window(f, x)
+
+@inline function _complex_routes(f, ::Type{T}) where {T<:DoubleFloat}
+    band = (-0.75, 0.75)
+    scalar_band = f in (csch, coth) && T === Double64 ? (-5.0, 5.0) : band
+    scalar = _host_elementary_route("scalar complex kernel", Returns(true), _ComplexScalar(f), (-Inf, Inf), scalar_band)
+    if f in _COMPLEX_WIDE || (T !== Double64 && f === atan) || (T === Double16 && f in _COMPLEX_WIDE_HALF)
+        wide = _host_elementary_route("wide principal complex kernel", x -> _complex_wide_admits(f, x),
+            _ComplexWide(f), (-Inf, Inf), band)
+        return wide, scalar
+    end
+    return (scalar,)
+end
+
+for f in (
+    :exp, :log, :sin, :cos, :tan, :csc, :sec, :cot, :sinh, :cosh, :tanh, :csch, :sech, :coth, :asin,
+    :acos, :atan, :acsc, :asec, :acot, :asinh, :acosh, :atanh, :acsch, :asech, :acoth,
+)
+    @eval begin
+        @inline routes(::typeof($f), ::Type{Complex{T}}) where {T<:DoubleFloat} = _complex_routes($f, T)
+        @inline Base.$f(x::Complex{T}) where {T<:DoubleFloat} = evaluate(routes($f, Complex{T}), x)
+    end
+end
+
+@inline routes(::typeof(sqrt), ::Type{ComplexDF64}) = (
+    _host_elementary_route("ComplexF128 square root", Returns(true), _ComplexScalar(sqrt),
+        (-Inf, Inf), (-0.75, 0.75); precondition = "Each component representable in Float128"),
+)
+Base.sqrt(x::ComplexDF64) = evaluate(routes(sqrt, ComplexDF64), x)
 
 # The measured rectangles stay in the positive real kernels, including
 # after doubling. In the double-angle quotients cosh(2h) >= cosh(2.2) > 4,
@@ -951,5 +1033,5 @@ for (scalar, kernel, eligible, result) in (
     (csch, _batch_complex_csch, _batch_complex_hyp_double_range, ComplexDF64),
     (sech, _batch_complex_sech, _batch_complex_hyp_double_range, ComplexDF64),
 )
-    @eval _batch_kernel(::typeof($scalar), ::Type{$result}, ::Type{ComplexDF64}) = _BatchKernel($eligible, $kernel)
+    @eval routes(::typeof($scalar), ::Type{ComplexDF64}, ::_BatchCall{$result,Nothing}) = _BatchKernel($eligible, $kernel)
 end

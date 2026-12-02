@@ -144,7 +144,9 @@ for T in (Double64, Double32)
 
     text = group["text"] = BenchmarkGroup()
     short = xs[1:64]
-    strings = string.(short)
+    # Both revisions parse the same decimal data. The text produced by
+    # each revision is timed separately in the string benchmark.
+    strings = [string(h, "50123456789012") for h in uniform(64, 0.5, 2.0, 11)]
     text["string"] = @benchmarkable foreach(string, $short)
     text["parse"] = @benchmarkable foreach(s -> parse($T, s), $strings)
     text["Float64"] = @benchmarkable sumover(Float64, $xs)

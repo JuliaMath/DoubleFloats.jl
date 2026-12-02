@@ -46,7 +46,7 @@ end
             y = similar(x)
             @test simdmap!(f, y, x) === y
             @test all(within(f, t, f(t), 1.25 * unit) for t in x)
-            @test all(within(f, t, r, 2.2 * unit) for (t, r) in zip(x, y))
+            @test all(within(f, t, r, DoubleFloats._ELEMENTARY_FORWARD_LIMIT * unit) for (t, r) in zip(x, y))
             if f === log1p
                 @test all(within(f, t, r, 1.0 * unit) for (t, r) in zip(x, y))
             end
@@ -78,7 +78,7 @@ end
                 l in (-eps(h) / 2, Float32(0x1p-85), eps(h) / 2)
             ]
             y = simdmap!(f, similar(x), x)
-            @test all(within(f, t, r, 2.2 * unit) for (t, r) in zip(x, y))
+            @test all(within(f, t, r, DoubleFloats._ELEMENTARY_FORWARD_LIMIT * unit) for (t, r) in zip(x, y))
         end
 
         powers = repeat(Double32.([0.125, 0.25, 0.5, 2, 4, 8]), 16)
@@ -88,7 +88,7 @@ end
         x[40] = Double32(-1)
         y = fill(Double32(-99), length(x))
         @test_throws DomainError simdmap!(log2, y, x)
-        @test all(within(log2, x[i], y[i], 2.2 * unit) for i in 1:32)
+        @test all(within(log2, x[i], y[i], DoubleFloats._ELEMENTARY_FORWARD_LIMIT * unit) for i in 1:32)
         @test all(isequal(HILO(y[i]), HILO(log2(x[i]))) for i in 33:39)
         @test all(==(Double32(-99)), y[40:end])
 
@@ -96,7 +96,7 @@ end
             x = fill(Double32(0.3125f0, Float32(0x1p-65)), n)
             r = tanh.(x)
             y = simdmap!(tanh, similar(x), x; threaded = true)
-            @test all(within(tanh, t, v, 2.2 * unit) for (t, v) in zip(x, y))
+            @test all(within(tanh, t, v, DoubleFloats._ELEMENTARY_FORWARD_LIMIT * unit) for (t, v) in zip(x, y))
             @test simdmap!(tanh, x, x) === x
             @test all(isequal.(HILO.(x), HILO.(r)))
         end

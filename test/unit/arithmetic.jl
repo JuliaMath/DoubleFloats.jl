@@ -26,10 +26,10 @@
     @test mul2(x, y) == (Double64(x) * Double64(y))
     @test div2(x, y) == (Double64(x) / Double64(y))
 
-    @test x ⊕ y == (Double64(x) + Double64(y))
-    @test x ⊖ y == (Double64(x) - Double64(y))
-    @test x ⊗ y == (Double64(x) * Double64(y))
-    @test x ⊘ y == (Double64(x) / Double64(y))
+    @test DoubleFloats.:(⊕)(x, y) == (Double64(x) + Double64(y))
+    @test DoubleFloats.:(⊖)(x, y) == (Double64(x) - Double64(y))
+    @test DoubleFloats.:(⊗)(x, y) == (Double64(x) * Double64(y))
+    @test DoubleFloats.:(⊘)(x, y) == (Double64(x) / Double64(y))
 end
 
 @testset "div,rem,.." begin
@@ -70,6 +70,8 @@ end
 end
 
 @testset "modpi" begin
+    # The Double32 cases halve and quarter by an integer: a Float64 literal
+    # times a Double32 is a Double64 (no promotion narrows).
     @test iszero(DoubleFloats.mod1pi(Double64(pi)))
     @test iszero(DoubleFloats.mod2pi(2*Double64(pi)))
     @test iszero(DoubleFloats.modhalfpi(0.5*Double64(pi)))
@@ -77,8 +79,8 @@ end
 
     @test iszero(DoubleFloats.mod1pi(Double32(pi)))
     @test iszero(DoubleFloats.mod2pi(2*Double32(pi)))
-    @test iszero(DoubleFloats.modhalfpi(0.5*Double32(pi)))
-    @test iszero(DoubleFloats.modqrtrpi(0.25*Double32(pi)))
+    @test iszero(DoubleFloats.modhalfpi(Double32(pi)/2))
+    @test iszero(DoubleFloats.modqrtrpi(Double32(pi)/4))
 
     @test 0 < DoubleFloats.mod1pi(Double64(pi)*10) < eps(Double64(pi)*10)
     @test 0 < DoubleFloats.mod2pi(Double64(pi)*10) < eps(2*Double64(pi)*10)
@@ -87,8 +89,8 @@ end
 
     @test 0 < DoubleFloats.mod1pi(Double32(pi)*10) < eps(Double32(pi)*10)
     @test 0 < DoubleFloats.mod2pi(Double32(pi)*10) < eps(2*Double32(pi)*10)
-    @test 0 < DoubleFloats.modhalfpi(Double32(pi)*10) < eps(0.5*Double32(pi)*10)
-    @test 0 < DoubleFloats.modqrtrpi(0.25*Double32(pi)*10) < eps(0.25*Double32(pi)*10)
+    @test 0 < DoubleFloats.modhalfpi(Double32(pi)*10) < eps(Double32(pi)*10/2)
+    @test 0 < DoubleFloats.modqrtrpi(Double32(pi)*10/4) < eps(Double32(pi)*10/4)
 end
 
 @testset "rempi" begin

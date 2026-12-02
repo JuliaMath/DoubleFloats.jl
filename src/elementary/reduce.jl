@@ -112,7 +112,7 @@ function Base.rem2pi(x::DoubleFloat{Float64}, rounding::RoundingMode{:Nearest})
     w1 = mul323(inv_pi_2o1_t64, HILO(x))
     w2 = two_sum(w1[1] - round(w1[1]), w1[2], w1[3])
     y = mul322(pi_2o1_t64, w2)
-    z = Double64(y)
+    z = Double64(y...)
     return z
 end
 
@@ -125,3 +125,25 @@ Base.rem2pi(x::DoubleFloat{Float32}, rounding::RoundingMode) =
     DoubleFloat{Float32}(rem2pi(DoubleFloat{Float64}(x), rounding))
 Base.rem2pi(x::DoubleFloat{Float16}, rounding::RoundingMode) =
     DoubleFloat{Float16}(rem2pi(DoubleFloat{Float64}(x), rounding))
+
+@inline _mod_two_word(x::Float64) = abs(x) < 2.0 ? x : rem(x, 2.0)
+
+# x = k/2 + r (mod 2), with |r| <= 1/4. Reducing each word first
+# retains a low word even when the high word is a large even integer.
+@inline function _reduce_half(x::DoubleFloat)
+    h = _mod_two_word(Float64(HI(x)))
+    l = _mod_two_word(Float64(LO(x)))
+    kh = round(Int, 2h)
+    kl = round(Int, 2l)
+    # Both subtractions are exact. For nonzero k the operands differ
+    # by at most 1/4 and lie within a factor of two.
+    rh, rl = two_sum(h - 0.5kh, l - 0.5kl)
+    r = unsafe_double(Float64, rh, rl)
+    k = kh + kl
+    if r > 0.25
+        return Double64(rh - 0.5, rl), (k + 1) & 3
+    elseif r < -0.25
+        return Double64(rh + 0.5, rl), (k - 1) & 3
+    end
+    return r, k & 3
+end

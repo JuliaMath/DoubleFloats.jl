@@ -1,0 +1,18 @@
+# Index of recorded device runs used by the manual. Each link pins the
+# revision containing the report, which may follow the tested revision.
+[[record]]
+backend = "CUDA.jl 6.5.1"
+device = "NVIDIA GeForce RTX 5090"
+underflow = "Gradual"
+scope = "Gate 3 machine-model probe"
+report_revision = "4540b3838bdd6449513f00300da2395f836ba127"
+report = "docs/reports/device/rtx5090-gate3.md"
+
+[[record]]
+backend = "CUDA.jl 6.5.1"
+device = "NVIDIA GeForce RTX 5090"
+underflow = "Gradual"
+scope = "Gate 4, 77 compiled signatures and 195 CUDA checks"
+tested_revision = "d0c287ca52f8424b497af19582df2c7373591440"
+report_revision = "b034b1388109c2ade8042cb41f45cbbda78b8619"
+report = "docs/reports/gate4-closure.md#final-gate-4-qualification"

@@ -1,14 +1,16 @@
-const FloatSigned = Union{IEEEFloat,Signed}
+# Sums and products of three operands of mixed types are Base's: they
+# promote, as every mixed operation does.
 
-Base.:(+)(x::DoubleFloat{T}, y::FloatSigned, z::FloatSigned) where {T<:IEEEFloat} =
-    +(x, DoubleFloat{T}(y), DoubleFloat{T}(z))
-Base.:(*)(x::DoubleFloat{T}, y::FloatSigned, z::FloatSigned) where {T<:IEEEFloat} =
-    *(x, DoubleFloat{T}(y), DoubleFloat{T}(z))
-Base.:(+)(x::FloatSigned, y::DoubleFloat{T}, z::FloatSigned) where {T<:IEEEFloat} =
-    +(DoubleFloat{T}(x), y, DoubleFloat{T}(z))
-Base.:(*)(x::FloatSigned, y::DoubleFloat{T}, z::FloatSigned) where {T<:IEEEFloat} =
-    *(DoubleFloat{T}(x), y, DoubleFloat{T}(z))
-Base.:(+)(x::FloatSigned, y::FloatSigned, z::DoubleFloat{T}) where {T<:IEEEFloat} =
-    +(DoubleFloat{T}(x), DoubleFloat{T}(y), z)
-Base.:(*)(x::FloatSigned, y::FloatSigned, z::DoubleFloat{T}) where {T<:IEEEFloat} =
-    *(DoubleFloat{T}(x), DoubleFloat{T}(y), z)
+# for compatibility with old or unrevised outside linalg functions
+function Base.:(+)(v::Vector{DoubleFloat{T}}, x::T) where {T}
+    return v .+ x
+end
+function Base.:(-)(v::Vector{DoubleFloat{T}}, x::T) where {T}
+    return v .- x
+end
+function Base.:(+)(m::Matrix{DoubleFloat{T}}, x::T) where {T}
+    return m .+ x
+end
+function Base.:(-)(m::Matrix{DoubleFloat{T}}, x::T) where {T}
+    return m .- x
+end

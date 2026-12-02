@@ -71,11 +71,17 @@ end
     @test Double16(Int16(1)) === Double16(1.0)
 end
 
-@testset "tuple construct" begin
+@testset "words are given as two arguments, not as a tuple" begin
     tup = (1.0e3, 1.0e-2)
-    @test Double64(tup) == DoubleFloat(Float64(HI(tup)), Float64(LO(tup)))
-    @test Double32(tup) == DoubleFloat(Float32(HI(tup)), Float32(LO(tup)))
-    @test Double16(tup) == DoubleFloat(Float16(HI(tup)), Float16(LO(tup)))
+    @test_throws MethodError Double64(tup)
+    @test_throws MethodError DoubleFloat(tup)
+    @test_throws MethodError convert(Double64, tup)
+    @test Double64(tup...) == DoubleFloat(Float64(HI(tup)), Float64(LO(tup)))
+    @test Double32(tup...) == DoubleFloat(Float32(HI(tup)), Float32(LO(tup)))
+    @test Double16(tup...) == DoubleFloat(Float16(HI(tup)), Float16(LO(tup)))
+    # Two integers do not choose a word type.
+    @test_throws MethodError DoubleFloat(1, 2)
+    @test Double64(1, 2) == 3
 end
 
 @testset "tuple deconstruct" begin

@@ -143,7 +143,7 @@ and `tanh` use two-Float32 arithmetic. On dense fixtures their
 maxima were 0.396–1.151 units. An independent wider stress run reached
 about 1.255 for the native `log1p` path. A trial native `expm1`
 kernel was slower than widening and exceeded 2.2 units, so its batch
-retains scalar evaluation. [Double32 acceleration results](double32better.md#validation-results)
+retains scalar evaluation. [Double32 acceleration results](../planning/double32better.md#validation-results)
 
 The following cases cover additional Double64 and ComplexDF64
 operations. Scalar and batch maxima agree at the displayed precision.

@@ -46,7 +46,7 @@ end
     for d64 in (-Double64(4), -Double64(3)/10, Double64(3)/10, d64a, d64b, Double64(4))
         f64 = Float64(d64)
         for f in (sin, sinpi, cos, cospi, cis, cispi, tan, tanpi, csc, sec, cot, atan, acot)
-            @test f(d64) ≈ f(f64)
+            @test isapprox(f(d64), f(f64); rtol = sqrt(eps(Float64)), atol = 1.0e-30)
         end
     end
     for d64 in (-Double64(3)/10, Double64(3)/10, d64b)
@@ -60,6 +60,42 @@ end
         for f in (acsc, asec)
             @test f(d64) ≈ f(f64)
         end
+    end
+end
+
+@testset "Double64 acoth near the poles" begin
+    previous = Base.get_zero_subnormals()
+    try
+        for flush in (false, true)
+            if !Base.set_zero_subnormals(flush)
+                @test_skip Base.get_zero_subnormals() == flush
+                continue
+            end
+            inputs = Double64[]
+            expected = BigFloat[]
+            # Float64 bit patterns immediately below and above the normal boundary
+            # are multiples of 2^-1074 with the bit pattern as the multiplier.
+            boundary = reinterpret(UInt64, floatmin(Float64))
+            offsets = vcat([UInt64(1) << k for k in 0:51], [boundary - 1, boundary, boundary + 1])
+            for sign in (-1.0, 1.0)
+                @test acoth(Double64(sign)) == Double64(copysign(Inf, sign))
+                for bits in offsets
+                    # Construct the stored pair even in flush mode.
+                    lo = copysign(reinterpret(Float64, bits), sign)
+                    push!(inputs, DoubleFloats.unsafe_double(Float64, sign, lo))
+                    push!(expected, sign * log1p(2 / ldexp(BigFloat(bits), -1074)) / 2)
+                end
+                inside = DoubleFloats.unsafe_double(Float64, sign, copysign(nextfloat(0.0), -sign))
+                @test_throws DomainError acoth(inside)
+            end
+            actual = acoth.(inputs)
+            @test all(isfinite, actual)
+            @test all(relerr(y, r) <= DoubleFloats._ELEMENTARY_FORWARD_LIMIT for (y, r) in zip(actual, expected))
+            batch = DoubleFloats.simdmap!(acoth, similar(inputs), inputs)
+            @test isequal(HILO.(batch), HILO.(actual))
+        end
+    finally
+        Base.set_zero_subnormals(previous)
     end
 end
 

@@ -52,7 +52,7 @@ end
     i = unsafe_trunc(Int32, k)
     p = _tapered_poly(r, coefficients, Val(6))
     t = @inbounds _EXP2_128[(i & 127) + 1]
-    h, l = mul_dddd_dd_(p, t)
+    h, l = mul_pair_core(p, t)
     scale = _pow2(Float64, i >> 7)
     return h * scale, l * scale
 end
@@ -97,12 +97,12 @@ end
     nh, nl = two_hilo_sum_(h - 1.0, l)
     tiny = abs(nh) <= 0x1p-104
     if !Batch && tiny
-        return B ? mul_dddd_dd_((nh, nl), _log2_e(Float64)) : (nh, nl)
+        return B ? mul_pair_core((nh, nl), _log2_e(Float64)) : (nh, nl)
     end
     dh, dl = two_sum_(h, 1.0)
     v = _log_near_regular(nh, nl, dh, dl, l, B ? _LOG2_FINE_COEFFS : _LOG_FINE_COEFFS)
     if Batch
-        small = B ? mul_dddd_dd_((nh, nl), _log2_e(Float64)) : (nh, nl)
+        small = B ? mul_pair_core((nh, nl), _log2_e(Float64)) : (nh, nl)
         return ifelse(tiny, small[1], v[1]), ifelse(tiny, small[2], v[2])
     end
     return v
@@ -119,14 +119,14 @@ end
     # leading quotient approximates the entire numerator.
     dh, dl = two_sum_(mh, c)
     t = _mf_div(two_hilo_sum_(mh - c, ml), (dh, dl + ml))
-    v = mul_dddd_dd_(t, _tapered_poly(square_dd_dd_(t), B ? _LOG2_FINE_SHORT : _LOG_FINE_SHORT, Val(3)))
+    v = mul_pair_core(t, _tapered_poly(square_core(t), B ? _LOG2_FINE_SHORT : _LOG_FINE_SHORT, Val(3)))
     e = Float64(ex + (c >= 1.5))
     if B
-        return add_dddd_dd_(add_dddd_dd_(anchor, (e, 0.0)), v)
+        return add_pair_core(add_pair_core(anchor, (e, 0.0)), v)
     end
     a, b = _ln_2(Float64)
     p, q = two_prod_(e, a)
-    return add_dddd_dd_(add_dddd_dd_(anchor, (p, fma(e, b, q))), v)
+    return add_pair_core(add_pair_core(anchor, (p, fma(e, b, q))), v)
 end
 
 @inline function _log_near_regular(nh, nl, dh, dl, l, coefficients, taper = Val(5))
@@ -140,8 +140,8 @@ end
     r = fma(-ql, dh, s) + e
     tail = fma(-qh, dt, fma(-ql, dl, r)) * reciprocal
     t = two_hilo_sum_(qh, ql + tail)
-    p = _tapered_poly(square_dd_dd_(t), coefficients, taper)
-    return mul_dddd_dd_(t, p)
+    p = _tapered_poly(square_core(t), coefficients, taper)
+    return mul_pair_core(t, p)
 end
 
 @inline function _log1p_near(x::Double64)

@@ -158,10 +158,11 @@ function _matexp_poly(mul::F, A::Matrix{E}, eta) where {F,E}
     return X
 end
 
-function _herm_apply(fn::F, m::Matrix{E}) where {F<:Function,E<:Number}
-    Fh = eigen(Hermitian(m))
-    V = Fh.vectors
-    return V * Diagonal(fn.(Fh.values)) * V'
+_herm_eigen(::Matrix) = nothing
+
+function _herm_apply(fn::F, factorization) where {F}
+    V = factorization.vectors
+    return V * Diagonal(fn.(factorization.values)) * V'
 end
 
 _mat_hermitian_poly_norm(A) = nothing
@@ -180,7 +181,8 @@ function Base.exp(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat}
     if ishermitian(m)
         eta = _mat_hermitian_poly_norm(m)
         eta === nothing || return _matexp(m, eta)
-        return _herm_apply(exp, m)
+        F = _herm_eigen(m)
+        F !== nothing && return _herm_apply(exp, F)
     end
     return _matexp(m)
 end
@@ -330,23 +332,9 @@ function _sqrt_uppertri_blocked(Tm::Matrix{E}, width) where {E}
     return U
 end
 
-function _mat_schur_restore(Z, U)
-    if Z isa Matrix{ComplexDF64} && size(Z, 1) >= 16 && all(_mat_packable, Z) && all(_mat_packable, U)
-        return (Z * U) * Matrix(adjoint(Z))
-    end
-    return Z * U * Z'
-end
+function _matsqrt_schur end
 
-function _matsqrt_schur(m::Matrix{E}) where {E<:Number}
-    CT = complex(real(E))
-    S = schur(Matrix{CT}(m))
-    U = _sqrt_uppertri(S.T)
-    return _mat_schur_restore(S.Z, U)
-end
-
-# Double16's word precision is too coarse for reliable QR iteration in
-# GenericSchur; matrix functions that need a Schur form compute in Double64
-# and round back
+# Double16 matrix functions that need a Schur form compute in Double64.
 _demote16mat(R::Matrix{Double64}) = Double16.(R)
 _demote16mat(R::Matrix{Complex{Double64}}) = Complex{Double16}.(R)
 
@@ -355,8 +343,7 @@ function Base.sqrt(m::Matrix{_DFR{T}}) where {T<:IEEEFloat}
     T === Float16 && return _demote16mat(sqrt(Matrix{Double64}(m)))
     D = _mat_diagonal(sqrt, m, true)
     D === nothing || return D
-    if ishermitian(m)
-        F = eigen(Hermitian(m))
+    if ishermitian(m) && (F = _herm_eigen(m)) !== nothing
         if all(>=(zero(DoubleFloat{T})), F.values)
             return F.vectors * Diagonal(sqrt.(F.values)) * F.vectors'
         end
@@ -418,14 +405,7 @@ function _log_uppertri(T0::Matrix{E}) where {E<:Number}
     return L .* real(E)(2.0)^s
 end
 
-function _matlog_schur(m::Matrix{E}) where {E<:Number}
-    CT = complex(real(E))
-    S = schur(Matrix{CT}(m))
-    for i in 1:size(m, 1)
-        iszero(S.T[i, i]) && throw(SingularException(i))
-    end
-    return _mat_schur_restore(S.Z, _log_uppertri(S.T))
-end
+function _matlog_schur end
 
 function _log_uppertri_checked(Tm::Matrix{E}) where {E<:Number}
     for i in 1:size(Tm, 1)
@@ -439,8 +419,7 @@ function Base.log(m::Matrix{_DFR{T}}) where {T<:IEEEFloat}
     T === Float16 && return _demote16mat(log(Matrix{Double64}(m)))
     D = _mat_diagonal(log, m, true)
     D === nothing || return D
-    if ishermitian(m)
-        F = eigen(Hermitian(m))
+    if ishermitian(m) && (F = _herm_eigen(m)) !== nothing
         if all(>(zero(DoubleFloat{T})), F.values)
             return F.vectors * Diagonal(log.(F.values)) * F.vectors'
         end
@@ -472,9 +451,11 @@ function Base.sincos(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat}
     if ishermitian(m)
         eta = _mat_hermitian_poly_norm(m)
         eta === nothing || return _mat_pair(m, _msc_sin, _msc_cos, eta)
-        F = eigen(Hermitian(m))
-        V = F.vectors
-        return V * Diagonal(sin.(F.values)) * V', V * Diagonal(cos.(F.values)) * V'
+        F = _herm_eigen(m)
+        if F !== nothing
+            V = F.vectors
+            return V * Diagonal(sin.(F.values)) * V', V * Diagonal(cos.(F.values)) * V'
+        end
     end
     return _mat_pair(m, _msc_sin, _msc_cos)
 end
@@ -485,18 +466,20 @@ function Base.sinh(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat}
     if ishermitian(m)
         eta = _mat_hermitian_poly_norm(m)
         eta === nothing || return first(_mat_pair(m, _msc_sinh, _msc_cosh, eta))
-        return _herm_apply(sinh, m)
+        F = _herm_eigen(m)
+        F !== nothing && return _herm_apply(sinh, F)
     end
     return first(_mat_pair(m, _msc_sinh, _msc_cosh))
 end
 
-function _mat_even_public(f::F, m, even) where {F}
+function _mat_even_public(f::Op, m, even) where {Op}
     D = _mat_diagonal(f, m)
     D === nothing || return D
     if ishermitian(m)
         eta = _mat_hermitian_poly_norm(m)
         eta === nothing || return _mat_even(m, even, eta)
-        return _herm_apply(f, m)
+        F = _herm_eigen(m)
+        F !== nothing && return _herm_apply(f, F)
     end
     return _mat_even(m, even)
 end
@@ -519,17 +502,17 @@ function _mat_tangent(s, c)
 end
 
 function Base.tan(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat}
-    ishermitian(m) && return _herm_apply(tan, m)
+    ishermitian(m) && (F = _herm_eigen(m)) !== nothing && return _herm_apply(tan, F)
     return _mat_tangent(_mat_pair(m, _msc_sin, _msc_cos)...)
 end
 
 function Base.tanh(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat}
-    ishermitian(m) && return _herm_apply(tanh, m)
+    ishermitian(m) && (F = _herm_eigen(m)) !== nothing && return _herm_apply(tanh, F)
     return _mat_tangent(_mat_pair(m, _msc_sinh, _msc_cosh)...)
 end
 
-csc(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(sin(m))
-sec(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(cos(m))
+Base.csc(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(sin(m))
+Base.sec(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(cos(m))
 Base.cot(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(tan(m))
 Base.csch(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(sinh(m))
 Base.sech(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(cosh(m))

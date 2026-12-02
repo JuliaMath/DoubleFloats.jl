@@ -27,15 +27,72 @@ end
     return unsafe_double(Float32, h, Float32(x - Float64(h)))
 end
 
-for name in _DOUBLE32_WIDENED
-    @eval @inline function Base.$name(x::Double32)
-        h, l = HILO(x)
-        y = _double32_exact($name, h, l)
-        y === nothing || return _double32_split($name(y))
-        # Narrowing through Double64 can lose the sign of an exact zero.
-        if $(name in (:expm1, :log1p, :atan, :tan, :sinh, :tanh)) && (iszero(h) & iszero(l))
-            return x
-        end
-        return Double32($name(Double64(x)))
+struct _Double32Scalar{F}
+    operation::F
+end
+
+@inline function (k::_Double32Scalar)(x::Double32)
+    y = _double32_exact(k.operation, HILO(x)...)::Float64
+    return _double32_split(k.operation(y))
+end
+
+@inline function _double32_fallback(f, x)
+    h, l = HILO(x)
+    # Narrowing through Double64 can lose the sign of an exact zero.
+    if f in (expm1, log1p, atan, tan, sinh, tanh) && (iszero(h) & iszero(l))
+        return x
     end
+    return Double32(f(Double64(x)))
+end
+
+@inline function _double32_scalar_routes(f, fallback, fallback_name = "Double64 evaluation and narrowing")
+    return (
+        _host_elementary_route("exact input in Float64", x -> _double32_exact(f, HILO(x)...) !== nothing,
+            _Double32Scalar(f), (-Inf, Inf), (-64.0, 64.0)),
+        _host_elementary_route(fallback_name, Returns(true), fallback,
+            (-Inf, Inf), (-64.0, 64.0)),
+    )
+end
+
+for name in _DOUBLE32_WIDENED
+    @eval begin
+        @inline routes(::typeof($name), ::Type{Double32}) =
+            _double32_scalar_routes($name, x -> _double32_fallback($name, x))
+
+        # Reuse the combined Float64 argument when the first route admits it.
+        @inline function Base.$name(x::Double32)
+            y = _double32_exact($name, HILO(x)...)
+            return y === nothing ? _double32_fallback($name, x) : _double32_split($name(y))
+        end
+    end
+end
+
+function _double32_exp_fallback(x::Double32)
+    h, l = HILO(x)
+    # Above -87 the result is normal in Float32. Preserve the promoted
+    # method except in the low band, where rounding must target Float32.
+    if h <= -87.0f0
+        input = (h, l)
+        y1, y2, y3 = _mf_mul3(input, _log2_e3(Float32))
+        if y1 <= _exp2_min(Float32)
+            p = _exp2_clamped((y1, y2), y3, exp, input)
+            return unsafe_double(Float32, p[1], p[2])
+        end
+    end
+    return Double32(exp(Double64(x)))
+end
+
+@inline routes(::typeof(exp), ::Type{Double32}) =
+    _double32_scalar_routes(exp, _double32_exp_fallback, "Float32 range limit or Double64 widening")
+@inline routes(::typeof(exp2), ::Type{Double32}) =
+    _double32_scalar_routes(exp2, _exp2_host, "Float32 exponential kernel")
+
+@inline function Base.exp(x::Double32)
+    y = _double32_exact(exp, HILO(x)...)
+    return y === nothing ? _double32_exp_fallback(x) : _double32_split(exp(y))
+end
+
+@inline function Base.exp2(x::Double32)
+    y = _double32_exact(exp2, HILO(x)...)
+    return y === nothing ? _exp2_host(x) : _double32_split(exp2(y))
 end

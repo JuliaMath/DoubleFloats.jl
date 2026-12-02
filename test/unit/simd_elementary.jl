@@ -22,6 +22,24 @@ function compare_batch(f::F, args...; threaded = false) where {F}
     return dest
 end
 
+@testset "Double32 batch square root" begin
+    cutoff = DF._small(Float32)
+    lane = Double32(2f0, eps(2f0) / 4)
+    ordinary = repeat([lane, Double32(cutoff), Double32(floatmax(Float32))], 44)
+    compare_batch(sqrt, ordinary)
+
+    mixed = copy(ordinary)
+    mixed[65:69] = Double32[Double32(prevfloat(cutoff)), nextfloat(0f0), -0f0, Inf32, NaN32]
+    compare_batch(sqrt, mixed)
+
+    invalid = copy(ordinary)
+    invalid[66] = Double32(-1f0)
+    dest = fill(Double32(-2f0), length(invalid))
+    @test_throws DomainError simdmap!(sqrt, dest, invalid)
+    @test all(same_limbs.(dest[1:65], sqrt.(invalid[1:65])))
+    @test all(==(Double32(-2f0)), dest[66:end])
+end
+
 function bounded(lower, upper)
     rng = MersenneTwister(0x5eed)
     left, right = nextfloat(lower), prevfloat(upper)
@@ -176,7 +194,7 @@ Base.setindex!(x::ShiftedVector, v, i::Int) = (x.storage[i + 1] = v)
     @testset "Real vector magnitudes and reciprocals" begin
         x = bounded(0.25, 8.0)
         y = reverse(x)
-        for f in (hypot, DF.normalize)
+        for f in (hypot, DF._unit_pair)
             for (a, b) in ((x, y), (-x, y), (x, -y), (-x, -y), (x, x))
                 compare_batch(f, a, b)
             end
@@ -217,7 +235,7 @@ Base.setindex!(x::ShiftedVector, v, i::Int) = (x.storage[i + 1] = v)
         ]
         compare_batch(inv, vcat(x, reciprocals))
         @test iszero(batch_allocations(hypot, similar(x), x, y))
-        @test iszero(batch_allocations(DF.normalize, Vector{Tuple{Double64,Double64}}(undef, length(x)), x, y))
+        @test iszero(batch_allocations(DF._unit_pair, Vector{Tuple{Double64,Double64}}(undef, length(x)), x, y))
         @test iszero(batch_allocations(inv, similar(x), x))
     end
 
@@ -398,7 +416,7 @@ Base.setindex!(x::ShiftedVector, v, i::Int) = (x.storage[i + 1] = v)
         compare_batch(exp, positive; threaded = true)
         compare_batch(atan, positive, reverse(positive); threaded = true)
         compare_batch(hypot, positive, -positive; threaded = true)
-        compare_batch(DF.normalize, -positive, positive; threaded = true)
+        compare_batch(DF._unit_pair, -positive, positive; threaded = true)
         compare_batch(inv, repeat(positive, 4); threaded = true)
         compare_batch(sinpi, positive; threaded = true)
         compare_batch(exp, complex.(positive, Double64(0.03125)); threaded = true)

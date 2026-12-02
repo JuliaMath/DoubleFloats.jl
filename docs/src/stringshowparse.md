@@ -2,9 +2,11 @@
 
 ## Inspect a value
 
-Compact display, as used for many array elements, shows the [high component](glossary.md#glossary-components). To see more decimal digits, use `string(x)` or print those
-digits with `showall(x)`. Use `stringtyped(x)` or `showtyped(x)` to
-inspect the type and both components.
+Compact display shows up to six significant digits of the value. Use
+`print(x)` or `string(x)` for the full round-trip decimal.
+`repr(x)` wraps those digits in the appropriate string macro, such as
+`df64"…"`. Use `stringtyped(x)` or `showtyped(x)` to inspect the type
+and both components.
 
 ```@example display_value
 using DoubleFloats
@@ -35,7 +37,11 @@ z = ComplexDF64("0.125 - 0.25im")
 nothing
 ```
 
-Decimal formatting is useful for human-readable output. When every stored
-component matters, keep the typed value or save the two components using a
-format that preserves each underlying float. See
-[Construct values](construction.md#Working-with-two-components).
+Decimal output reads back to the same normalized value, including the
+sign of zero. A low component far below the high component can require
+many digits. Decimal output canonicalizes a negative-zero low component
+and a NaN payload. Save the underlying words when those stored bits
+matter. See [Construct values](construction.md#Working-with-two-components).
+
+`Printf` formats the exact value of the pair, so `@sprintf("%.30f", x)`
+uses both components.

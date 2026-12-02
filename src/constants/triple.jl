@@ -16,14 +16,13 @@ end
     end
 end
 
-"""
+#=
     _Basic building blocks for a triple-double intermediate format_
 
 Christoph Quirin Lauter, 2005
 Thème NUM — Systèmes numériques, Projet Arénaire
 Rapport de recherche n 5702 — Septembre 2005 — 67 pages
-"""
-TripleDouble_BuildingBlocks
+=#
 
 # addition
 

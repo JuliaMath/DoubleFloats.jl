@@ -1,80 +1,88 @@
-const fp64max = floatmax(Float64)
 const maxhyp_fp64max = 710.4758600739439
-const minhyp_fp64max = 5.562684646268003e-309
 
-function Base.sinh(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    T === Float64 && abs(HI(x)) <= 1.0 && return _sinh_local(x)
-    abs(HI(x)) > maxhyp_fp64max && return DoubleFloat{T}(copysign(Inf, HI(x)))
-    !isfinite(HI(x)) && return x
-    iszero(x) && return zero(x)
-    signbit(x) && return -sinh(-x)
+@inline _hyp_local(x) = abs(HI(x)) <= 1.0
+@inline _hyp_asymptotic(x) = 37.5 <= abs(HI(x)) < 709.0
+@inline _hyp_quad(x) = 709.0 <= abs(HI(x)) <= maxhyp_fp64max
+@inline _hyp_overflow(x) = abs(HI(x)) > maxhyp_fp64max
+@inline _hyp_special(x) = isnan(x) || _hyp_overflow(x)
 
-    if HI(x) >= 709.0
-        # exp(x) overflows above ln(floatmax) ~ 709.7827, yet sinh(x) stays
-        # representable up to ~710.4758; exp(-x) is negligible here, so
-        # sinh(x) == exp(x)/2, computed via Float128 to span the gap
-        return DoubleFloat{T}(exp(Float128(x)) * 0.5)
-    elseif HI(x) <= 1.0
-        # expm1 keeps full relative precision as x -> 0, where
-        # exp(x) - exp(-x) loses it to cancellation
-        u = expm1(x)
-        return mul_by_half(u + u / (1.0 + u))
-    elseif HI(x) >= 37.5
-        # exp(-2x) < 2^-108: sinh(x) == exp(x)/2 at working precision
-        return mul_by_half(exp(x))
-    end
+@inline _sinh_special(x) = isnan(x) ? x : Double64(copysign(Inf, HI(x)))
+@inline _cosh_special(x) = isnan(x) ? abs(x) : Double64(Inf)
+@inline _sinh_quad(x) = copysign(_cosh_quad(x), x)
+@inline _cosh_quad(x) = Double64(exp(Float128(abs(x))) * 0.5)
+@inline _sinh_asymptotic(x) = copysign(_cosh_asymptotic(x), x)
+@inline _cosh_asymptotic(x) = mul_by_half(exp(abs(x)))
 
-    w = exp(x)
-    return mul_by_half(w - inv(w))
+@inline function _sinh_ordinary(x)
+    w = exp(abs(x))
+    return copysign(mul_by_half(w - inv(w)), x)
 end
 
-function Base.cosh(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    T === Float64 && abs(HI(x)) <= 1.0 && return _cosh_local(x)
-    abs(HI(x)) > maxhyp_fp64max && return DoubleFloat{T}(Inf)
-    !isfinite(x) && return abs(x)
-    iszero(x) && return one(x)
-    signbit(x) && return cosh(-x)
-
-    if HI(x) >= 709.0
-        # see sinh: cosh(x) == exp(x)/2 at this magnitude
-        return DoubleFloat{T}(exp(Float128(x)) * 0.5)
-    elseif HI(x) >= 37.5
-        return mul_by_half(exp(x))
-    end
-
-    w = exp(x)                     # w + 1/w has no cancellation anywhere
+@inline function _cosh_ordinary(x)
+    w = exp(abs(x))
     return mul_by_half(w + inv(w))
 end
 
-function Base.tanh(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    T === Float64 && abs(HI(x)) <= 1.0 && return _tanh_local(x)
+@inline function _tanh_ordinary(x)
     isnan(x) && return x
-    ax = abs(x)
-    if HI(ax) <= 0.5
-        # u/(u+2) keeps full relative precision as x -> 0
-        u = expm1(-mul_by_two(ax))          # u in (-0.64, 0]
-        t = -u / (u + 2.0)
-    else
-        w = exp(-mul_by_two(ax))            # w in [0, 0.37): 1-w is safe
-        t = (1.0 - w) / (1.0 + w)
-    end
-    return copysign(t, x)
+    w = exp(-mul_by_two(abs(x)))
+    return copysign((1.0 - w) / (1.0 + w), x)
 end
 
-function Base.csch(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    abs(HI(x)) > maxhyp_fp64max && return copysign(zero(DoubleFloat{T}), x)
-    return inv(sinh(x))
+@inline _csch_overflow(x) = copysign(zero(x), x)
+@inline _sech_overflow(x) = zero(x)
+@inline _coth_overflow(x) = copysign(one(x), x)
+@inline _csch_ordinary(x) = inv(sinh(x))
+@inline _sech_ordinary(x) = inv(cosh(x))
+@inline _coth_ordinary(x) = cosh(x) / sinh(x)
+
+@inline function _hyperbolic_route(name, admits, kernel, band, measured = band; precondition = "Normalized input")
+    return Route(name, admits, kernel, band, measured, sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
+        precondition, "docs/reports/host-hyperbolic.md"; samples = 10_000)
 end
 
-function Base.sech(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    abs(HI(x)) > maxhyp_fp64max && return zero(DoubleFloat{T})
-    return inv(cosh(x))
+@inline _hyperbolic_special_route(name, admits, kernel) =
+    Route(name, admits, kernel, (-Inf, Inf), (Inf, Inf), exact, forward, 0.0, false,
+        "Special result of the host overflow policy", "docs/reports/host-hyperbolic.md")
+
+@inline function _sinhcosh_routes(local_kernel, special, quad, asymptotic, ordinary)
+    return (
+        _hyperbolic_route("central hyperbolic kernel", _hyp_local, local_kernel, (-1.0, 1.0)),
+        _hyperbolic_special_route("NaN or overflow", _hyp_special, special),
+        _hyperbolic_route("scaled Float128 exponential", _hyp_quad, quad,
+            (-maxhyp_fp64max, maxhyp_fp64max), (709.0, 710.25);
+            precondition = "Argument representable in Float128 for the sampled bound"),
+        _hyperbolic_route("half of the exponential", _hyp_asymptotic, asymptotic, (-709.0, 709.0), (37.5, 709.0)),
+        _hyperbolic_route("exponential and reciprocal", Returns(true), ordinary, (-Inf, Inf), (-5.0, 5.0)),
+    )
 end
 
-function Base.coth(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    abs(HI(x)) > maxhyp_fp64max && return copysign(one(DoubleFloat{T}), x)
-    return cosh(x) / sinh(x)
+@inline routes(::typeof(sinh), ::Type{Double64}) =
+    _sinhcosh_routes(_sinh_local, _sinh_special, _sinh_quad, _sinh_asymptotic, _sinh_ordinary)
+@inline routes(::typeof(cosh), ::Type{Double64}) =
+    _sinhcosh_routes(_cosh_local, _cosh_special, _cosh_quad, _cosh_asymptotic, _cosh_ordinary)
+@inline routes(::typeof(tanh), ::Type{Double64}) = (
+    _hyperbolic_route("central hyperbolic kernel", _hyp_local, _tanh_local, (-1.0, 1.0)),
+    _hyperbolic_route("ratio from decaying exponential", Returns(true), _tanh_ordinary, (-Inf, Inf), (-3.0, 3.0)),
+)
+
+@inline function _reciprocal_hyperbolic_routes(limit, ordinary)
+    return (
+        _hyperbolic_special_route("overflow limit", _hyp_overflow, limit),
+        _hyperbolic_route("hyperbolic reciprocal or ratio", Returns(true), ordinary, (-Inf, Inf), (-3.0, 3.0)),
+    )
 end
+
+@inline routes(::typeof(csch), ::Type{Double64}) = _reciprocal_hyperbolic_routes(_csch_overflow, _csch_ordinary)
+@inline routes(::typeof(sech), ::Type{Double64}) = _reciprocal_hyperbolic_routes(_sech_overflow, _sech_ordinary)
+@inline routes(::typeof(coth), ::Type{Double64}) = _reciprocal_hyperbolic_routes(_coth_overflow, _coth_ordinary)
+
+Base.sinh(x::Double64) = evaluate(routes(sinh, Double64), x)
+Base.cosh(x::Double64) = evaluate(routes(cosh, Double64), x)
+Base.tanh(x::Double64) = evaluate(routes(tanh, Double64), x)
+Base.csch(x::Double64) = evaluate(routes(csch, Double64), x)
+Base.sech(x::Double64) = evaluate(routes(sech, Double64), x)
+Base.coth(x::Double64) = evaluate(routes(coth, Double64), x)
 
 # The formulas match the scalar positive branches. The shared pair also
 # admits doubled arguments up to 10 in complex kernels, far below the
@@ -99,13 +107,13 @@ end
 end
 
 for (scalar, kernel) in ((csch, _batch_csch), (sech, _batch_sech), (coth, _batch_coth))
-    @eval _batch_kernel(::typeof($scalar), ::Type{Double64}, ::Type{Double64}) = _BatchKernel(_batch_hyp_range, $kernel)
+    @eval routes(::typeof($scalar), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _BatchKernel(_batch_hyp_range, $kernel)
 end
 
 @inline _batch_local_hyp_range(x) = _batch_abs_bounded(x, 0.005, 1.0)
 for (scalar, local_kernel, ordinary) in
     ((sinh, _sinh_local, _batch_sinh), (cosh, _cosh_local, _batch_cosh), (tanh, _tanh_local, _batch_tanh))
-    @eval _batch_kernel(::typeof($scalar), ::Type{Double64}, ::Type{Double64}) = _BatchAlternatives(
+    @eval routes(::typeof($scalar), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _BatchAlternatives(
         _BatchKernel(_batch_local_hyp_range, $local_kernel),
         _BatchKernel(_batch_hyp_range, $ordinary),
     )
