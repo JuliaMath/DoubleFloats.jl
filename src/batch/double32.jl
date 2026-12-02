@@ -20,6 +20,14 @@ const _Double32BatchOps = Union{typeof(tan),typeof(tanh),typeof(sinh),typeof(ata
 @inline routes(f::_Double32BatchOps, ::Type{Double32}, ::_BatchCall{Double32,Nothing}) =
     _BatchKernel(only(routes(f, Double32, Batch())))
 
+@inline _batch_sqrt32_admits(x) = (_small(Float32) <= HI(x)) & (HI(x) < Inf32)
+@inline _batch_sqrt32(x) = unsafe_double(Float32, _sqrt_normalized(HILO(x), Core.Intrinsics.sqrt_llvm)...)
+
+# Use the scalar ordinary-range check once per block so the root loop
+# can vectorize. Rejected blocks retain scalar evaluation order.
+@inline routes(::typeof(sqrt), ::Type{Double32}, ::_BatchCall{Double32,Nothing}) =
+    _BatchKernel(_batch_sqrt32_admits, _batch_sqrt32)
+
 const _SINH32_COEFFS, _LOG1P32_COEFFS, _TAN32_CORRECTION, _TAN32_DENOMINATOR =
     setprecision(BigFloat, 256) do
         pack(v) = HILO(Double32(v))

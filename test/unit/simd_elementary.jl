@@ -22,6 +22,24 @@ function compare_batch(f::F, args...; threaded = false) where {F}
     return dest
 end
 
+@testset "Double32 batch square root" begin
+    cutoff = DF._small(Float32)
+    lane = Double32(2f0, eps(2f0) / 4)
+    ordinary = repeat([lane, Double32(cutoff), Double32(floatmax(Float32))], 44)
+    compare_batch(sqrt, ordinary)
+
+    mixed = copy(ordinary)
+    mixed[65:69] = Double32[Double32(prevfloat(cutoff)), nextfloat(0f0), -0f0, Inf32, NaN32]
+    compare_batch(sqrt, mixed)
+
+    invalid = copy(ordinary)
+    invalid[66] = Double32(-1f0)
+    dest = fill(Double32(-2f0), length(invalid))
+    @test_throws DomainError simdmap!(sqrt, dest, invalid)
+    @test all(same_limbs.(dest[1:65], sqrt.(invalid[1:65])))
+    @test all(==(Double32(-2f0)), dest[66:end])
+end
+
 function bounded(lower, upper)
     rng = MersenneTwister(0x5eed)
     left, right = nextfloat(lower), prevfloat(upper)
