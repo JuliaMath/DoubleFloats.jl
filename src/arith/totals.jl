@@ -423,7 +423,7 @@ end
     return unsafe_double(F, powi_g(HILO(x)..., n)...)
 end
 
-@inline function fma_w(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat}
+@inline function fma_g(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat}
     if !(isfinite(xh) & isfinite(yh) & isfinite(zh))
         return fma(xh, yh, zh), zero(F)
     end
@@ -432,7 +432,35 @@ end
     return _fma_finish(xh, xl, yh, yl, zh, zl, rh, rl)
 end
 
-@inline fma_g(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat} = fma_w(xh, xl, yh, yl, zh, zl)
+@inline fma_w(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat} =
+    fma_g(xh, xl, yh, yl, zh, zl)
+
+@noinline _fma_slow32(xh::Float32, xl::Float32, yh::Float32, yl::Float32, zh::Float32, zl::Float32) =
+    fma_g(xh, xl, yh, yl, zh, zl)
+
+@inline function fma_w(xh::Float32, xl::Float32, yh::Float32, yl::Float32, zh::Float32, zl::Float32)
+    xb, yb = reinterpret(UInt32, xh), reinterpret(UInt32, yh)
+    # The signed-zero addend preserves an independently rounded product
+    # and its zero sign before the error-free head sum.
+    product_zero = reinterpret(Float32, (xb ⊻ yb) & 0x80000000)
+    p = fma(xh, yh, product_zero)
+    ap, az = abs(p), abs(zh)
+    h = p + zh
+    small, large = Float32(0x1p-70), Float32(0x1p124)
+    # This range keeps intermediate sums finite. The cancellation guard
+    # keeps the result away from the refinement threshold.
+    ordinary = (small <= ap <= large) & (az <= large) & (abs(xh) >= small) &
+        (abs(yh) >= small) & (abs(h) >= 0.75f0 * max(ap, az))
+    # Distinguish exact zeros from subnormal inputs flushed by arithmetic.
+    zeros = (ap == 0f0) & (reinterpret(UInt32, zh) << 1 == 0) & ((xb << 1 == 0) | (yb << 1 == 0))
+    if ordinary | zeros
+        pe = fma(xh, yh, -p)
+        hi, lo = _fma_pair(xh, xl, yh, yl, zh, zl, p, pe, two_sum_, two_hilo_sum_)
+        zero_result = iszero(hi) & iszero(lo)
+        return ifelse(zero_result, h, hi), ifelse(zero_result, 0f0, lo)
+    end
+    return _fma_slow32(xh, xl, yh, yl, zh, zl)
+end
 
 @inline function _fma_finish(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F, rh::F, rl::F) where {F<:IEEEFloat}
     # For normalized operands the sum of the component magnitudes is

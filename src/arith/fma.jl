@@ -1,18 +1,23 @@
 @inline function _fma_words(xhi::T, xlo::T, yhi::T, ylo::T, zhi::T, zlo::T) where {T<:IEEEFloat}
     chi, c1 = two_prod(xhi, yhi)
+    hi, lo = _fma_pair(xhi, xlo, yhi, ylo, zhi, zlo, chi, c1, two_sum, two_hilo_sum)
+    return unsafe_double(T, hi, lo)
+end
+
+# The checked and finite paths use the same rounding sequence.
+@inline function _fma_pair(xhi, xlo, yhi, ylo, zhi, zlo, chi, c1, sum::S, fastsum::H) where {S,H}
     t0 = xlo * ylo
     t1 = fma(xhi, ylo, t0)
     c2 = fma(xlo, yhi, t1)
     c3 = c1 + c2
-    dhi, dlo = two_hilo_sum(chi, c3)
+    dhi, dlo = fastsum(chi, c3)
 
-    shi, slo = two_sum(zhi, dhi)
-    thi, tlo = two_sum(zlo, dlo)
+    shi, slo = sum(zhi, dhi)
+    thi, tlo = sum(zlo, dlo)
     c = slo + thi
-    vhi, vlo = two_hilo_sum(shi, c)
+    vhi, vlo = fastsum(shi, c)
     w = tlo + vlo
-    hi, lo = two_hilo_sum(vhi, w)
-    return unsafe_double(T, hi, lo)
+    return fastsum(vhi, w)
 end
 
 # Deep cancellation keeps an expansion of the four component products.

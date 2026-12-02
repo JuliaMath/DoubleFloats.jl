@@ -912,6 +912,11 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
   multiply-add reached 0.97× release throughput against a 4× floor
   on both runs. Add met its word-kernel floor on the second run.
   [Closure checks](reports/gate4-closure.md)
+- The local CUDA follow-up fixed reciprocal word identity and preserved
+  the shared `Double32` FMA results. All 195 CUDA checks passed. FMA
+  reached 5.65× and 5.72× release throughput, with both runs clearing
+  the add, multiply, zero-lane and word-kernel floors.
+  [Follow-up measurements](reports/gate4-closure.md#local-follow-up)
 
 The full Julia 1.13.3 suite passed, including the golden corpus and
 the POCL device probe with an isolated cache. All 179 shared host
@@ -922,8 +927,8 @@ route run passed 4,305,922 checks. Accuracy and timing data are in
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. Before tagging
-`2.0.0-beta.2`, resolve the CUDA word mismatches and confirm that a
-single candidate passes hosted CI and all CUDA throughput floors.
+`2.0.0-beta.2`, run hosted CI on the updated candidate, then repeat
+the CUDA control checks on the same commit.
 
 Previous state on 2026-11-27, branch `stage1`:
 

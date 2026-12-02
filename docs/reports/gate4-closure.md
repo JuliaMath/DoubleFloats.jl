@@ -14,8 +14,8 @@ optional transparent method.
 | Criterion 7, host performance | All 179 shared subjects met their limits against 1.13.3 locally and in hosted CI. |
 | Criterion 9(a), compiled carrier | `test/gpu32/survey.jl --carrier` passed all 77 checked signatures offline. This uses the scope of the device-carrier ruling. The full informational survey historically includes legacy `Double32` and complex methods. |
 | Criterion 9(b), host accuracy | The carrier sweeps cover gradual and flushed underflow. N-35 used seven million cases per mode, including the overflow and zero cuts. |
-| Criterion 9(c), device identity | The CUDA probe passed. Nine reciprocal elementary comparisons differed in the low word. |
-| CUDA floors | Require 4× release throughput, 90% of ordinary throughput with one zero lane per 32, and 90% of word-kernel throughput. Fused multiply-add missed the release floor twice. Add missed the word-kernel floor in the first run and passed in the repeat. |
+| Criterion 9(c), device identity | The hosted-CI candidate had nine reciprocal low-word mismatches. The local follow-up passed CUDA word identity and all 195 CUDA checks. |
+| CUDA floors | Require 4× release throughput, 90% of ordinary throughput with one zero lane per 32, and 90% of word-kernel throughput. The local follow-up cleared every floor twice. |
 
 ## Qualification results
 
@@ -53,6 +53,38 @@ Float32 seeds matched on host and device with either `inv(h)` or
 The table gives the first run and repeat in that order. Each used
 4,194,304 lanes and 64 operations per chain.
 
+## Local follow-up
+
+Commit `21be816c` corrected the six reciprocal functions with explicit
+Float32 FMAs. All six matched both words on 73,243 inputs per function.
+
+The FMA follow-up checks the range and cancellation once and uses the
+same compensated rounding sequence as `Double32` inside that range.
+The product uses a signed-zero FMA addend to preserve separate
+rounding. The checked path still handles cancellation, extreme
+exponents and nonfinite operands. Exact zero products with a zero
+addend share the ordinary branch and preserve the zero sign.
+
+On the same RTX 5090, the full suite passed all 195 CUDA checks.
+FMA matched host words for 75,000 inputs spanning mixed exponents,
+dominant addends and cancellation. The MPFR sweep used 750,000 inputs
+per underflow mode and matched the existing checked kernel word for
+word. The maximum error was 7.9866 working units in both modes,
+within the FMA route's 8-unit limit.
+
+| Chain | Candidate / 1.13.3 (≥4×) | Zero-lane / ordinary (≥90%) | Candidate / word (≥90%) |
+|:--|--:|--:|--:|
+| Add | 6.87×, 6.94× | 100.5%, 98.0% | 102.9%, 100.4% |
+| Multiply | 8.22×, 8.20× | 98.3%, 100.0% | 100.0%, 102.7% |
+| Fused multiply-add | 5.65×, 5.72× | 101.4%, 100.4% | 99.6%, 101.0% |
+
+The table gives two runs of the same 4,194,304-lane, 64-operation
+benchmark. A diagnostic launch with a trivial exceptional branch reached
+11.71 billion lanes/s versus 6.33 billion with the checked fallback.
+The compiled kernel reserved 488 bytes of local memory per thread with
+the fallback linked. The production schedule keeps the checked path
+for exceptional inputs.
+
 ## Reproducing the CUDA checks
 
 Use a Julia environment containing CUDA and a local checkout of
@@ -65,9 +97,9 @@ julia --project=test/gpu32 test/gpu32/runtests.jl
 julia benchmark/studies/gpu32/gate4.jl RELEASE_ENV test/gpu32
 ```
 
-Gate 4 remains open pending reciprocal word identity and the CUDA
-throughput floors. Publish `2.0.0-beta.2` once the same candidate
-passes standard CI and the CUDA control checks. The no-Float64 device
-qualification remains a release-candidate requirement.
+Gate 4 awaits hosted CI on the updated candidate, followed by CUDA
+qualification on that same commit. Publish `2.0.0-beta.2` once both
+pass. The no-Float64 device qualification remains a release-candidate
+requirement.
 
 [Gate 4 measurements](gate4-replacements.md) · [Release criteria](../apothecary.md#13-release-criteria)
