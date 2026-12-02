@@ -17,6 +17,7 @@ include("layering.jl")
 include("quality.jl")
 include("conformance.jl")
 include("eft32.jl")
+include("pair32.jl")
 include("devicecheck.jl")
 include("tripwire.jl")
 

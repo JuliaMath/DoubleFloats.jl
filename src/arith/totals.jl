@@ -19,7 +19,7 @@
 # is exact. A zero `r` leaves `h` as it is, with the sign of a zero.
 @inline function _int_plus(h::F, r::F) where {F<:IEEEFloat}
     s, e = two_hilo_sum_(h, r)
-    return ifelse(iszero(r), h, s), ifelse(iszero(r), zero(F), e)
+    return ifelse(iszero(r), h, s), ifelse(iszero(r) | !isfinite(s), zero(F), e)
 end
 
 @inline function _select_int(h::F, intcase::Tuple{F,F}, fraccase::F) where {F<:IEEEFloat}
@@ -64,8 +64,10 @@ end
 @inline function _round_w(tie::R, h::F, l::F) where {R,F<:IEEEFloat}
     half = F(0.5)
     # High word an integer: the low word is the fraction.
-    step = tie(l > 0, _iseven(h), signbit(h))
-    rl = ifelse(abs(l) == half, ifelse(step, copysign(one(F), l), zero(F)), round(l))
+    lt = trunc(l)
+    step = tie(l > lt, _iseven(h) == _iseven(lt), signbit(h))
+    ltied = ifelse(step, lt + copysign(one(F), l), lt)
+    rl = ifelse(abs(l - lt) == half, ltied, round(l))
     # High word with a fraction: a tie only if that fraction is one half and
     # the low word is zero; a low word of either sign settles it.
     t = trunc(h)

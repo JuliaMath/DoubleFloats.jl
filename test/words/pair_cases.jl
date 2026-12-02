@@ -1,0 +1,123 @@
+using DoubleFloats
+using DoubleFloats: add_w, add_g, mul_w, mul_g, div_w, div_g,
+    floor_w, floor_g, ceil_w, ceil_g, trunc_w, trunc_g, round_w, round_g, round_away_w, round_up_w
+
+if FLUSHED
+    include("fixtures.jl")
+    include("../support/arithgrid.jl")
+end
+
+exactpair(x) = exactword(x[1]) + exactword(x[2])
+
+function check_word_result(op, z, x, y, full, lattice, overflow, unit)
+    h, l = z
+    word = op(x[1], y[1])
+    if !isfinite(x[1]) || !isfinite(y[1]) || (op === (/) && iszero(y[1]))
+        return (isnan(word) ? isnan(h) : h === word) && l === zero(l)
+    end
+    r = op(exactpair(x), exactpair(y))
+    isnan(h) && return false
+    if abs(r) >= overflow * (1 + 8unit)
+        return isinf(h) && signbit(h) == (r < 0) && l === zero(l)
+    elseif isinf(h)
+        return abs(r) > overflow * (1 - 8unit) && signbit(h) == (r < 0) && l === zero(l)
+    elseif iszero(r)
+        return iszero(h) && signbit(h) == signbit(word) && iszero(l)
+    end
+    normalized = h + l == h
+    tolerance = 4unit * abs(r) + (abs(r) < full ? 4lattice : zero(lattice))
+    return normalized && abs(exactpair(z) - r) <= tolerance
+end
+
+function pair_operands(::Type{F}) where {F}
+    p = precision(F)
+    emin, emax = exponent(floatmin(F)), exponent(floatmax(F))
+    rng = SplitMix64(0xe472 + sizeof(F))
+    min_high = emin + p + 2
+    random_pair(e) = HILO(DoubleFloat{F}(randword(rng, F, e), randword(rng, F, e - p - 2)))
+    grid = HILO.(arithgrid(DoubleFloat{F}))
+    samples = map(1:3000) do i
+        a = i <= 1000 ? min_high + Int(next!(rng) % p) : min_high + Int(next!(rng) % (emax - min_high))
+        b = min_high + Int(next!(rng) % (emax - min_high))
+        random_pair(a), random_pair(b)
+    end
+    return Iterators.flatten((Iterators.product(grid, grid), samples))
+end
+
+function check_pair_arithmetic(::Type{F}, cases) where {F}
+    p = precision(F)
+    unit = (big(2) // 1)^(2 - 2p)
+    lattice = exactword(FLUSHED ? floatmin(F) : nextfloat(zero(F)))
+    full = exactword(floatmin(F)) * big(2)^(FLUSHED ? 2p : p)
+    overflow = exactword(floatmax(F)) + exactword(eps(floatmax(F))) / 2
+    for (op, select, guard) in ((+, add_w, add_g), (*, mul_w, mul_g), (/, div_w, div_g))
+        @testset "$op on $F" begin
+            different = 0
+            inaccurate = 0
+            low_division_errors = 0
+            for (x, y) in cases
+                z = select(x..., y...)
+                different += z !== guard(x..., y...)
+                check_word_result(op, z, x, y, full, lattice, overflow, unit) && continue
+                if FLUSHED && op === (/) && F !== Float16 && abs(x[1]) < F(full) &&
+                    isfinite(z[1]) && !iszero(z[1]) && z[1] + z[2] == z[1] &&
+                    signbit(z[1]) == (signbit(x[1]) != signbit(y[1]))
+                    low_division_errors += 1
+                else
+                    inaccurate += 1
+                end
+            end
+            @test different == 0
+            @test inaccurate == 0
+            if FLUSHED && op === (/) && F !== Float16
+                @testset "flushed_division_accuracy" begin
+                    # N-23 sets the lift for the flushing device. The
+                    # gradual-underflow lift loses the residual here.
+                    @test_broken low_division_errors == 0
+                end
+            end
+        end
+    end
+end
+
+function check_pair_rounding(::Type{F}, cases) where {F}
+    rounding = ((floor_w, floor_g, r -> floor(BigInt, r)),
+        (ceil_w, ceil_g, r -> ceil(BigInt, r)), (trunc_w, trunc_g, r -> trunc(BigInt, r)),
+        (round_w, round_g, r -> round(BigInt, r)),
+        (round_away_w, round_away_w, r -> round(BigInt, r, RoundNearestTiesAway)),
+        (round_up_w, round_up_w, r -> round(BigInt, r, RoundNearestTiesUp)))
+    p = precision(F)
+    extra = [HILO(DoubleFloat{F}(h, l)) for h in F[-2.5, -1.5, -0.5, 0.5, 1.5, 2.5, -2^p, 2^p, -2^(p+2), 2^(p+2)]
+        for l in F[-0.5, -eps(F)/8, 0, eps(F)/8, 0.5]]
+    append!(extra, [HILO(DoubleFloat{F}(h, l)) for h in F[-2^(p+2), 2^(p+2)] for l in F[-1.5, 1.5]])
+    inputs = unique!(append!(first.(collect(cases)), extra))
+    for (select, guard, reference) in rounding
+        @testset "$select on $F" begin
+            bad = 0
+            for x in inputs
+                z = select(x...)
+                right = if isfinite(x[1])
+                    want = reference(exactpair(x))
+                    if isinf(F(want))
+                        z === (F(want), zero(F))
+                    else
+                        isfinite(z[1]) && exactpair(z) == want &&
+                            (!iszero(z[1]) || signbit(z[1]) == signbit(x[1]))
+                    end
+                else
+                    z === (x[1], zero(F))
+                end
+                bad += !(z === guard(x...) && (!isfinite(x[1]) || z[1] + z[2] == z[1]) && right)
+            end
+            @test bad == 0
+        end
+    end
+end
+
+@testset "total word operations, $(FLUSHED ? "subnormals flushed" : "gradual underflow")" begin
+    for F in (Float32, Float64, Float16)
+        cases = pair_operands(F)
+        check_pair_arithmetic(F, cases)
+        check_pair_rounding(F, cases)
+    end
+end
