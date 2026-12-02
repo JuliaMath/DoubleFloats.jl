@@ -176,7 +176,7 @@ Base.setindex!(x::ShiftedVector, v, i::Int) = (x.storage[i + 1] = v)
     @testset "Real vector magnitudes and reciprocals" begin
         x = bounded(0.25, 8.0)
         y = reverse(x)
-        for f in (hypot, DF.normalize)
+        for f in (hypot, DF._unit_pair)
             for (a, b) in ((x, y), (-x, y), (x, -y), (-x, -y), (x, x))
                 compare_batch(f, a, b)
             end
@@ -217,7 +217,7 @@ Base.setindex!(x::ShiftedVector, v, i::Int) = (x.storage[i + 1] = v)
         ]
         compare_batch(inv, vcat(x, reciprocals))
         @test iszero(batch_allocations(hypot, similar(x), x, y))
-        @test iszero(batch_allocations(DF.normalize, Vector{Tuple{Double64,Double64}}(undef, length(x)), x, y))
+        @test iszero(batch_allocations(DF._unit_pair, Vector{Tuple{Double64,Double64}}(undef, length(x)), x, y))
         @test iszero(batch_allocations(inv, similar(x), x))
     end
 
@@ -398,7 +398,7 @@ Base.setindex!(x::ShiftedVector, v, i::Int) = (x.storage[i + 1] = v)
         compare_batch(exp, positive; threaded = true)
         compare_batch(atan, positive, reverse(positive); threaded = true)
         compare_batch(hypot, positive, -positive; threaded = true)
-        compare_batch(DF.normalize, -positive, positive; threaded = true)
+        compare_batch(DF._unit_pair, -positive, positive; threaded = true)
         compare_batch(inv, repeat(positive, 4); threaded = true)
         compare_batch(sinpi, positive; threaded = true)
         compare_batch(exp, complex.(positive, Double64(0.03125)); threaded = true)

@@ -858,6 +858,11 @@ end
     return complex(_normalized_from_quad(T, real(result)), _normalized_from_quad(T, imag(result)))
 end
 
+# The complex Float128 inverse circular functions can produce different low
+# words across platforms. Use the high-precision kernel for these wide routes.
+@inline (k::_ComplexWide{F})(x::ComplexDF64) where {F<:Union{typeof(asin),typeof(acos)}} =
+    _complex_big(k.operation, x)
+
 const _COMPLEX_WIDE = (
     csc, cot, csch, coth, asin, acos, acsc, asec, asinh, acosh, atanh, acsch,
 )
