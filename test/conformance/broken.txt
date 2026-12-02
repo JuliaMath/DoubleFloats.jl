@@ -1,3 +1,0 @@
-text/repr round trips/Double16
-text/repr round trips/Double32
-text/repr round trips/Double64
