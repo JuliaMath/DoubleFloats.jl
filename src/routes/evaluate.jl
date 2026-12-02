@@ -17,7 +17,7 @@ end
 
 """
     route(f, x)
-    route(f, x, y)
+    route(f, x, y, ...)
     route(f, values::AbstractVector)
 
 Return the declared scalar route that evaluates `f` on the arguments, or
@@ -26,7 +26,7 @@ the name and admitted fraction for each batch route. Each fraction measures
 that route's predicate independently and is zero for an empty vector.
 """
 route(f, x::T) where {T} = _selected_route(routes(f, T), x)
-route(f, x::T, y::T) where {T} = _selected_route(routes(f, T), x, y)
+route(f, x::T, y::T, rest::T...) where {T} = _selected_route(routes(f, T), x, y, rest...)
 
 function route(f, values::AbstractVector{T}) where {T}
     return map(routes(f, T, Batch())) do r

@@ -22,33 +22,6 @@ end
     return yhi, ylo
 end
 
-#= not quite right?
-# Algorithm 12 from Tight and rigourous error bounds.  relative error <= 5u²
-@inline function mul_fpdd_dd(x::T, y::Tuple{T,T}) where T<:IEEEFloat
-    yhi, ylo = y
-    hi, lo = two_prod(yhi, x)
-    t = ylo * x
-    t = t + lo
-    hi, lo = two_hilo_sum(yhi, t)
-    return hi, lo
-end
-=#
-@inline function mul_fpdd_dd(x::T, y::Tuple{T,T}) where {T<:IEEEFloat}
-    return _mul_fpdd_dd(two_prod, two_sum, x, y)
-end
-
-@inline function _mul_fpdd_dd(prod::P, sum::S, x, y) where {P,S}
-    hihi, hilo = prod(x, y[1])
-    lohi, lolo = prod(x, y[2])
-    return sum(hihi, hilo, lohi, lolo)
-end
-
-@inline function dvi_fpdd_dd(x::T, y::Tuple{T,T}) where {T<:IEEEFloat}
-    yinv = inv_dd_dd(y)
-    zhi, zlo = mul_fpdd_dd(x, yinv)
-    return zhi, zlo
-end
-
 # --- pair in, pair out -----------------------------------------------------
 
 # inv corrected to handle zero and nonfinite values
@@ -64,7 +37,8 @@ end
     end
 end
 
-# inv using Algorithms 17 and 18 from Tight and rigorous error bounds
+# Reciprocal uses the correction in the first six lines of Algorithm 18
+# of Joldeş, Muller, and Popescu (2017), with the numerator equal to one.
 @inline function unsafe_inv_dd_dd(yₕᵢ::T, yₗₒ::T) where {T<:IEEEFloat}
     tₕᵢ = inv(yₕᵢ)
     rₕᵢ = fma(yₕᵢ, -tₕᵢ, one(T))
@@ -84,13 +58,6 @@ end
     dₕᵢ, dₗₒ = mul_pair_word_core((eₕᵢ, eₗₒ), tₕᵢ)
     zₕᵢ, zₗₒ = add_pair_word_core((dₕᵢ, dₗₒ), tₕᵢ)
     return zₕᵢ, zₗₒ
-end
-
-@inline function square_dd_dd(x::Tuple{T,T}) where {T<:IEEEFloat}
-    p00, e00 = two_prod(x[1], x[1])
-    e00 = fma(x[1], 2x[2], e00)
-    p00, e00 = two_hilo_sum(p00, e00)
-    return p00, e00
 end
 
 # branch-free hot-path variant; bit-identical for finite results.
@@ -127,7 +94,15 @@ end
     return hi, lo
 end
 
-# Algorithm 12 from Tight and rigourous error bounds.  relative error <= 5u²
+"""
+    mul_ddfp_dd(x, y)
+
+Multiply a pair by a word using Joldeş, Muller, and Popescu (2017),
+Algorithm 9. Recover the high product and fuse its error with the low
+product before Fast2Sum. Relative error is at most `2u²` for `p ≥ 3`,
+normalized finite operands, round to nearest, a correctly rounded FMA,
+and no intermediate overflow or underflow.
+"""
 @inline function mul_ddfp_dd(x::Tuple{T,T}, y::T) where {T<:IEEEFloat}
     xhi, xlo = x
     hi, lo = two_prod(xhi, y)
@@ -151,6 +126,13 @@ end
     return hi, lo
 end
 
+"""
+    dvi_ddfp_dd(x, y)
+
+Sampled division of a normalized pair by a finite nonzero word. The
+order of the residual additions differs from Algorithm 14 in Joldeş,
+Muller, and Popescu (2017). The guarded caller handles range extremes.
+"""
 @inline function dvi_ddfp_dd(x::Tuple{T,T}, y::T) where {T<:IEEEFloat}
     xhi, xlo = x
     hi = xhi / y
@@ -165,48 +147,14 @@ end
 
 # --- two pairs in, pair out ------------------------------------------------
 
-# Algorithm 6 from Tight and rigourous error bounds. relative error < 3u²
-@inline function add_dddd_dd(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    xhi, xlo = x
-    yhi, ylo = y
-    hi, lo = two_sum(xhi, yhi)
-    thi, tlo = two_sum(xlo, ylo)
-    c = lo + thi
-    hi, lo = two_hilo_sum(hi, c)
-    c = tlo + lo
-    hi, lo = two_hilo_sum(hi, c)
-    return hi, lo
-end
+"""
+    add_pair_core(x, y)
 
-# Algorithm 6 from Tight and rigourous error bounds. relative error < 3u²
-# reworked for subtraction
-@inline function sub_dddd_dd(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    xhi, xlo = x
-    yhi, ylo = y
-    hi, lo = two_diff(xhi, yhi)
-    thi, tlo = two_diff(xlo, ylo)
-    c = lo + thi# Algorithm 9 from Tight and rigourous error bounds. relative error <= 2u²
-    hi, lo = two_hilo_sum(hi, c)
-    c = tlo + lo
-    hi, lo = two_hilo_sum(hi, c)
-    return hi, lo
-end
-
-@inline function mul_dddd_dd(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    return _mul_pair(two_prod, two_hilo_sum, x, y)
-end
-
-# Algorithm 10 schedule with the cross terms explicitly fused.
-@inline function _mul_pair(prod::P, sum::S, x, y) where {P,S}
-    xhi, xlo = x
-    yhi, ylo = y
-    hi, lo = prod(xhi, yhi)
-    return sum(hi, lo + fma(xlo, yhi, xhi * ylo))
-end
-
-# Branch-free hot-path variants of the kernels above. Bit-identical to the
-# guarded versions for finite results; callers must re-check the result and
-# fall back to the guarded kernel on non-finite output (see op_dbdb_db.jl).
+Joldeş, Muller, and Popescu (2017), Algorithm 6. Sum the heads and tails
+exactly, then add the two corrections in sequence with Fast2Sum. The
+relative bound is `3u² + 13u³` for `p ≥ 6`, normalized finite operands,
+rounding to nearest, and no intermediate overflow or underflow.
+"""
 @inline function add_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
     xhi, xlo = x
     yhi, ylo = y
@@ -219,6 +167,13 @@ end
     return hi, lo
 end
 
+"""
+    sub_pair_core(x, y)
+
+Algorithm 6 applied to `x` and the exactly negated second pair. The
+error-free subtractions supply the same exact sums and residuals, so the
+preconditions and relative bound of [`add_pair_core`](@ref) apply.
+"""
 @inline function sub_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
     xhi, xlo = x
     yhi, ylo = y
@@ -231,29 +186,40 @@ end
     return hi, lo
 end
 
-@inline function mul_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    return _mul_pair(two_prod_, two_hilo_sum_, x, y)
-end
+"""
+    mul_pair_core(x, y)
 
-@inline function dvi_dddd_dd(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
+Joldeş, Muller, and Popescu (2017), Algorithm 11. Form the exact high
+product, round the first cross product, fuse the second cross product
+with it, add the two corrections, and normalize with Fast2Sum.
+
+Muller and Rideau (2022), Theorem 2.7, bounds this schedule by `5u²`
+for `p ≥ 5`, normalized operands, rounding to nearest, correctly rounded
+FMA, and no intermediate overflow or underflow. The low-low product
+belongs to the distinct Algorithm 12.
+"""
+@inline function mul_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
     xhi, xlo = x
     yhi, ylo = y
-    hi = xhi / yhi
-    if !isfinite(hi)
-        return zero_error_result(hi)
-    end
-    return _div_pair(two_prod, two_hilo_sum, xhi, xlo, yhi, ylo, hi)
+    hi, lo = two_prod_(xhi, yhi)
+    return two_hilo_sum_(hi, lo + fma(xlo, yhi, xhi * ylo))
 end
 
-# branch-free hot-path variant; bit-identical for finite results.
+"""
+    div_pair_core(x, y)
+
+Sampled quotient correction. With a finite nonzero divisor, divide the
+heads, correct the residual of the head product, fuse the divisor tail
+into the residual, divide the correction, and normalize. Algorithm 17
+of Joldeş, Muller, and Popescu (2017) instead forms a double-word
+approximation to the quotient head times the full divisor first.
+The measured bound and range are in `docs/reports/arithmetic.md`.
+"""
 @inline function div_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
     xhi, xlo = x
     yhi, ylo = y
-    return _div_pair(two_prod_, two_hilo_sum_, xhi, xlo, yhi, ylo, xhi / yhi)
-end
-
-@inline function _div_pair(prod::P, sum::S, xhi, xlo, yhi, ylo, q) where {P,S}
-    p, e = prod(q, yhi)
+    q = xhi / yhi
+    p, e = two_prod_(q, yhi)
     residual = ((xhi - p) - e) + xlo
-    return sum(q, fma(-q, ylo, residual) / yhi)
+    return two_hilo_sum_(q, fma(-q, ylo, residual) / yhi)
 end

@@ -395,10 +395,10 @@ the operation is defined and the tier does not apply.
 | Operation | Kernel | Published algorithm | Tier | Bound |
 |:--|:--|:--|:--|:--|
 | `two_sum`, `two_prod`, `add2`, `sub2`, `mul2` | `errorfree.jl` | Knuth; FMA product | exact | |
-| `+`, `−` | `add_dddd_dd` | Joldes, Muller, Popescu (2017), Algorithm 6 | bounded | `3u² + 13u³` = 0.75 `ε_D` |
-| `*` | `mul_dddd_dd` | Same paper, Algorithm 10 | bounded | `7u²` = 1.75 `ε_D`; *confirm* the `5u²` of Muller and Rideau (2022) |
-| `/` | `dvi_dddd_dd` | A variant of the published division | sampled | Until proved, or replaced by the published algorithm with its bound |
-| `sqrt`, `inv`, `fma`, mixed `DoubleFloat`–`F` forms | | To be identified | sampled | Until identified |
+| `+`, `−` | `add_pair_core`, `sub_pair_core` | Joldes, Muller, Popescu (2017), Algorithm 6 | bounded | `3u² + 13u³` |
+| `*` | `mul_pair_core` | Same paper, Algorithm 11 | bounded | `5u²` by Muller and Rideau (2022), Theorem 2.7 |
+| Pair times word | `mul_ddfp_dd` | Joldes, Muller, Popescu (2017), Algorithm 9 | bounded | `2u²` |
+| `/`, `sqrt`, `inv`, `fma` | Word totals with guarded callers | See [arithmetic audit](reports/arithmetic.md) | sampled | The named routes publish their sample ranges and ceilings |
 
 Each `bounded` entry cites the algorithm and the source line. W3.2 audits
 every arithmetic kernel against the paper and either records the match or

@@ -229,6 +229,14 @@ passed.
   In the focused 256-value sweep, `cbrt` was 2.0–8.0× faster. `frexp`
   took 1.9–4.1× as long, Double16 `sqrt` took 3.5× as long, and Double32
   `ldexp` took 2.1× as long. All measured paths remained allocation-free.
+- N-21 complete. Registered scalar arithmetic guarantees and removed the
+  unused tuple kernels. The live multiplication is Algorithm 11, and the
+  `5u²` bound follows from Muller and Rideau's Theorem 2.7. The
+  [arithmetic audit](reports/arithmetic.md) records the schedule, proof
+  conditions, and sampled maxima, including the wider FMA ceilings.
+  The route suite passed 420,465 focused checks on Julia 1.12.0 and 1.13.3.
+  All 48 direct arithmetic corpus subjects matched. The focused Double64
+  division route and guarantee queries measured 7.6 ns and 1.1 μs.
 
 ## Audit of the source (2026-11-26)
 
@@ -733,7 +741,7 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-21, the arithmetic audit and its error guarantees.
+task is N-22, `floatmin_full` and reflection.
 
 Previous state on 2026-11-27, branch `stage1`:
 

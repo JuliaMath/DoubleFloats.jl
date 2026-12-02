@@ -164,6 +164,7 @@ include("arith/fma.jl")
 include("arith/rounding.jl")
 include("arith/divrem_words.jl")
 include("arith/hypot.jl")
+include("arith/routes.jl")
 
 # 5. The Base contract
 include("contract/promote.jl")

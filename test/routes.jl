@@ -3,7 +3,7 @@ module RouteTests
 using DoubleFloats, Test
 using DoubleFloats: Batch, Route, _BatchKernel, bounded, evaluate, exact, forward,
     guarantee, isnormalized, lattice, route, routes, sampled
-using ..Main: exactbig, relerr
+using ..Main: SplitMix64, exactbig, relerr, unitfloat!
 
 # A scalar chain with a special-value route, a side of a seam, and a fallback.
 # The batch predicate describes a partial domain, as in the production kernels.
@@ -38,6 +38,30 @@ function fixture(::typeof(toy), ::Type{Double64}, mode...)
     return (; inputs = map(x -> (x,), inputs), seams, error, distance)
 end
 
+const ARITHMETIC_OPS = (+, -, *, /, inv, sqrt, fma)
+
+function fixture(f, ::Type{DoubleFloat{F}}) where {F}
+    arity = f in (inv, sqrt) ? 1 : f === fma ? 3 : 2
+    T = DoubleFloat{F}
+    rng = SplitMix64(0xa821 + sizeof(F))
+    function operand()
+        h = F(0.5 + 1.5 * unitfloat!(rng))
+        f !== sqrt && unitfloat!(rng) < 0.5 && (h = -h)
+        return T(h, F((unitfloat!(rng) - 0.5) * Float64(eps(h)) / 2))
+    end
+    inputs = [ntuple(_ -> operand(), arity) for _ in 1:10_000]
+    push!(inputs, ntuple(_ -> T(Inf), arity))
+    push!(inputs, ntuple(i -> T(i == 1 ? 1 : 0), arity))
+    function error(metric, args...)
+        @assert metric === forward
+        computed = last(args)
+        operands = map(exactbig, Base.front(args))
+        expected = f(operands...)
+        return isequal(exactbig(computed), expected) ? 0.0 : relerr(computed, expected)
+    end
+    return (; inputs, seams = (), error, distance = nothing)
+end
+
 # Each concrete declaration must supply a fixture. Reflection keeps the
 # property suite in sync with scalar and batch declarations.
 function subjects()
@@ -45,11 +69,17 @@ function subjects()
     for method in methods(routes)
         _, callable, input, mode... = Base.unwrap_unionall(method.sig).parameters
         callable === Any && continue # the two empty fallbacks
-        Base.issingletontype(callable) && isconcretetype(only(input.parameters)) ||
+        Base.issingletontype(callable) ||
             error("route tests need a concrete declaration for $method")
-        push!(declarations, (callable.instance, only(input.parameters), map(T -> T(), mode)...))
+        declared_input = only(input.parameters)
+        types = isconcretetype(declared_input) ? (declared_input,) : (Double16, Double32, Double64)
+        for T in types
+            signature = Tuple{typeof(routes),callable,Type{T},mode...}
+            typeintersect(method.sig, signature) === Union{} && continue
+            push!(declarations, (callable.instance, T, map(T -> T(), mode)...))
+        end
     end
-    return declarations
+    return unique!(declarations)
 end
 
 head_in((lo, hi), args) = lo <= HI(first(args)) <= hi
@@ -58,6 +88,10 @@ head_in((lo, hi), args) = lo <= HI(first(args)) <= hi
     declared = subjects()
     @test (toy, Double64) in declared
     @test (toy, Double64, Batch()) in declared
+    for f in ARITHMETIC_OPS, T in (Double16, Double32, Double64)
+        @test (f, T) in declared
+        @test guarantee(f, T).metric === forward
+    end
     for (f, T, mode...) in declared
         @testset "$f/$T/$mode" begin
             chain = routes(f, T, mode...)
@@ -79,7 +113,10 @@ head_in((lo, hi), args) = lo <= HI(first(args)) <= hi
                     @test r.valid[1] <= r.measured[1] <= r.measured[2] <= r.valid[2]
                     @test isfinite(r.bound) && r.bound >= 0
                     r.tier === exact && @test iszero(r.bound)
-                    measured = filter(args -> head_in(r.measured, args), data.inputs)
+                    measured = filter(data.inputs) do args
+                        admitted = isempty(mode) ? r === route(f, args...) : r.admits(args...)
+                        return admitted && head_in(r.measured, args)
+                    end
                     @test !isempty(measured)
                     @test all(args -> data.error(r.metric, args..., r.kernel(args...)) <= r.bound, measured)
                 end

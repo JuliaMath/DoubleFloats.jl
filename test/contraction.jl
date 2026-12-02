@@ -44,9 +44,7 @@ function subjects(::Type{F}) where {F}
     W = NTuple{2,F}
     T = DoubleFloat{F}
     return (
-        (DoubleFloats.mul_dddd_dd, Tuple{W,W}),
         (DoubleFloats.mul_pair_core, Tuple{W,W}),
-        (DoubleFloats.dvi_dddd_dd, Tuple{W,W}),
         (DoubleFloats.div_pair_core, Tuple{W,W}),
         (DoubleFloats.unsafe_inv_core, Tuple{F,F}),
         (cube, Tuple{T}),

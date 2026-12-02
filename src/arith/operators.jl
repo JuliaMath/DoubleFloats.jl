@@ -60,8 +60,7 @@ end
     return _pair(T, _ordinary(z[1]) ? z : _add_slow(x, zero(T), -y.hi, -y.lo))
 end
 # A word times a pair, and a word over a pair, use the forms for two pairs.
-# The shorter kernels they had (mul_fpdd_dd, dvi_fpdd_dd) returned pairs
-# that were not normalized and lost the low word near the top of the range.
+# These forms preserve normalization and the low word near the top of the range.
 @inline mul_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = _pair(T, mul_g(x, zero(T), y.hi, y.lo))
 @inline dvi_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = _pair(T, div_g(x, zero(T), y.hi, y.lo))
 

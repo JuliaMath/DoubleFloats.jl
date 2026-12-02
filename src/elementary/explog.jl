@@ -8,7 +8,7 @@
 # paths handle overflow, underflow, and other special values separately.
 #
 # Division keeps a local kernel: _mf_div is reciprocal-based
-# (Karp–Markstein, one division) where ops' dvi_dddd_dd divides twice; it is
+# (Karp–Markstein, one division) where the arithmetic div_pair_core divides twice; it is
 # measurably faster and only this file relies on its exact rounding.
 # ---------------------------------------------------------------------------
 
