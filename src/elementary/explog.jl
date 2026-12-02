@@ -31,12 +31,12 @@ end
 @inline _int_type(::Type{Float32}) = Int32
 
 @inline function _pow2(::Type{T}, k::Integer) where {T<:IEEEFloat}
-    U = Base.uinttype(T)
+    U = _uinttype(T)
     return reinterpret(T, reinterpret(U, one(T)) + (k % U) << Base.significand_bits(T))
 end
 
 @inline function _raw_exponent(x::T) where {T<:IEEEFloat}
-    U = Base.uinttype(T)
+    U = _uinttype(T)
     biased = (reinterpret(U, x) & Base.exponent_mask(T)) >> Base.significand_bits(T)
     return Int(biased) - Base.exponent_bias(T)
 end
@@ -44,13 +44,13 @@ end
 # Both source and destination exponent fields must be finite and normal.
 # Zero is also accepted.
 @inline function _uldexp(x::T, k::Integer) where {T<:IEEEFloat}
-    U = Base.uinttype(T)
+    U = _uinttype(T)
     shifted = reinterpret(U, x) + (k % U) << Base.significand_bits(T)
     return ifelse(iszero(x), x, reinterpret(T, shifted))
 end
 
 @inline function _log2_index(x::T) where {T<:IEEEFloat}
-    U = Base.uinttype(T)
+    U = _uinttype(T)
     return Int((reinterpret(U, x) >> (Base.significand_bits(T) - 5)) & U(0x1F))
 end
 
@@ -381,7 +381,7 @@ end
     end
     # The IEEE encoding is the lattice index from zero through the first
     # normal binade. Construct it directly to avoid subnormal multiplication.
-    U = Base.uinttype(T)
+    U = _uinttype(T)
     return reinterpret(T, unsafe_trunc(U, k))
 end
 

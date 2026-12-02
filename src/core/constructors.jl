@@ -40,8 +40,8 @@ end
     dropped = reinterpret(Unsigned, hi) & _dropped_bits(F, W)
     return (dropped != _half_dropped(F, W)) & (abs(r) >= floatmin(F)) & isfinite(r)
 end
-@inline _dropped_bits(::Type{F}, ::Type{W}) where {F,W} = (one(Base.uinttype(W)) << (precision(W) - precision(F))) - one(Base.uinttype(W))
-@inline _half_dropped(::Type{F}, ::Type{W}) where {F,W} = one(Base.uinttype(W)) << (precision(W) - precision(F) - 1)
+@inline _dropped_bits(::Type{F}, ::Type{W}) where {F,W} = (one(_uinttype(W)) << (precision(W) - precision(F))) - one(_uinttype(W))
+@inline _half_dropped(::Type{F}, ::Type{W}) where {F,W} = one(_uinttype(W)) << (precision(W) - precision(F) - 1)
 
 # Midpoints, the subnormal range of `F`, and the overflow threshold.
 @noinline function _round_to_edge(::Type{F}, hi::W, lo::W, r::F) where {F<:IEEEFloat,W<:IEEEFloat}

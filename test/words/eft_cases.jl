@@ -3,13 +3,13 @@
 # subnormal numbers exist, and in a child process that flushes them to zero
 # (see test/eft32.jl). `FLUSHED` says which.
 
-using DoubleFloats: two_sum_, two_sum_ord_, two_diff_, two_hilo_sum_, two_prod_
+using DoubleFloats: two_sum_, two_sum_ord_, two_diff_, two_hilo_sum_, two_prod_, _uinttype
 
 # Exact values are built from the bits of each word, by integer arithmetic.
 # Floating-point arithmetic on the test's side would be subject to the mode
 # under test.
 function exactword(x::F) where {F<:Base.IEEEFloat}
-    U = Base.uinttype(F)
+    U = _uinttype(F)
     bits = reinterpret(U, x)
     p = precision(F)
     frac = BigInt(bits & ((one(U) << (p - 1)) - one(U)))
@@ -22,7 +22,7 @@ end
 
 # A word with a random significand and the given exponent.
 function randword(g::SplitMix64, ::Type{F}, e::Integer) where {F}
-    U = Base.uinttype(F)
+    U = _uinttype(F)
     p = precision(F)
     frac = U(next!(g) >> (64 - (p - 1)))
     bias = (one(U) << (8 * sizeof(F) - p - 1)) - one(U)

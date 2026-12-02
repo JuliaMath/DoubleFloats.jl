@@ -11,6 +11,10 @@ end
 
 const FloatWithFMA = Union{Float64,Float32,Float16}
 
+@inline _uinttype(::Type{Float16}) = UInt16
+@inline _uinttype(::Type{Float32}) = UInt32
+@inline _uinttype(::Type{Float64}) = UInt64
+
 @noinline zero_error_result(x::T) where {T<:AbstractFloat} = (x, zero(T))
 
 """
