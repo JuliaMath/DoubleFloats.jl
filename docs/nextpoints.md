@@ -506,12 +506,13 @@ function is, with a route, a bound, and a test that holds it.
 
 - **Needs:** N-26. The list of apothecary §9, second row.
 
-### [N-28] First probe on a device without `Float64`
+### [N-28] First Float32 device probe
 
 - **Needs:** N-07 and the hardware. **Nothing else: do it as soon as a
   device is at hand**, even before Gate 1.
-- **Do:** run `devicecheck` on an Apple silicon machine with Metal.jl;
-  commit the report under `docs/reports/device/`.
+- **Do:** run `devicecheck` and commit the report under
+  `docs/reports/device/`. On 2026-12-02 the maintainer accepted the RTX
+  5090 for Gate 3 when the captured device code uses Float32 throughout.
 - **If it departs from the model** (fuses, flushes, a `sqrt` that is not
   correctly rounded): the cores and the floor change, and N-19, N-20,
   N-23 absorb it. That is why this sits in Gate 3 and not at the release

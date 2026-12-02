@@ -69,21 +69,20 @@ function _float_inputs()
     tiny = nextfloat(0f0)
     payload = reinterpret(Float32, 0xffc12345)
     input = permutedims(Float32[
-        1                 (ulp / 2)        0
-        (1 + ulp)         (ulp / 2)        0
-        -1                (-ulp / 2)       0
-        -(1 + ulp)        (-ulp / 2)       0
-        -0.0              0                0
-        1.5               (1 + ulp)        0
-        1.5               (1 + 3 * ulp)    0
-        (1 + ulp)         (1 - ulp)       -1
-        tiny              1                0x1p23
-        floatmin(Float32) 1                0.5
-        payload           1                1
+        1f0               (ulp / 2f0)       0f0
+        (1f0 + ulp)       (ulp / 2f0)       0f0
+        -1f0              (-ulp / 2f0)      0f0
+        -(1f0 + ulp)      (-ulp / 2f0)      0f0
+        -0f0              0f0               0f0
+        1.5f0             (1f0 + ulp)       0f0
+        1.5f0             (1f0 + 3f0 * ulp) 0f0
+        (1f0 + ulp)       (1f0 - ulp)      -1f0
+        tiny              1f0               8388608f0
+        floatmin(Float32) 1f0               0.5f0
+        payload           1f0               1f0
     ])
 
     # Pairs with full significands and modestly different exponents.
-    # Products and their errors are exact in Float64 on this sample.
     samples = Matrix{Float32}(undef, 3, 1024)
     for i in axes(samples, 2)
         a = reinterpret(Float32, 0x3f800000 | ((UInt32(i) * 0x0019660d) & 0x007fffff))
@@ -96,6 +95,10 @@ function _float_inputs()
 end
 
 _underflow_mode(result, expected) = result === expected ? :gradual : iszero(result) ? :flush : :unknown
+
+_probe_exact(x) = Rational{BigInt}(x)
+_probe_big(x) = BigFloat(x, RoundNearest; precision = 192)
+_probe_round(x) = Float32(_probe_big(x), RoundNearest)
 
 function DoubleFloats.devicecheck(backend::Backend)
     input = _float_inputs()
@@ -113,13 +116,13 @@ function DoubleFloats.devicecheck(backend::Backend)
 
     fma_ok = eft = sqrt_ok = div_ok = true
     for i in 12:size(input, 2)
-        a, b = Float64(input[1, i]), Float64(input[2, i])
+        a, b = _probe_exact(input[1, i]), _probe_exact(input[2, i])
         p = a * b
-        fma_ok &= Float64(out[5, i]) == p - Float64(Float32(p))
-        eft &= Float64(out[1, i]) + Float64(out[2, i]) == a + b &&
-            Float64(out[3, i]) + Float64(out[4, i]) == p
-        sqrt_ok &= out[7, i] === Float32(sqrt(abs(a)))
-        div_ok &= out[8, i] === Float32(a / b)
+        fma_ok &= _probe_exact(out[5, i]) == p - _probe_exact(_probe_round(p))
+        eft &= _probe_exact(out[1, i]) + _probe_exact(out[2, i]) == a + b &&
+            _probe_exact(out[3, i]) + _probe_exact(out[4, i]) == p
+        sqrt_ok &= out[7, i] === Float32(sqrt(_probe_big(abs(a))), RoundNearest)
+        div_ok &= out[8, i] === _probe_round(a / b)
     end
 
     return (rounding = rounding, fma = fma_ok, contraction = contraction, eft = eft,

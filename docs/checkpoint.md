@@ -261,6 +261,12 @@ passed.
   pass. The constants regenerate byte for byte and all 7,485 focused
   checks pass on Julia 1.12.0 and 1.13.3. A warm regeneration, including
   certificates and file output, took 6.0 ms.
+- N-28 complete under the maintainer's Gate 3 ruling. The [RTX 5090
+  report](reports/device/rtx5090-gate3.md) records all ten checks passing,
+  gradual underflow, and captured LLVM IR free of Float64 or wider
+  floating-point operations. The host oracle also avoids Float64, using
+  exact rationals and MPFR. The release-candidate hardware criterion is
+  tracked separately in the release plan.
 
 ## Audit of the source (2026-11-26)
 
@@ -751,11 +757,9 @@ Decisions that are the maintainer's:
 4. (Closed 2026-11-27: rulings D21 to D29 made.)
 5. (Closed 2026-11-27: D30, it gates.)
 6. (Closed 2026-11-27: D31, a string macro `@gpu32_str`.)
-7. **A device without `Float64`, now on the critical path of 2.0.** It
-   is needed first at Gate 3 (one `devicecheck` run) and again at the
-   release candidate (full qualification). An Apple silicon machine with
-   Metal.jl suffices. Which CI runners carry the `device` job is still to
-   be found.
+7. **A device without `Float64` for the release candidate.** The
+   maintainer accepted the RTX 5090 for the Gate 3 probe with Float32-only
+   device code. The full release-candidate qualification is still open.
 
 Still to confirm: the `5u²` multiplication bound; a target without
 hardware FMA.
