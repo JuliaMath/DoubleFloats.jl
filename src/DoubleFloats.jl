@@ -187,6 +187,7 @@ include("constants/triple.jl")
 include("constants/triple_consts.jl")
 include("constants/triple_pi.jl")
 include("constants/tables.jl")
+include("constants/generated32.jl")
 
 # 7. Elementary functions
 include("elementary/reduce.jl")

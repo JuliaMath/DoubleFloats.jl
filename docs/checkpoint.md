@@ -255,6 +255,12 @@ passed.
   agree and changed one Double32 corpus subject. The 64-step Horner sweep
   over 1,048,576 inputs took 90.2 μs with the carrier and 90.4 μs with raw
   word tuples. Elementary route coverage is in N-25 and later gates.
+- N-24 complete. The generator certifies a Cody–Waite limit of 2,048 with
+  six words of π/2 and a 576-bit Payne–Hanek table. The continued-fraction
+  quadrant check and the signed floor-sum checks for all ten class cuts
+  pass. The constants regenerate byte for byte and all 7,485 focused
+  checks pass on Julia 1.12.0 and 1.13.3. A warm regeneration, including
+  certificates and file output, took 6.0 ms.
 
 ## Audit of the source (2026-11-26)
 
@@ -759,7 +765,7 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-24, generated Float32 constants and reduction certificates.
+task is N-25, family routes and native exponential and logarithmic kernels.
 
 Previous state on 2026-11-27, branch `stage1`:
 
