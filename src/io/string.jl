@@ -1,59 +1,29 @@
-function Base.string(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    (!isfinite(HI(x)) || iszero(LO(x))) && return string(HI(x))
-    str = string(Float128(x))
-    eat = findlast('e', str)
-    isnothing(eat) && return str
-    str[(eat + 2):end] === "00" && return (str[1:(eat - 1)])
+Base.print(io::IO, x::DoubleFloat) = _print_decimal(io, _shortest(x))
 
-    zat = eat - 1
-    while str[zat] === '0'
-        zat -= 1
-    end
-    if (str[zat] === '.')
-        zat += 1
-    end
-    str[1:zat] * str[eat:end]
+function _print_complex(io::IO, x::Complex{<:DoubleFloat}, display_part)
+    re, im = reim(x)
+    display_part(io, re)
+    print(io, signbit(im) ? " - " : " + ")
+    display_part(io, abs(im))
+    return print(io, "im")
 end
 
-function Base.string(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    xreal, ximag = reim(x)
-    sepstr = signbit(ximag) ? " - " : " + "
-    imstr = isfinite(ximag) ? "im" : "*im"
-    string(xreal) * sepstr * string(ximag) * imstr
-end
+Base.print(io::IO, x::Complex{<:DoubleFloat}) = _print_complex(io, x, print)
 
 """
-    stringtyped
-    
-a `full representation of a DoubleFloat as a string
+    stringtyped(x)
+
+Return the constructor expression for a pair, displaying both machine
+words. Complex values display the words of both components.
 """
-stringtyped
-
-function stringtyped(x::Double64)
-    str = string("Double64(", HI(x), ", ", LO(x), ")")
-    return str
-end
-function stringtyped(x::Double32)
-    str = string("Double32(", HI(x), ", ", LO(x), ")")
-    return str
-end
-function stringtyped(x::Double16)
-    str = string("Double16(", HI(x), ", ", LO(x), ")")
-    return str
+function stringtyped(x::DoubleFloat)
+    T = typeof(x)
+    name = T === Double64 ? "Double64" : T === Double32 ? "Double32" : "Double16"
+    return string(name, '(', HI(x), ", ", LO(x), ')')
 end
 
-function stringtyped(x::Complex{DoubleFloat{Float64}})
-    rea, ima = reim(x)
-    str = string("ComplexDF64(", stringtyped(rea), ", ", stringtyped(imag(x)), ")")
-    return str
-end
-function stringtyped(x::Complex{DoubleFloat{Float32}})
-    rea, ima = reim(x)
-    str = string("ComplexDF32(", stringtyped(rea), ", ", stringtyped(imag(x)), ")")
-    return str
-end
-function stringtyped(x::Complex{DoubleFloat{Float16}})
-    rea, ima = reim(x)
-    str = string("ComplexDF16(", stringtyped(rea), ", ", stringtyped(imag(x)), ")")
-    return str
+function stringtyped(x::Complex{<:DoubleFloat})
+    T = typeof(x)
+    name = T === ComplexDF64 ? "ComplexDF64" : T === ComplexDF32 ? "ComplexDF32" : "ComplexDF16"
+    return string(name, '(', stringtyped(real(x)), ", ", stringtyped(imag(x)), ')')
 end

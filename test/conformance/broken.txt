@@ -1,6 +1,3 @@
 text/repr round trips/Double16
 text/repr round trips/Double32
 text/repr round trips/Double64
-text/string round trips/Double16
-text/string round trips/Double32
-text/string round trips/Double64
