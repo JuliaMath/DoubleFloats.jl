@@ -64,12 +64,12 @@ function check_pair_arithmetic(::Type{F}, cases) where {F}
                     different += 1
                 end
                 check_word_result(op, z, x, y, full, lattice, overflow, unit) && continue
-                # With native half-precision flushing, downscaling a
-                # top-binade numerator can also flush the divisor's tail.
-                known_scale_loss = flushes_half && abs(x[1]) >= DoubleFloats._big(F) &&
-                    all(isfinite, y) && 0 < abs(exactword(y[2])) < 4lattice
+                # Native half-precision flushing loses a subnormal
+                # divisor tail as an operand or after scaling both pairs.
+                tail_floor = abs(x[1]) >= DoubleFloats._big(F) ? 4lattice : lattice
+                known_tail_loss = flushes_half && all(isfinite, y) && 0 < abs(exactword(y[2])) < tail_floor
                 known_lift_loss = (F !== Float16 || flushes_half) && abs(x[1]) < F(full)
-                if FLUSHED && op === (/) && (known_lift_loss || known_scale_loss) &&
+                if FLUSHED && op === (/) && (known_lift_loss || known_tail_loss) &&
                     isfinite(z[1]) && !iszero(z[1]) && z[1] + z[2] == z[1] &&
                     signbit(z[1]) == (signbit(x[1]) != signbit(y[1]))
                     low_division_errors += 1

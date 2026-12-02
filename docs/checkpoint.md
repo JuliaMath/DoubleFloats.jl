@@ -101,7 +101,8 @@ closed their keys in `test/conformance/broken.txt`.
   The ARM macOS diagnostic also found Float16 division accuracy losses
   in the flushed child process. In the reported case, downscaling a
   top-binade numerator made the divisor's low word subnormal. This
-  scaling case is keyed when the backend flushes native Float16.
+  scaling case and a divisor tail that is subnormal on input are keyed
+  when the backend flushes native Float16.
 - N-44. The maintainer chose to preserve native CUDA compilation. The
   exact algorithm divides integers on the representable lattice. Float32
   and Float16 use nine and two UInt32 limbs respectively. Float64 uses
