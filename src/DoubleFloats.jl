@@ -75,7 +75,7 @@ export DoubleFloat,
     erfc,
     matrixfunction
 
-public devicecheck
+public devicecheck, guarantee, route
 
 """
     devicecheck(backend)
@@ -149,7 +149,9 @@ include("core/specialvalues.jl")
 include("core/reflection.jl")
 
 # 3. Routes: the records that describe a kernel
-include("routes/batchrecords.jl")
+include("routes/types.jl")
+include("routes/evaluate.jl")
+include("routes/guarantee.jl")
 
 # 4. Arithmetic
 include("arith/nonfinite.jl")

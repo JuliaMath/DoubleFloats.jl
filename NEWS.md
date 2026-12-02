@@ -176,6 +176,8 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
 - `DoubleFloats.isnormalized(x)`.
 - `DoubleFloats.devicecheck(backend)` probes Float32 behavior when
   KernelAbstractions is loaded.
+- `DoubleFloats.route(f, x)` and `DoubleFloats.guarantee(f, T)` query
+  explicitly declared kernel routes and their accuracy metadata.
 
 ### Performance
 

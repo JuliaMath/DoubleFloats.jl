@@ -185,6 +185,19 @@ passed.
 
 **Gate 2 holds.** Published `2.0.0-alpha.2` at `bfeb1a20`.
 
+## Stage 3 — contract
+
+- N-18. Added route records, inlined unary and binary evaluation, and
+  qualified `route` and `guarantee` queries. Existing batch kernels can
+  supply a route's predicate and evaluator. The route tests discover
+  declarations from `methods(routes)` and run the six properties on the
+  toy scalar chain and batch fixture. Production route declarations start
+  in later items.
+- Focused verification on Julia 1.12.0 and 1.13.3 passed all 108 route
+  assertions and both layering checks. The three-route scalar chain
+  inlined without allocating. On Julia 1.13.3 the 256-input toy sweep had
+  a median of 146 ns with each implementation, with zero allocations.
+
 ## Audit of the source (2026-11-26)
 
 No source change. Two documents were written.
@@ -688,7 +701,7 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-18, route records and their suite.
+task is N-19, the contraction lint and arithmetic cores.
 
 Previous state on 2026-11-27, branch `stage1`:
 

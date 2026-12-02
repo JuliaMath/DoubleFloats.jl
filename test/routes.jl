@@ -2,7 +2,7 @@ module RouteTests
 
 using DoubleFloats, Test
 using DoubleFloats: Batch, Route, _BatchKernel, bounded, evaluate, exact, forward,
-    guarantee, isnormalized, route, routes, sampled
+    guarantee, isnormalized, lattice, route, routes, sampled
 using ..Main: exactbig, relerr
 
 # A scalar chain with a special-value route, a side of a seam, and a fallback.
@@ -31,7 +31,10 @@ function fixture(::typeof(toy), ::Type{Double64}, mode...)
         expected = abs(exactbig(x))
         return isequal(exactbig(computed), expected) ? 0.0 : relerr(computed, expected)
     end
-    distance(a, b) = isequal(exactbig(a), exactbig(b)) ? 0.0 : relerr(a, exactbig(b))
+    function distance(metric, x, a, b)
+        @assert metric === forward
+        return isequal(exactbig(a), exactbig(b)) ? 0.0 : relerr(a, exactbig(b))
+    end
     return (; inputs = map(x -> (x,), inputs), seams, error, distance)
 end
 
@@ -75,6 +78,7 @@ head_in((lo, hi), args) = lo <= HI(first(args)) <= hi
                 for r in chain
                     @test r.valid[1] <= r.measured[1] <= r.measured[2] <= r.valid[2]
                     @test isfinite(r.bound) && r.bound >= 0
+                    r.tier === exact && @test iszero(r.bound)
                     measured = filter(args -> head_in(r.measured, args), data.inputs)
                     @test !isempty(measured)
                     @test all(args -> data.error(r.metric, args..., r.kernel(args...)) <= r.bound, measured)
@@ -85,7 +89,7 @@ head_in((lo, hi), args) = lo <= HI(first(args)) <= hi
                     a, b = chain[left], chain[right]
                     @test a.metric === b.metric
                     @test head_in(a.valid, args) && head_in(b.valid, args)
-                    @test data.distance(a.kernel(args...), b.kernel(args...)) <= a.bound + b.bound
+                    @test data.distance(a.metric, args..., a.kernel(args...), b.kernel(args...)) <= a.bound + b.bound
                 end
             end
             @testset "P-IDENT" begin
@@ -126,6 +130,15 @@ allocates(x) = @allocated toy(x)
     @test guarantee(toy, Double64, TOY_ROUTES[3]).samples == 17
     @test guarantee(toy, Double64, only(TOY_BATCH)).tier === exact
     @test guarantee(sin, Double64, TOY_ROUTES[3]) === nothing
+
+    lattice_route = Route("lattice", Returns(true), identity, (0.0, Inf), (0.0, 8.0),
+        sampled, lattice, 2.0, false, "positive head", "toy fixture")
+    mixed_report = DoubleFloats._route_guarantee((TOY_ROUTES[2], lattice_route))
+    @test mixed_report.metric === nothing && mixed_report.bound === nothing
+    @test mixed_report.preconditions == ("positive head",)
+    @test mixed_report.samples === nothing
+    lattice_report = DoubleFloats._route_guarantee((TOY_ROUTES[1], lattice_route))
+    @test lattice_report.metric === lattice && lattice_report.bound == 2.0
 
     x = Double64(-0.5, eps(0.5) / 4)
     @test toy(x) === -x
