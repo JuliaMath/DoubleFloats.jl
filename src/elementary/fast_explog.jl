@@ -12,7 +12,7 @@
     return p
 end
 
-const _EXP2_128, _EXP_FINE_COEFFS, _EXP2_FINE_COEFFS, _EXP_FINE_REDUCTION = setprecision(BigFloat, 256) do
+const _EXP2_128, _EXP_FINE_COEFFS, _EXP2_FINE_COEFFS, _EXP_FINE_REDUCTION, _EXP_OVERFLOW = setprecision(BigFloat, 256) do
     ln2 = log(BigFloat(2))
     step = ln2 / 128
     # A 32-bit head times any admitted index is exact in Float64.
@@ -22,15 +22,22 @@ const _EXP2_128, _EXP_FINE_COEFFS, _EXP2_FINE_COEFFS, _EXP_FINE_REDUCTION = setp
     table = ntuple(i -> HILO(Double64(exp2(BigFloat(i - 1) / 128))), 128)
     natural = ntuple(i -> HILO(Double64(inv(BigFloat(factorial(big(i - 1)))))), 10)
     binary = ntuple(i -> HILO(Double64(ln2^(i - 1) / factorial(big(i - 1)))), 10)
-    table, natural, binary, (Float64(inv(step)), h, m, l)
+    # Round-to-nearest overflows when the result head reaches this midpoint.
+    overflow = log(BigFloat(2)^1024 - BigFloat(2)^970)
+    oh = Float64(overflow)
+    # The rounded-down tail is the last finite input on this head.
+    ol = Float64(overflow - oh, RoundDown)
+    table, natural, binary, (Float64(inv(step)), h, m, l), (oh, ol)
 end
 
 # This guard keeps both the output head and its final scale normal
 # and leaves headroom above the relative-accuracy floor at the low end.
-@inline _exp_fine_range(h::Float64) = -670.0 <= h <= 700.0
+# At the upper end the reduction first selects exponent 1024 near 709.780005.
+const _EXP_FINE_MAX = 709.78
+@inline _exp_fine_range(h::Float64) = -670.0 <= h <= _EXP_FINE_MAX
 @inline _exp2_fine_range(h::Float64) = -966.0 <= h <= 1023.0
 
-@inline function _exp_fine(input)
+@inline function _exp_fine_parts(input)
     xh, xl = input
     inv_step, sh, sm, sl = _EXP_FINE_REDUCTION
     k = round(xh * inv_step)
@@ -38,23 +45,44 @@ end
     v, e = two_prod_(k, sm)
     q, w = two_sum_(a, -v)
     r, z = two_sum_(q, xl)
-    return _exp_fine_reconstruct((r, ((w - e) + z) - k * sl), k, _EXP_FINE_COEFFS)
+    return _exp_fine_unscaled((r, ((w - e) + z) - k * sl), k, _EXP_FINE_COEFFS)
+end
+
+@inline function _exp_fine(input)
+    p, n = _exp_fine_parts(input)
+    return _exp_fine_scale(p, n)
 end
 
 @inline function _exp2_fine(input)
     h, l = input
     k = round(128.0 * h)
     r = two_sum_(h - 0.0078125 * k, l)
-    return _exp_fine_reconstruct(r, k, _EXP2_FINE_COEFFS)
+    p, n = _exp_fine_unscaled(r, k, _EXP2_FINE_COEFFS)
+    return _exp_fine_scale(p, n)
 end
 
-@inline function _exp_fine_reconstruct(r, k, coefficients)
+@inline function _exp_fine_unscaled(r, k, coefficients)
     i = unsafe_trunc(Int32, k)
     p = _tapered_poly(r, coefficients, Val(6))
     t = @inbounds _EXP2_128[(i & 127) + 1]
-    h, l = mul_pair_core(p, t)
-    scale = _pow2(Float64, i >> 7)
-    return h * scale, l * scale
+    return mul_pair_core(p, t), i >> 7
+end
+
+@inline function _exp_fine_scale(p, n)
+    scale = _pow2(Float64, n)
+    return p[1] * scale, p[2] * scale
+end
+
+@noinline function _exp64_upper(input)
+    h, l = input
+    oh, ol = _EXP_OVERFLOW
+    if h > oh || (h == oh && l > ol)
+        return Double64(Inf)
+    end
+    p, n = _exp_fine_parts(input)
+    hi, lo = _exp2_scale(p, n)
+    # A rounded kernel head can reach the midpoint even for a finite result.
+    return isinf(hi) ? floatmax(Double64) : unsafe_double(Float64, hi, lo)
 end
 
 const _LOG_FINE_COEFFS, _LOG2_FINE_COEFFS, _LOG_FINE_TABLE, _LOG2_FINE_TABLE = setprecision(BigFloat, 256) do

@@ -58,13 +58,13 @@ ordering.
 #### Exponential and logarithmic functions
 
 The [guarded](glossary.md#glossary-kernel) Double64 paths
-are described [below](#Faster-Double64-elementary-kernels). The wider
-exponential paths use either the 16-entry base-2 table or a
-reduction with three squarings near the exponent limits. Arguments
-safely past the zero-rounding threshold skip the polynomial. In the
-underflow band, both components determine the nearest point on the
-underlying grid. Directed [MPFR](glossary.md#glossary-bigfloat) bounds refine a rounding decision near
-a midpoint. Ordinary `Double32 exp` uses the guarded Float64 route
+are described [below](#Faster-Double64-elementary-kernels). The other
+exponential paths use either the 16-entry base-2 table or a reduction
+with three squarings. Arguments safely past the zero-rounding
+threshold skip the polynomial. For subnormal output, both components
+determine the nearest point on the underlying grid. Directed
+[MPFR](glossary.md#glossary-bigfloat) bounds refine a rounding decision
+near a midpoint. Ordinary `Double32 exp` uses the guarded Float64 route
 when it can represent the input exactly. Its fallback preserves the
 two input words and rounds directly to the Float32 grid in the
 underflow band.
@@ -142,8 +142,11 @@ admitted range because its constant head is shortened. `exp2` uses
 an exact [dyadic center](glossary.md#glossary-dyadic) and a polynomial in base-2 units instead.
 Both evaluate a degree-nine polynomial and reconstruct with one
 double-word multiplication and one exact power-of-two scale.
-The fast input-head ranges are `[-670, 700]` for `exp` and
-`[-966, 1023]` for `exp2`. The wider and low-range paths use a separate reduction and subnormal rounding.
+The fast input-head ranges are `[-670, 709.78]` for `exp` and
+`[-966, 1023]` for `exp2`. Near overflow, `exp` compares both input
+words with the overflow threshold and applies the same fine reduction
+with a split power-of-two scale to finite results. The low-range paths
+use a separate reduction and subnormal rounding.
 
 **`expm1`** carries the exponential offset from one for Double64 heads
 with magnitude through one. A tiny argument returns directly before
@@ -271,7 +274,7 @@ Vectors shorter than 64 elements take the scalar path.
 |:---|:---|
 | [`Double32`](glossary.md#glossary-doublefloat) `atan`, `tan`, `sinh`, `tanh`, `log2`, `log1p` | See [Native Double32 batches](#Native-Double32-batches) for the head ranges and arithmetic. |
 | `Double64` `exp2` | Heads on −966 to −0.001 or 0.001 to 1023. |
-| `Double64` `exp`, `exp10` | `exp` on −670 to −0.001 or 0.001 to 700. `exp10` uses three-limb base conversion on absolute heads from 0.001 to 300. |
+| `Double64` `exp`, `exp10` | `exp` on −670 to −0.001 or 0.001 to 709.78. `exp10` uses three-limb base conversion on absolute heads from 0.001 to 300. |
 | `Double64` `log2`, `log`, `log10` | Direct regime strictly between 15/16 and 17/16. Outside that interval, `log2` and `log` use the 128-center table for heads from `2^-500` to `2^500`. `log10` uses the 32-center table from `2^-915` through the largest finite head. |
 | `Double64` `log1p`, `expm1` | `log1p` on 0.005–0.05. `expm1` uses an offset kernel with fixed integer reduction on `[2^-5, 2^-4)`, direct offset reconstruction on `[0.5, 1]`, and exponential subtraction on `(1, 670]`. These ranges refer to absolute heads. |
 | `Double64` power | Scalar `Int` exponent `5` with bases on 0.5–1.5, or vector `Double64` exponents on 0.2–0.9 with bases on 1.1–1.5. |

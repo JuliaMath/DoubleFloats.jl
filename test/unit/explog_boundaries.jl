@@ -102,6 +102,56 @@ end
     end
 end
 
+@testset "Double64 exp near overflow" begin
+    setprecision(BigFloat, 512) do
+        limit = BigFloat(DoubleFloats._ELEMENTARY_FORWARD_LIMIT) * BigFloat(eps(Double64))
+        threshold = log(BigFloat(floatmax(Float64)) + BigFloat(eps(floatmax(Float64))) / 2)
+        h = Float64(threshold)
+        l = Float64(threshold - h)
+        # Probe the adjacent representable inputs, the fast-route boundary,
+        # and all reduction-cell boundaries in the last finite binade.
+        inputs = [Double64(709.2232900785748, 3.6525887948981127e-14)]
+        cutoff = DoubleFloats._EXP_FINE_MAX
+        append!(inputs, Double64.((prevfloat(cutoff), cutoff, nextfloat(cutoff))))
+        ln2 = log(BigFloat(2))
+        for k in (1023 * 128):(1024 * 128 - 1)
+            edge = (2k + 1) * ln2 / 256
+            hi = Float64(edge)
+            lo = Float64(edge - hi)
+            append!(inputs, (Double64(hi, prevfloat(lo)), Double64(hi, nextfloat(lo))))
+        end
+        append!(inputs, (Double64(h, prevfloat(l)), Double64(h, l), Double64(h, nextfloat(l))))
+        normal_batch = filter(x -> HI(x) <= cutoff, inputs)
+        original = Base.get_zero_subnormals()
+        try
+            for flush in (false, true)
+                if !Base.set_zero_subnormals(flush)
+                    @test_skip Base.get_zero_subnormals() == flush
+                    continue
+                end
+                for x in inputs
+                    y = exp(x)
+                    argument = BigFloat(x)
+                    if argument < threshold
+                        reference = exp(argument)
+                        @test abs(BigFloat(y) - reference) <= limit * reference
+                    else
+                        @test HILO(y) === (Inf, 0.0)
+                    end
+                end
+                @test HILO(exp(Double64(710))) === (Inf, 0.0)
+                @test HILO(exp(Double64(Inf))) === (Inf, 0.0)
+                for xs in (normal_batch, inputs)
+                    ys = DoubleFloats.simdmap!(exp, similar(xs), xs)
+                    @test HILO.(ys) == HILO.(exp.(xs))
+                end
+            end
+        finally
+            Base.set_zero_subnormals(original)
+        end
+    end
+end
+
 @testset "Direct central expm1 reconstruction" begin
     setprecision(BigFloat, 512) do
         tolerance = BigFloat(eps(Double64))

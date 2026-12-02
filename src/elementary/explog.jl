@@ -486,6 +486,7 @@ function Base.exp(x::DoubleFloat{T}) where {T<:_DF64or32}
     if T === Float64 && _exp_fine_range(input[1])
         return unsafe_double(Float64, _exp_fine(input)...)
     end
+    T === Float64 && input[1] > _EXP_FINE_MAX && return _exp64_upper(input)
     y1, y2, y3 = _mf_mul3(input, _log2_e3(T))
     p = _exp2_clamped((y1, y2), y3, exp, input)
     return unsafe_double(T, p[1], p[2])
@@ -797,10 +798,8 @@ end
 
 include("fast_explog.jl")
 
-# The largest allowed magnitudes convert to less than 1010 (exp) or
-# 997 (exp10) in base 2, including both converted tails. This leaves
-# headroom from the scalar clamps and keeps the table scale normal.
-@inline _batch_exp_range(x) = _batch_bounded(x, -670.0, -0.001) | _batch_bounded(x, 0.001, 700.0)
+# Use the scalar fine reduction wherever its final scale is normal.
+@inline _batch_exp_range(x) = _batch_bounded(x, -670.0, -0.001) | _batch_bounded(x, 0.001, _EXP_FINE_MAX)
 @inline _batch_exp10_range(x) = _batch_abs_bounded(x, 0.001, 300.0)
 @inline _batch_expm1_central_range(x) = _batch_abs_bounded(x, 0.5, 1.0)
 @inline _batch_expm1_ordinary_range(x) = _batch_abs_bounded(x, nextfloat(1.0), 670.0)

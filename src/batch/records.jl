@@ -14,7 +14,7 @@ end
 
 for (f, result, names, valid) in (
     (inv, Double64, ("reciprocal",), (-0x1p256, 0x1p256)),
-    (exp, Double64, ("exponential",), (-670.0, 700.0)),
+    (exp, Double64, ("exponential",), (-670.0, _EXP_FINE_MAX)),
     (exp2, Double64, ("binary exponential with lane repair",), (-966.0, 1023.0)),
     (exp10, Double64, ("decimal exponential",), (-300.0, 300.0)),
     (expm1, Double64, ("offset series", "central polynomial", "exponential and subtract with lane repair"), (-670.0, 670.0)),
