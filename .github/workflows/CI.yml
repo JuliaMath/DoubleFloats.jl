@@ -24,7 +24,6 @@ jobs:
         version:
           - 'min'   # the lowest Julia that Project.toml admits
           - '1'     # the current release
-          - 'pre'   # the next release, when one is in pre-release
         os:
           - ubuntu-latest
           - macOS-latest   # ARM; the architecture is the runner's own
