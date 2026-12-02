@@ -3,15 +3,12 @@
 """
     exactbig(x::DoubleFloat)
 
-The exact value of `x` as a `BigFloat`. The precision is chosen from the
-words, so the sum of the two is not rounded however far apart they lie.
+The exact value of `x` as a `BigFloat`: the package's own conversion,
+which takes a precision that holds the pair however far apart its words
+lie. (This helper once added the words itself, at the current precision,
+and so rounded a pair with a remote low word.)
 """
-function exactbig(x::DoubleFloat{F}) where {F}
-    hi, lo = HI(x), LO(x)
-    (isfinite(hi) && !iszero(lo)) || return BigFloat(hi; precision = 2 * precision(F))
-    span = exponent(hi) - exponent(lo) + 2 * precision(F) + 8
-    return BigFloat(hi; precision = span) + BigFloat(lo; precision = span)
-end
+exactbig(x::DoubleFloat) = BigFloat(x)
 
 """
     workingunit(T)

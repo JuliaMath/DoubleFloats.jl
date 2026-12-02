@@ -926,6 +926,8 @@ Verified defects, their remedy, and where it lands.
 | C15 | 29 of 67 exports undocumented | §9 | W3.6 |
 | C16 | 12 method ambiguities | Aqua | W1.9 |
 | C17 | First matrix `exp` takes 1.5 s | §8.2 | W4.6 |
+| N11 | `mod` and `rem` are off by one multiple of the divisor where the quotient rounds to an integer (ruled 2026-11-27: to be exact) | `nextpoints.md` [N-44] | N-44 |
+| N12 | `acoth` has no stated bound; sampled 1.95 units for `Double64` (ruled 2026-11-27: supported like any other function) | `nextpoints.md` [N-45] | N-45 |
 | G1 | Operators are 13 to 21 times slower on a device than their own kernels | `gpu32_meld.md` §3.2 | M4a, M6 |
 | G2 | CPU and device differ in the last bit (`*` on 17% of `Double32` inputs) | §6.4 | M4b |
 | G3 | `trunc`, `floor`, `ceil` wrong when the head is an integer of at least `2^p` and the low word has a fraction | `gpu32_meld.md` §3.2 | M4a |

@@ -2,7 +2,9 @@
 
 Progress record for the 2.0 transformation. The plan is `apothic.md`; the
 design is `apothecary.md`; what the source still lacks is in
-`apoth_remains.md`; the working sequence of steps is `apoth_completing.md`;
+`apoth_remains.md` (an audit of 2026-11-26, now largely overtaken); the
+working sequence of steps is `apoth_completing.md`; **what to do next,
+task by task, is `nextpoints.md`**;
 `Double32` on devices with only 32-bit floats is in `gpu32_meld.md`, which
 melds `apothic_gpu32.md`, `gpu32.md`, and `gpu32_gpt.md`.
 Updated at the end of each work item.
@@ -573,35 +575,33 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 
 ## Next
 
-Done on 2026-11-27: steps 1 to 14 of `apoth_completing.md` (in the order
-1, 4, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 13, 12), M2, M3, M4a, the host
-half of M5a, and the word-and-pair operators of M5b. All 103 conformance
-keys of the start are gone, with 108 properties added on the way; the
-key file is empty.
+`nextpoints.md` lists every remaining task in order, `[N-01]` to
+`[N-45]`, each with what it needs and what to do. The next is `[N-01]`.
 
-What Gate 1 still needs, in order:
+State on 2026-11-27, branch `stage1`:
 
-1. Step 15: the five remaining method ambiguities; the `clamp` and
-   `lerpi` methods reviewed; the non-public `Base` names listed and
-   pinned by tests, `Base.uinttype` replaced (it is now also used in
-   `core/constructors.jl` for the midpoint test, and in
-   `test/words/eft_cases.jl`); `Aqua.test_all`; the remaining `@eval`
-   loops. JET on the public entry points, which is also the check that no
-   call of a dropped tuple constructor remains.
-2. M1: `devicecheck` in a `KernelAbstractions` extension, the survey
-   file `test/gpu32/status.txt`, the P-F32 harness. The tripwire of step
-   12 is the host form of P-F32 and should be added to the suite with it.
-3. A word suite for the total operations under both underflow modes
-   (`test/pair32.jl`), as `test/eft32.jl` is for the transformations.
-   Gate 1 requires it; only the transformations have it so far.
-4. The corpus diff since Gate 0 checked against the union of the steps'
-   predictions, and the list written here.
-5. The benchmark comparison rerun and its slower subjects listed against
-   the correction that costs each.
+- Done: steps 1 to 14 of `apoth_completing.md` (in the order 1, 4, 2, 3,
+  5, 6, 7, 8, 9, 10, 11, 14, 13, 12), M2, M3, M4a, the host half of M5a,
+  and the word-and-pair operators of M5b.
+- Conformance: 383 properties, all hold. The key file is empty; it had
+  103 keys at the start, and 108 properties were added on the way.
+- Suite passes from a fresh resolve on Julia 1.13.3. Tree clean. Nothing
+  pushed since `d1a0a4a4`.
+- For Gate 1 there remain `[N-01]` to `[N-12]`: step 15 (ambiguities,
+  Aqua, JET, non-public names, `@eval` loops), M1 (`devicecheck`, the
+  survey file), the word suite for the total operations in both
+  underflow modes, and the corpus and benchmark audits.
+- `[N-28]`, the first probe on a device without `Float64`, needs only
+  `[N-07]` and the hardware, and should be done as soon as there is a
+  device.
 
-Then Stage 2 (steps 16 to 20, text) and, beside it, M4b and M5b.
+Ruled 2026-11-27 on the three items that had no place: `mod` and `rem`
+are to be exact (`[N-44]`, in Gate 1, ledger N11); `acoth` is to be
+supported with a bound like any other function (`[N-45]`, in Gate 3,
+ledger N12); the test helper `exactbig` is the package's own exact
+`BigFloat(x)` (done).
 
-Still open from this work: `mod` and `rem` are off by one multiple of
-the divisor where the quotient rounds to an integer (95 of 20,000); an
-exact remainder is not in any plan. `Double32` `A * v`, `lu`, `A \ v`
-are 18 to 27% slower than 1.13 and not yet examined.
+The working tools of the session are in `test/tools/` with a README:
+`setup.jl`, `suite.jl`, `conformance.jl`, `corpusdiff.jl`, `classify.jl`,
+`tripwire.jl`. Each was run from there once and gives what the scratch
+version gave.
