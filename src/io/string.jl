@@ -15,6 +15,11 @@ Base.print(io::IO, x::Complex{<:DoubleFloat}) = _print_complex(io, x, print)
 
 Return the constructor expression for a pair, displaying both machine
 words. Complex values display the words of both components.
+
+```jldoctest
+julia> stringtyped(Double64(2))
+"Double64(2.0, 0.0)"
+```
 """
 function stringtyped(x::DoubleFloat)
     T = typeof(x)

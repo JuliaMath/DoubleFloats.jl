@@ -236,7 +236,7 @@ Record published eligibility ranges and measured crossovers in the
 
 ### Choose the algorithm class first
 
-- **[Eigen-diagonalization](glossary.md#glossary-jordan)** (`matrixfunction(fn, m)`) is one line, but
+- **[Eigen-diagonalization](glossary.md#glossary-jordan)** (the internal `DoubleFloats.matrixfunction(fn, m)`) is one line, but
   it *fails for [defective matrices](glossary.md#glossary-jordan)* and loses accuracy in proportion to
   `cond(V)` for nearly-defective ones — silently.  Acceptable for
   functions of practically-always-diagonalizable inputs, or as a

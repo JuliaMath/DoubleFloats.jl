@@ -59,19 +59,13 @@ end
     @test isone(one(T))
     @test ispositive(one(T))
     @test isnegative(-one(T))
-    @test isnonpositive(-one(T))
-    @test isnonpositive(zero(T))
-    @test isnonnegative(one(T))
-    @test isnonnegative(zero(T))
 
     @test isinf(T(Inf))
     @test isposinf(T(Inf))
     @test isneginf(T(-Inf))
     @test isnan(T(NaN))
 
-    @test isnormal(one(T))
     @test isinteger(one(T))
-    @test isfractional(one(T)/2)
 end # predicates
 
 @testset "double $T" for T in (Double16, Double32, Double64)

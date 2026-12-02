@@ -1,7 +1,7 @@
 using CUDA, DoubleFloats, KernelAbstractions, Test
 
 include("survey.jl")
-check_survey()
+check_carrier_survey()
 
 CUDA.functional() || error("The CUDA device probe requires a working NVIDIA device and driver")
 include("checks.jl")
@@ -16,3 +16,5 @@ include("arithmetic.jl")
 include("carrier.jl")
 include("explog.jl")
 include("remainders.jl")
+
+include("elementary.jl")

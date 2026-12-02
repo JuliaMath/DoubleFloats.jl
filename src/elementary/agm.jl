@@ -1,3 +1,13 @@
+"""
+    agm(x, y)
+
+Return the arithmetic–geometric mean of the arguments.
+
+```jldoctest
+julia> agm(Double64(2), Double64(2)) == Double64(2)
+true
+```
+"""
 function agm(x::T, y::T) where {T<:Real}
     signbit(x) != signbit(y) && throw(DomainError((x, y), "agm(x, y) is defined only for x and y of the same sign"))
     (iszero(x) || iszero(y)) && return zero(T)
@@ -21,4 +31,14 @@ function agm(x::T, y::T) where {T<:Real}
     return a
 end
 
+"""
+    agm1(x)
+
+Return `agm(one(x), x)`.
+
+```jldoctest
+julia> agm1(Double64(1)) == Double64(1)
+true
+```
+"""
 agm1(x::T) where {T<:Real} = agm(one(T), x)

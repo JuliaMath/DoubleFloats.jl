@@ -16,7 +16,7 @@ function survey_cases()
     cases = [(string(name, "(Double32)"), resolve(name), Tuple{T}) for name in UNARY]
     append!(cases, [(string(name, "(Double32,Double32)"), resolve(name), Tuple{T,T}) for name in BINARY])
     append!(cases, [(string(name, "(Complex{Double32})"), resolve(name), Tuple{C}) for name in COMPLEX_UNARY])
-    for name in (:cld, :div, :divrem, :fld, :fldmod, :copysign, :tld, :sld)
+    for name in (:cld, :div, :divrem, :fld, :fldmod, :copysign)
         push!(cases, (string(name, "(Double32,Double32)"), resolve(name), Tuple{T,T}))
     end
     for name in (:+, :-, :*, :/, :(==), :<, :<=, :div, :fld, :cld, :rem, :mod)
@@ -45,6 +45,14 @@ function survey_cases()
         ("*(Complex{Double32},Complex{Double32})", *, Tuple{C,C}),
         ("/(Complex{Double32},Complex{Double32})", /, Tuple{C,C}),
     ])
+    for name in (:sin, :cos, :sincos, :tan, :sinpi, :cospi, :sincospi, :tanpi,
+                 :asin, :acos, :atan, :asec, :acsc, :acot, :csc, :sec, :cot,
+                 :sinh, :cosh, :tanh, :asinh, :acosh, :atanh, :asech, :acsch,
+                 :acoth, :sech, :csch, :coth)
+        push!(cases, (string(name, "(GPUDouble32)"), resolve(name), Tuple{GPUDouble32}))
+    end
+    push!(cases, ("atan(GPUDouble32,GPUDouble32)", atan, Tuple{GPUDouble32,GPUDouble32}))
+    push!(cases, ("^(GPUDouble32,GPUDouble32)", ^, Tuple{GPUDouble32,GPUDouble32}))
     return sort!(cases; by = first)
 end
 
@@ -68,12 +76,39 @@ function device_status(f, argtypes, config)
     return occursin(r"\bdouble\b", ir) ? "uses Float64" : "native"
 end
 
-function survey()
+function survey(cases = survey_cases())
     :NVPTX in LLVM.backends() || error("The CUDA survey needs LLVM's NVPTX backend")
     target = GPUCompiler.PTXCompilerTarget(; cap = v"7.5", ptx = v"7.0")
     params = CUDA.CUDACore.CUDACompilerParams(; sm = CUDA.CUDACore.SMVersion(v"7.5"), ptx = v"7.0")
     config = GPUCompiler.CompilerConfig(target, params; kernel = true, validate = true)
-    return [name => device_status(f, types, config) for (name, f, types) in survey_cases()]
+    return [name => device_status(f, types, config) for (name, f, types) in cases]
+end
+
+function carrier_survey_cases()
+    T = GPUDouble32
+    cases = filter(row -> occursin("GPUDouble32", first(row)), survey_cases())
+    unary = (-, abs, abs2, inv, sqrt, square, cube, cbrt, floor, ceil, trunc,
+        round, frexp, Int32, Float32, exp, exp2, exp10, expm1, log, log2, log10, log1p)
+    binary = (+, -, *, /, hypot, ==, <, <=, isequal, isless, div, rem, mod, divrem, fldmod, copysign)
+    for (f, types) in Iterators.flatten((
+        ((f, Tuple{T}) for f in unary),
+        ((f, Tuple{T,T}) for f in binary),
+        ((fma, Tuple{T,T,T}), (muladd, Tuple{T,T,T}), (^, Tuple{T,Int32}), (ldexp, Tuple{T,Int32}),
+            (T, Tuple{Int32}), (T, Tuple{Float32,Float32}), (T, Tuple{typeof(pi)})),
+    ))
+        push!(cases, ("$f/$types", f, types))
+    end
+    return cases
+end
+
+function check_carrier_survey()
+    @testset "P-F32 GPUDouble32 compiled signatures" begin
+        for (name, status) in survey(carrier_survey_cases())
+            @testset "$name" begin
+                @test status == "native"
+            end
+        end
+    end
 end
 
 function check_survey(; write_status = false)
@@ -100,5 +135,5 @@ function check_survey(; write_status = false)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    check_survey(; write_status = "--write" in ARGS)
+    "--carrier" in ARGS ? check_carrier_survey() : check_survey(; write_status = "--write" in ARGS)
 end

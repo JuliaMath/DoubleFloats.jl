@@ -3,10 +3,7 @@
 end
 
 # `x` and `y` divided by their hypotenuse, so that the squares of the two
-# results sum to one. Internal. It was `normalize(x, y)`, a name that says
-# "normalize a pair" to a reader of this package and belongs to
-# LinearAlgebra besides; the old name remains as an alias until it is
-# deprecated.
+# results sum to one.
 function _unit_pair(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
     hypotenuse = hypot(x, y)
     if !iszero(hypotenuse) && isfinite(hypotenuse)
@@ -19,8 +16,6 @@ function _unit_pair(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
     end
     return xnorm, ynorm
 end
-
-const normalize = _unit_pair
 
 @inline _batch_hypot_range(x, y) = _batch_abs_bounded(x, 0.25, 8.0) & _batch_abs_bounded(y, 0.25, 8.0)
 
@@ -43,12 +38,12 @@ end
     return _batch_div(x, h), _batch_div(y, h)
 end
 
-_batch_kernel(::typeof(hypot), ::Type{Double64}, ::Type{Double64}, ::Type{Double64}) = _BatchAlternatives(
+routes(::typeof(hypot), ::Type{Double64}, ::_BatchCall{Double64,Double64}) = _BatchAlternatives(
     _BatchKernel(_batch_positive_hypot_range, _batch_positive_hypot),
     _BatchKernel(_batch_hypot_range, _batch_hypot),
 )
 
-_batch_kernel(::typeof(_unit_pair), ::Type{Tuple{Double64,Double64}}, ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(_unit_pair), ::Type{Double64}, ::_BatchCall{Tuple{Double64,Double64},Double64}) =
     _BatchAlternatives(
         _BatchKernel(_batch_positive_hypot_range, (x, y) -> _batch_normalize(x, y, _batch_positive_hypot)),
         _BatchKernel(_batch_hypot_range, (x, y) -> _batch_normalize(x, y, _batch_hypot)),

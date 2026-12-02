@@ -3,7 +3,7 @@
 ## Inspect a value
 
 Compact display shows up to six significant digits of the value. Use
-`print(x)`, `string(x)`, or `showall(x)` for the full round-trip decimal.
+`print(x)` or `string(x)` for the full round-trip decimal.
 `repr(x)` wraps those digits in the appropriate string macro, such as
 `df64"…"`. Use `stringtyped(x)` or `showtyped(x)` to inspect the type
 and both components.

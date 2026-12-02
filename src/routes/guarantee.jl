@@ -44,6 +44,11 @@ Exact routes can use any metric. If the approximate routes use different
 metrics, the combined metric and bound are `nothing`. Measured intervals
 are listed in route order, and every reported precondition applies. The
 sample count is available when each sampled route declares a count.
+
+```jldoctest
+julia> DoubleFloats.guarantee(acoth, Double64).bound
+2.225
+```
 """
 guarantee(f, T::Type) = _route_guarantee(routes(f, T))
 

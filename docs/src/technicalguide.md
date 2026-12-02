@@ -116,7 +116,7 @@ that would lose `1/x - 1`.
 
 #### Special functions
 
-For `agm` and `ellipk` in `src/special/`, the [AGM iteration](glossary.md#glossary-agm)
+For `agm` in the core and `ellipk` in the SpecialFunctions extension, the [AGM iteration](glossary.md#glossary-agm)
 stops when the gap `|a-b|` stops shrinking. This stopping rule tracks
 the [roundoff floor](glossary.md#glossary-roundoff-floor) at the operand scale.
 

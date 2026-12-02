@@ -285,20 +285,100 @@ passed.
   In each underflow mode the declared host hyperbolic routes passed
   120,339 checks and the native exponential and logarithmic suite
   passed 80,078. Its largest sampled error was 1.473718 units.
+- N-25, host trigonometric declarations complete for Double64 `sin`,
+  `cos`, `tan`, `cot`, and `sincos`, and for `sinpi` and `cospi`
+  at all three widths. The circular sine and cosine paths reevaluate
+  tiny residues with Float128 or MPFR. The wide paths preserve low
+  words that do not fit in Float128. Cotangent checks the tangent
+  before applying its pole convention. The π-scaled kernels reduce
+  both words modulo two before multiplying by π, preserving tiny
+  offsets and returning exact zeros at the roots.
+- On Julia 1.13.3, 673,622 focused route property checks and 213,015
+  entry point checks passed in each underflow mode. The independent
+  BigFloat sweep peaked at 1.109569 working units in both modes,
+  against 2.225. The sweep covered Taylor, circular, wide, and
+  near-integer and half-integer inputs. The focused properties also
+  covered adjacent quadrant residues and widely separated words.
+  The checks use an absolute tolerance below the working-precision
+  floor for each underflow mode.
+  The finite scalar corpus inputs passed the accuracy checks at
+  all three widths in each mode, with a peak of 1.017717 units
+  outside the cotangent pole convention. The gradual golden run
+  matched all 481 subjects after recording 20 changes in the
+  corrected functions and their dependents.
+- The 80 benchmark cases used 256 inputs per sweep and compared
+  median times with `88c6d347`. Ordinary scalar and SIMD cases
+  used zero allocations and ranged from 0.73 to 1.07 times baseline.
+  For Double64 heads from `1e50` to `1e100` with low word `0.25`,
+  MPFR fallback took
+  2.10–2.56 μs per call for sine and cosine and 4.74 μs for
+  `sincos` (4.8–5.9 times baseline). Cotangent took 2.77 μs
+  per call (33 times baseline) on this band, where the previous
+  pole test returned a spurious infinity.
+- The full Julia 1.13.3 suite hit the baseline `BitInteger` public
+  import check. With that name allowed in the test invocation and
+  a writable POCL cache, the run recorded 1,856,782 passes and the
+  baseline Double64 `floatmin2` failure.
 - N-45 recheck on Julia 1.13.3. One million inputs in each of three
   bands per width and underflow mode put the largest observed
   `acoth` error at 2.220671 units on Double64 in both modes. The
   margin to 2.225 is 0.004329 units. The separate structured
   `1 + 2^-k` sweep exposed 52 Double64 overflows for
   `1023 <= k <= 1074` in gradual mode. The quotient
-  `2 / (x - 1)` overflows despite a finite exact result. N-45
-  remains open for those inputs and the route and batch work.
+  `2 / (x - 1)` overflows despite a finite exact result.
+- N-45 near-pole fix. For a Double64 head of ±1 and a stored
+  subnormal offset, `acoth` decodes the offset at normal scale and
+  evaluates the logarithm without the overflowing quotient. The
+  regression covers both signs, the smallest offset and the normal
+  boundary, exact poles, domain errors, and scalar/batch word agreement.
+  A 100,000-case sweep in each underflow mode peaked at 0.760707
+  working units. All 481 corpus subjects matched. Median scalar
+  times for ordinary cases were 36–42 ns per input before and
+  after the fix. The subnormal-offset cases took 52 ns per input
+  with zero allocations.
 - N-28 complete under the maintainer's Gate 3 ruling. The [RTX 5090
   report](reports/device/rtx5090-gate3.md) records all ten checks passing,
   gradual underflow, and captured LLVM IR free of Float64 or wider
   floating-point operations. The host oracle also avoids Float64, using
   exact rationals and MPFR. The release-candidate hardware criterion is
   tracked separately in the release plan.
+- N-25, inverse, widened and complex families. The real inverse
+  circular kernels use the half-angle identity near ±1. The inverse
+  hyperbolic kernels decode subnormal offsets before they enter
+  arithmetic. Double16 and Double32 widening and the Double32
+  Float64 fast paths have records. The complex routes widen
+  cancellation-prone computations and retain the original bounded
+  batch rectangles. A 100,000-input sweep in each underflow mode put
+  the ordinary Double64 complex `acos` and `acosh` window below 1.73
+  working units. The real inverse and complex route properties passed
+  at 2.225 in both modes.
+- N-45's Double64 `acoth` pole, reciprocal-offset, and batch routes
+  are declared. The batch route passed word comparison with the
+  scalar method throughout the sampled band. The three-width
+  2.220671-unit sweep and the 0.760707-unit subnormal sweep are
+  recorded above.
+- N-26, batch execution uses the registry. Block selection and
+  lane repair live in `batch/blocks.jl`. The focused batch suite
+  passed 506,771 checks in each underflow mode on Julia 1.13.3.
+  All 481 corpus subjects matched after recording 20 inverse
+  trigonometric and hyperbolic changes and affected complex subjects.
+  The batch subjects retained their bits.
+- N-27, the qualified surface includes `simdmap`, `simdmap!` and
+  `isnormalized`. The allocating batch API infers the destination
+  element type and uses the same kernels as the destination form.
+- Gate 3 qualification. The full Julia 1.13.3 suite passes after
+  correcting the `floatmin2` test oracle to use exact exponent
+  arithmetic and listing the existing `Base.BitInteger` dependency.
+  Documenter built the API reference with doctests and
+  `checkdocs = :exports`. In 256-input sweeps, ordinary real inverse
+  and batch paths were within 7% of the starting revision. The real
+  endpoint `acos` path took 246 ns per input, compared with 213 ns.
+  The corrected ordinary complex `acos` and `acosh` cases took
+  0.89 and 0.93 μs per input, compared with 0.62 and 0.67 μs.
+  The maintainer ruled to remove the twelve audited exports.
+  Nine unused definitions were removed. `isnonzero`, `issquare`,
+  and `matrixfunction` have internal callers and are private.
+  The beta tag awaits a release commit.
 
 ## Audit of the source (2026-11-26)
 
@@ -798,11 +878,48 @@ hardware FMA.
 
 Installed locally during this work: juliaup channels `1.10` and `1.12`.
 
+## Gate 4 working checkpoint
+
+- N-29 retired the 12 audited legacy exports. The nine unused
+  definitions were deleted. Internal callers still use `isnonzero`,
+  `issquare`, and `matrixfunction`.
+- Negation preserves the sign change of a stored subnormal low word
+  under both underflow modes. This also keeps the near-pole `acoth`
+  result finite when the input is negated.
+- N-30 added the replacement harness. N-31 qualified native host
+  π-scaled methods in both underflow modes, changed seven corpus
+  subjects, and accelerated the five host entry points. N-32 qualified
+  and adopted native Double64 `asec` and `acot`; both corpus subjects
+  changed. R3 retains the other Float128 paths.
+- N-33 passed one million inputs per reduction band and underflow
+  mode. N-34 passed the host MPFR sweeps for the π-scaled, inverse,
+  hyperbolic, and reciprocal `GPUDouble32` methods. The offline CUDA
+  survey compiled all 30 new signatures using Float32.
+- N-35 added the bounded real-power route. It passed one million
+  cases in each of seven input classes and underflow modes, with a
+  maximum of 0.125 working units. The carrier compiles it without
+  Float64 on the offline CUDA control.
+- N-36 moved Schur-dependent matrix code and special functions into
+  extensions. N-37 is inapplicable under R3. N-38 added dependency-free
+  precompile declarations. N-39 qualified the compatibility warnings
+  and moved the Unicode operators from exports to the qualified API.
+- N-40 carries the explicit broadcast API under D8. The standalone
+  carrier compilation audit passed all 77 checked signatures. Gate 4
+  awaits the standard candidate CI and the CUDA control execution and
+  throughput results. The NVIDIA driver is unavailable in this
+  environment. [Closure checks](reports/gate4-closure.md)
+
+The full Julia 1.13.3 suite passed, including the golden corpus and
+the POCL device probe with an isolated cache. All 179 shared host
+benchmarks met their limits against 1.13.3. The independent flushed
+route run passed 4,305,922 checks. Accuracy and timing data are in
+[the Gate 4 report](reports/gate4-replacements.md).
+
 ## Next
 
-`nextpoints.md` lists the sequence and dependencies. The next source
-task is N-25, with the host trigonometric routes in progress. N-45
-also needs a finite near-pole path for `acoth`.
+`nextpoints.md` lists the sequence and dependencies. The working tree
+still needs the CUDA control and candidate CI checks above before
+tagging `2.0.0-beta.2`.
 
 Previous state on 2026-11-27, branch `stage1`:
 

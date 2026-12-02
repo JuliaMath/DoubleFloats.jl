@@ -37,6 +37,10 @@ end
     (_gpu32_below(h, l, zero_cut) || (h, l, 0f0) == zero_cut) && return 0f0, 0f0
     !_gpu32_below(h, l, _GPU32_EXP_OVERFLOW[I]) && return Inf32, 0f0
 
+    return _gpu32_exp_finite_words(h, l, Val(I), Int32(0))
+end
+
+@inline function _gpu32_exp_finite_words(h, l, ::Val{I}, scale) where {I}
     z, zl, zt = I == 2 ? (h, l, 0f0) : _mf_mul3((h, l), I == 1 ? _GPU32_LOG2_E : _GPU32_LOG2_TEN)
     kf = round(16f0 * z)
     k = unsafe_trunc(Int32, kf)
@@ -45,7 +49,7 @@ end
     p = _horner_step_dd((1f0, 0f0), _exp2_poly_tail(residual), residual)
     tab = @inbounds _GPU32_EXP2_TABLE[(k & Int32(15)) + Int32(1)]
     hi, lo = mul_pair_core(tab, p)
-    e = k >> Int32(4)
+    e = (k >> Int32(4)) + scale
     e <= Int32(-126) && return _gpu32_subnormal_exp(hi, lo, e)
     hi, lo = _exp2_scale((hi, lo), e)
     return isfinite(hi) ? (hi, lo) : words(floatmax(GPUDouble32))

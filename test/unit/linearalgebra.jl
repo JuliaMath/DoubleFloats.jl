@@ -1,7 +1,7 @@
 using GenericLinearAlgebra, GenericSchur
 
 @testset "linear algebra" begin
-    @test issquare(reshape(rand(Double32, 3*3), 3, 3))
+    @test DoubleFloats.issquare(reshape(rand(Double32, 3*3), 3, 3))
 
     # issue #77: exp of a defective (non-diagonalizable) matrix.
     # formerly threw "matrix is not diagonalizable"; the scaling-and-squaring

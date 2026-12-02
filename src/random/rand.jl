@@ -40,6 +40,11 @@ end
 
 A value of `rand` with a random sign, uniform on `(-1, 1)`; for a complex
 type, in each part. With `n`, a vector of them.
+
+```jldoctest
+julia> length(randpm(Double64, 4)) == 4
+true
+```
 """
 function randpm(rng::AbstractRNG, ::Type{DoubleFloat{F}}) where {F<:IEEEFloat}
     r = rand(rng, DoubleFloat{F})

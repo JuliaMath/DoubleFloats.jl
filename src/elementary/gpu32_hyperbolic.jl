@@ -1,0 +1,155 @@
+const _GPU32_HALF = GPUDouble32(0.5f0)
+const _GPU32_TWO = GPUDouble32(2f0)
+const _GPU32_LN2_VALUE = pack(GPUDouble32, (_GPU32_LN2[1], _GPU32_LN2[2]))
+
+const _GPU32_HYPERBOLIC_OVERFLOW = setprecision(BigFloat, 256) do
+    cutoff = log(ldexp(BigFloat(1), 129) - ldexp(BigFloat(1), 104))
+    h = Float32(cutoff)
+    l = Float32(cutoff - h)
+    h, l, Float32(cutoff - h - l)
+end
+
+@inline function _gpu32_halfexp(a)
+    h, l = words(a)
+    !_gpu32_below(h, l, _GPU32_HYPERBOLIC_OVERFLOW) && return GPUDouble32(Inf32)
+    return pack(GPUDouble32, _gpu32_exp_finite_words(h, l, Val(1), Int32(-1)))
+end
+
+@inline function _gpu32_sinh(x)
+    h = HI(x)
+    (!isfinite(h) || abs(h) < Float32(0x1p-24)) && return x
+    a = abs(x)
+    abs(h) >= 18f0 && return copysign(_gpu32_halfexp(a), x)
+    t = expm1(a)
+    return copysign(ldexp(t + t / (_GPU32_ONE + t), Int32(-1)), x)
+end
+
+@inline function _gpu32_cosh(x)
+    isnan(x) && return x
+    a = abs(x)
+    HI(a) >= 18f0 && return _gpu32_halfexp(a)
+    t = expm1(a)
+    return _GPU32_ONE + ldexp(t * (t / (_GPU32_ONE + t)), Int32(-1))
+end
+
+@inline function _gpu32_tanh(x)
+    h = HI(x)
+    (isnan(h) || abs(h) < Float32(0x1p-24)) && return x
+    abs(h) >= 18f0 && return copysign(_GPU32_ONE, x)
+    t = expm1(ldexp(abs(x), Int32(1)))
+    return copysign(t / (_GPU32_TWO + t), x)
+end
+
+@inline function _gpu32_asinh(x)
+    h = HI(x)
+    (!isfinite(h) || abs(h) < Float32(0x1p-24)) && return x
+    a = abs(x)
+    if abs(h) >= Float32(0x1p25)
+        return copysign(log(a) + _GPU32_LN2_VALUE, x)
+    end
+    r = sqrt(_GPU32_ONE + square(a))
+    return copysign(log1p(a + a * (a / (_GPU32_ONE + r))), x)
+end
+
+@inline function _gpu32_acosh(x)
+    h = HI(x)
+    h >= Float32(0x1p25) && return log(x) + _GPU32_LN2_VALUE
+    r = _gpu32_arc_radical(x, true)
+    h < 1f0 && return _GPU32_NAN
+    return log1p((x - _GPU32_ONE) + r)
+end
+
+@inline function _gpu32_log_unit_offset(l)
+    return pack(GPUDouble32, _gpu32_log_words(abs(l), 0f0, Val(1)))
+end
+
+@inline function _gpu32_atanh(x)
+    a = abs(x)
+    h, l = words(a)
+    (isnan(h) || h < Float32(0x1p-24)) && return x
+    if h <= 0.0625f0
+        return pack(GPUDouble32, _exp2_scale(_gpu32_atanh_series(words(x)), Int32(-1)))
+    end
+    if h >= 1f0
+        (h > 1f0 || (!signbit(l) && !iszero(reinterpret(UInt32, abs(l))))) && return _GPU32_NAN
+        return copysign(ldexp(log1p(a) - _gpu32_log_unit_offset(l), Int32(-1)), x)
+    end
+    return copysign(ldexp(log1p(ldexp(a, Int32(1)) / (_GPU32_ONE - a)), Int32(-1)), x)
+end
+
+@inline function _gpu32_acsch(x)
+    a = abs(x)
+    HI(a) <= Float32(0x1p-25) && return copysign(_GPU32_LN2_VALUE - log(a), x)
+    return _gpu32_asinh(inv(x))
+end
+
+@inline function _gpu32_asech(x)
+    signbit(x) && !iszero(_gpu32_abs_bits(x)) && return _GPU32_NAN
+    HI(x) <= Float32(0x1p-25) && return _GPU32_LN2_VALUE - log(abs(x))
+    r = _gpu32_arc_radical(x, false)
+    return log1p(((_GPU32_ONE - x) + r) / x)
+end
+
+@inline function _gpu32_acoth(x)
+    a = abs(x)
+    h, l = words(a)
+    h >= 16f0 && return _gpu32_atanh(inv(x))
+    h < 1f0 && return _GPU32_NAN
+    if h == 1f0
+        signbit(l) && !iszero(reinterpret(UInt32, abs(l))) && return _GPU32_NAN
+        return copysign(ldexp(log1p(a) - _gpu32_log_unit_offset(l), Int32(-1)), x)
+    end
+    return copysign(ldexp(log1p(_GPU32_TWO / (a - _GPU32_ONE)), Int32(-1)), x)
+end
+
+for (name, kernel) in ((:sinh, _gpu32_sinh), (:cosh, _gpu32_cosh), (:tanh, _gpu32_tanh),
+                       (:asinh, _gpu32_asinh), (:acosh, _gpu32_acosh), (:atanh, _gpu32_atanh),
+                       (:acsch, _gpu32_acsch), (:asech, _gpu32_asech), (:acoth, _gpu32_acoth))
+    f = getfield(Base, name)
+    @eval begin
+        routes(::typeof($f), ::Type{GPUDouble32}) = (
+            Route("Float32 hyperbolic kernel", Returns(true), $kernel, (-Inf, Inf), (-18.0, 18.0),
+                sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
+                "Normalized operands and round to nearest", "docs/checkpoint.md"),
+        )
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($f, GPUDouble32), x)
+    end
+end
+
+const _GPU32_RECIP_HYPERBOLIC_ZERO = setprecision(BigFloat, 256) do
+    cutoff = -151 * log(BigFloat(2))
+    h = Float32(cutoff)
+    l = Float32(cutoff - h)
+    h, l, Float32(cutoff - h - l)
+end
+
+@inline function _gpu32_twice_exp_negative(a)
+    h, l = words(-a)
+    _gpu32_below(h, l, _GPU32_RECIP_HYPERBOLIC_ZERO) && return zero(a)
+    return pack(GPUDouble32, _gpu32_exp_finite_words(h, l, Val(1), Int32(1)))
+end
+
+@inline function _gpu32_csch(x)
+    abs(HI(x)) >= 18f0 && return copysign(_gpu32_twice_exp_negative(abs(x)), x)
+    return inv(_gpu32_sinh(x))
+end
+
+@inline function _gpu32_sech(x)
+    abs(HI(x)) >= 18f0 && return _gpu32_twice_exp_negative(abs(x))
+    return inv(_gpu32_cosh(x))
+end
+
+@inline _gpu32_coth(x) = inv(_gpu32_tanh(x))
+
+for (name, kernel) in ((:csch, _gpu32_csch), (:sech, _gpu32_sech), (:coth, _gpu32_coth),
+                       (:csc, x -> inv(sin(x))), (:sec, x -> inv(cos(x))), (:cot, x -> inv(tan(x))))
+    f = getfield(Base, name)
+    @eval begin
+        routes(::typeof($f), ::Type{GPUDouble32}) = (
+            Route("Float32 reciprocal kernel", Returns(true), $kernel, (-Inf, Inf), (-18.0, 18.0),
+                sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
+                "Normalized operands and round to nearest", "docs/checkpoint.md"),
+        )
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($f, GPUDouble32), x)
+    end
+end

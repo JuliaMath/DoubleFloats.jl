@@ -8,6 +8,11 @@ Return the smallest positive power of two for which `T` has its full
 pair precision. With `:gradual` underflow, the result is the word's
 minimum normal value times `2^p`, where `p` is the word precision.
 With `:flush`, the factor is `2^(2p)`.
+
+```jldoctest
+julia> Float64(DoubleFloats.floatmin_full(Double64)) == 0x1p-969
+true
+```
 """
 floatmin_full(::Type{DoubleFloat{F}}, mode::Symbol = :gradual) where {F<:IEEEFloat} =
     DoubleFloat{F}(_full_floor(F, mode))
@@ -22,24 +27,30 @@ end
 @inline Base.signbit(a::DoubleFloat{T}) where {T} = signbit(HI(a))
 @inline Base.sign(a::DoubleFloat{T}) where {T} = DoubleFloat{T}(sign(HI(a)))
 
+# Preserve the sign of a zero low word. Compute the sign mask with
+# integer arithmetic so DAZ cannot mistake a subnormal for zero.
+@inline function _negate_low_word(x::T) where {T<:IEEEFloat}
+    U = _uinttype(T)
+    bits = reinterpret(U, x)
+    sign = one(U) << (8 * sizeof(T) - 1)
+    payload = bits << 1
+    return reinterpret(T, bits ⊻ ((payload | -payload) & sign))
+end
+
 @inline function (Base.:(-))(a::DoubleFloat{T}) where {T<:IEEEFloat}
-    if iszero(LO(a)) || isnan(LO(a))
-        unsafe_double(T, -HI(a), LO(a))
-    else
-        unsafe_double(T, -HI(a), -LO(a))
-    end
+    lo = LO(a)
+    return unsafe_double(T, -HI(a), isnan(lo) ? lo : _negate_low_word(lo))
 end
 
 @inline function Base.abs(a::DoubleFloat{T}) where {T<:IEEEFloat}
-    (!signbit(a) || isnan(a)) && return a
-    return -a
+    return ifelse(signbit(a) & !isnan(a), -a, a)
 end
 
 """
     frexps(x::DoubleFloat)
 
 Applies `Base.frexp` to both `hi` and `lo` parts, and returns a tuple of tuples.
-See also `DoubleFloats.ldexps` for the inverse, and `DoubleFloats.signs` similar tuple.
+See also `DoubleFloats.ldexps` for the inverse.
 """
 function frexps(x::DoubleFloat{T}) where {T<:IEEEFloat}
     frhi, exphi = frexp(HI(x))
@@ -73,12 +84,6 @@ function Base.significand(x::DoubleFloat{T}) where {T<:IEEEFloat}
     return ldexp(x, -exponent(x))
 end
 
-function signs(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    shi = sign(HI(x))
-    slo = sign(LO(x))
-    return shi, slo
-end
-
 ulp(x::T) where {T<:IEEEFloat} = significand(x) !== -one(T) ? eps(x) : eps(x)/2
 
 posulp(x::T) where {T<:IEEEFloat} = significand(x) !== -one(T) ? eps(x) : eps(x)/2
@@ -92,6 +97,17 @@ function Base.eps(x::DoubleFloat{T}) where {T<:IEEEFloat}
     return LO(x) !== zero(T) ? eps(LO(x)) : eps(posulp(HI(x)))
 end
 
+"""
+    ulp(x)
+    ulp(T)
+
+Return the unit in the last place for the stored pair. A type argument uses the value one.
+
+```jldoctest
+julia> ulp(Double64) == Double64(ulp(one(Double64)))
+true
+```
+"""
 function ulp(x::DoubleFloat{T}) where {T<:IEEEFloat}
     return LO(x) !== zero(T) ? posulp(LO(x)) : posulp(posulp(HI(x)))
 end
@@ -153,11 +169,31 @@ end
     return two_sum(fhi, flo)
 end
 
+"""
+    intpart(x)
+
+Add the integer parts of the two words. Use `modf(x)` to split the full value.
+
+```jldoctest
+julia> intpart(Double64(2.5)) == Double64(2)
+true
+```
+"""
 function intpart(x::DoubleFloat{T}) where {T<:IEEEFloat}
     ihi, ilo = intpart(HILO(x))
     return unsafe_double(T, ihi, ilo)
 end
 
+"""
+    fracpart(x)
+
+Add the fractional parts of the two words. Use `modf(x)` to split the full value.
+
+```jldoctest
+julia> fracpart(Double64(2.5)) == Double64(0.5)
+true
+```
+"""
 function fracpart(x::DoubleFloat{T}) where {T<:IEEEFloat}
     fhi, flo = fracpart(HILO(x))
     return unsafe_double(T, fhi, flo)
@@ -195,12 +231,4 @@ function Base.modf(x::DoubleFloat{T}) where {T<:IEEEFloat}
         end
     end
     return (iszero(HI(f)) ? signedzero : f, iszero(HI(i)) ? signedzero : i)
-end
-
-function fmod(fpart::DoubleFloat{T}, ipart::DoubleFloat{T}) where {T<:IEEEFloat}
-    return ipart + fpart
-end
-
-function fmod(parts::Tuple{DoubleFloat{T},DoubleFloat{T}}) where {T<:IEEEFloat}
-    return parts[1] + parts[2]
 end

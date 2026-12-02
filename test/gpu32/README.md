@@ -18,3 +18,23 @@ verifying that all changed entries improve.
 Run the survey followed by the machine-model probe on a CUDA device.
 
     julia --project=test/gpu32 test/gpu32/runtests.jl
+
+## Gate 4 carrier evidence
+
+Use the carrier-only compilation check for the Gate 4 device scope.
+The full survey above also tracks legacy host-carrier signatures.
+
+    julia --project=test/gpu32 test/gpu32/survey.jl --carrier
+
+The on-device run checks the carrier profile, probes the machine
+model, and compares device words with host words. Run it on the same
+CUDA control used for the ratios below.
+
+    julia --project=test/gpu32 test/gpu32/runtests.jl
+    julia benchmark/studies/gpu32/gate4.jl RELEASE_ENV test/gpu32
+
+`RELEASE_ENV` needs CUDA and the `release-1.13` revision of DoubleFloats
+(1.13.3). The ratio runner compares separate processes on the same
+device with resident buffers. It prints the run metadata and measures
+the three device floors for add, multiply, and fused multiply-add
+chains. The host floor is measured by `benchmark/compare.jl`.

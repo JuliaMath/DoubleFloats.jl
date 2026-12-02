@@ -3,6 +3,11 @@
 
 Supertype of the floating-point types this package builds from several
 machine words.
+
+```jldoctest
+julia> Double64 <: MultipartFloat
+true
+```
 """
 abstract type MultipartFloat <: AbstractFloat end
 
@@ -18,6 +23,11 @@ a unit in the last place of the high word.
 `DoubleFloat{Float16}`, `DoubleFloat{Float32}`, and
 `DoubleFloat{Float64}`, respectively. `T` is a machine float: a pair of
 pairs cannot be named.
+
+```jldoctest
+julia> HILO(DoubleFloat(1.5, 0.0))
+(1.5, 0.0)
+```
 """
 struct DoubleFloat{T<:IEEEFloat} <: MultipartFloat
     hi::T
@@ -58,19 +68,109 @@ end
 end
 DoubleFloat(hi::T, lo::T) where {T<:IEEEFloat} = DoubleFloat{T}(hi, lo)
 
+"""
+    Double64
+
+A normalized pair of `Float64` words.
+
+```jldoctest
+julia> Double64(2) isa DoubleFloat{Float64}
+true
+```
+"""
 const Double64 = DoubleFloat{Float64}
+"""
+    Double32
+
+A normalized pair of `Float32` words.
+
+```jldoctest
+julia> Double32(2) isa DoubleFloat{Float32}
+true
+```
+"""
 const Double32 = DoubleFloat{Float32}
+"""
+    Double16
+
+A normalized pair of `Float16` words.
+
+```jldoctest
+julia> Double16(2) isa DoubleFloat{Float16}
+true
+```
+"""
 const Double16 = DoubleFloat{Float16}
 
+"""
+    ComplexDF64
+
+A complex number with `Double64` components.
+
+```jldoctest
+julia> real(ComplexDF64(2, 3)) isa Double64
+true
+```
+"""
 const ComplexDF64 = Complex{DoubleFloat{Float64}}
+"""
+    ComplexDF32
+
+A complex number with `Double32` components.
+
+```jldoctest
+julia> real(ComplexDF32(2, 3)) isa Double32
+true
+```
+"""
 const ComplexDF32 = Complex{DoubleFloat{Float32}}
+"""
+    ComplexDF16
+
+A complex number with `Double16` components.
+
+```jldoctest
+julia> real(ComplexDF16(2, 3)) isa Double16
+true
+```
+"""
 const ComplexDF16 = Complex{DoubleFloat{Float16}}
 
 
 Complex{DoubleFloat{F}}(x::T) where {F<:IEEEFloat,T<:Real} = Complex{DoubleFloat{F}}(x, zero(T))
 
+"""
+    HI(x)
+
+Return the high word.
+
+```jldoctest
+julia> HI(Double64(1.0, 0x1p-54))
+1.0
+```
+"""
 @inline HI(x::T) where {T<:IEEEFloat} = x
+"""
+    LO(x)
+
+Return the low word.
+
+```jldoctest
+julia> LO(Double64(1.0, 0x1p-54))
+5.551115123125783e-17
+```
+"""
 @inline LO(x::T) where {T<:IEEEFloat} = zero(x)
+"""
+    HILO(x)
+
+Return the high and low words as a tuple.
+
+```jldoctest
+julia> HILO(Double64(1.0, 0x1p-54))
+(1.0, 5.551115123125783e-17)
+```
+"""
 @inline HILO(x::T) where {T<:IEEEFloat} = x, zero(x)
 
 @inline HI(x::T) where {F<:IEEEFloat,T<:DoubleFloat{F}} = x.hi

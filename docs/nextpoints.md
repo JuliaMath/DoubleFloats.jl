@@ -4,9 +4,11 @@ The work that remains before 2.0, one task after another, from the state
 recorded in `checkpoint.md` on 2026-11-27 (branch `stage1`, head
 `d5d961a7` plus the checkpoint commit).
 
-As of 2026-12-02, Gates 1 and 2 hold and N-24 is complete. The checkpoint
-records the checks and published tags. Continue with N-25, family routes
-and native exponential and logarithmic kernels.
+Gates 1 and 2 hold. The checkpoint records the Gate 3 route, batch, and
+documentation checks. The N-29 legacy export ruling is implemented.
+The checkpoint records Gate 4 evidence through N-36 and for N-38 and
+N-39. N-40 still needs the candidate CI and CUDA control results.
+N-37 is inapplicable because core routes still use Float128.
 
 **Ids.** `[N-01]` to `[N-45]` are labels. The order of work is the order
 of the table below; `[N-44]` and `[N-45]` were added after the others and

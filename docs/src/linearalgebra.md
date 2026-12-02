@@ -3,7 +3,8 @@
 Load `DoubleFloats` and `LinearAlgebra` for [factorizations](glossary.md#glossary-factorization) and matrix
 operations. Use Julia's usual array syntax with an explicit element
 type, such as `Double64[2 1; 1 3]` for a matrix or `Double64[1, 2]`
-for a vector.
+for a vector. Load `GenericLinearAlgebra` and `GenericSchur` for eigenvalue,
+Schur, and singular-value decompositions and the matrix functions built on them.
 
 ## Solve a system
 
@@ -98,7 +99,7 @@ are computed as `exp(A) - I` and `log(A + I)`. Use the dotted forms
 if you need the corresponding scalar algorithms applied to entries.
 
 `cbrt`, `sinpi`, `cospi`, and the inverse circular and hyperbolic
-families use `matrixfunction(f, A)`. This helper applies `f` to the
+families use an internal eigenvalue-based evaluator. It applies `f` to the
 eigenvalues and transforms back using the eigenvectors. It requires a
 square, [diagonalizable](glossary.md#glossary-jordan) matrix. Here the [conditioning](glossary.md#glossary-conditioning) of the eigenvector
 basis also affects accuracy.

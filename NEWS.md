@@ -8,6 +8,30 @@ Requires Julia 1.12.
 
 Each entry is one line of the upgrade guide: what changed, and what to do.
 
+- Qualify the Unicode arithmetic operators with `DoubleFloats`, or use
+  `add2`, `sub2`, `mul2`, and `div2`. The legacy special-value helpers
+  and conversion macros emit deprecation warnings.
+- `GPUDouble32` real powers use a scaled three-word logarithm and
+  exponential on Float32 words.
+- Load `GenericLinearAlgebra` and `GenericSchur` for Schur-based matrix
+  operations. Load `SpecialFunctions` for the Bessel, elliptic, gamma,
+  and error functions.
+- The legacy surface no longer exports `fmod`, `sld`, `tld`, `signs`,
+  `spread`, `isnonzero`, `isnonpositive`, `isnonnegative`,
+  `isfractional`, `isnormal`, `issquare`, or `matrixfunction`.
+  Use `sum(modf(x))` to recombine the parts, `trunc(x / y)` for
+  division rounded toward zero, and `round(x, RoundFromZero)`
+  for rounding away from zero.
+- `sinpi` and `cospi` use both words during reduction. The inverse
+  circular functions retain small offsets from ±1. Complex inverse
+  functions use wider kernels in cancellation-prone regions, and
+  `acosh` follows the sign of the input's imaginary part.
+- Near ±1, Double64 `acoth` returns a finite value for a stored nonzero
+  subnormal offset on the real domain. Exact poles still return signed
+  infinity.
+- `DoubleFloats.simdmap` allocates a destination for the same batch
+  kernels used by `DoubleFloats.simdmap!`. Inspect unary admission
+  with `DoubleFloats.route(f, inputs)`.
 - `string(x)` and `print(x)` emit round-trip decimal text. The formatter
   uses more digits for a remote low word and fewer for typical Double32
   values. Decimal exchange preserves signed zero and canonicalizes an
@@ -199,6 +223,7 @@ Two local runs against 1.13.3 on Julia 1.13.3 measured these costs.
 | Double32 scalar `atanh`, `log10`, `log1p` | 1.22–1.26× | Correct narrowing after wider evaluation |
 | Double32 `<`, `isless`, comparison with Float64 | 1.35–1.54× | Exact ordering and mixed comparison |
 | Double64 `<`, `isless`, comparison with Float64 | 1.35–1.55× | Exact ordering and mixed comparison |
+| Double32 matrix product at size 16 | about 1.5× | The generic inner loop uses range-safe fused multiply-add and refines deep cancellation |
 | Double32 matrix-vector product at size 16 | 1.27× | LinearAlgebra's inner loop uses the range-safe pair addition and multiplication |
 | Double64 batch `floor` | 2.29× | Correct rounding of both words takes a guarded path that limits vectorization |
 | Double64 `parse` | 3.83× | Input-dependent precision and exact remainder conversion |

@@ -26,10 +26,10 @@
     @test mul2(x, y) == (Double64(x) * Double64(y))
     @test div2(x, y) == (Double64(x) / Double64(y))
 
-    @test x ⊕ y == (Double64(x) + Double64(y))
-    @test x ⊖ y == (Double64(x) - Double64(y))
-    @test x ⊗ y == (Double64(x) * Double64(y))
-    @test x ⊘ y == (Double64(x) / Double64(y))
+    @test DoubleFloats.:(⊕)(x, y) == (Double64(x) + Double64(y))
+    @test DoubleFloats.:(⊖)(x, y) == (Double64(x) - Double64(y))
+    @test DoubleFloats.:(⊗)(x, y) == (Double64(x) * Double64(y))
+    @test DoubleFloats.:(⊘)(x, y) == (Double64(x) / Double64(y))
 end
 
 @testset "div,rem,.." begin

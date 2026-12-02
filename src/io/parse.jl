@@ -25,12 +25,42 @@ end
 
 DoubleFloat{F}(s::AbstractString) where {F<:IEEEFloat} = parse(DoubleFloat{F}, s)
 
+"""
+    df64"decimal"
+
+Parse the decimal text as a `Double64` at macro expansion time.
+
+```jldoctest
+julia> df64"0.5" == Double64(0.5)
+true
+```
+"""
 macro df64_str(val::AbstractString)
     parse(DoubleFloat{Float64}, val)
 end
+"""
+    df32"decimal"
+
+Parse the decimal text as a `Double32` at macro expansion time.
+
+```jldoctest
+julia> df32"0.5" == Double32(0.5)
+true
+```
+"""
 macro df32_str(val::AbstractString)
     parse(DoubleFloat{Float32}, val)
 end
+"""
+    df16"decimal"
+
+Parse the decimal text as a `Double16` at macro expansion time.
+
+```jldoctest
+julia> df16"0.5" == Double16(0.5)
+true
+```
+"""
 macro df16_str(val::AbstractString)
     parse(DoubleFloat{Float16}, val)
 end
@@ -39,6 +69,11 @@ end
     gpu32"decimal"
 
 Parse a decimal literal into a `GPUDouble32` pair at macro expansion time.
+
+```jldoctest
+julia> gpu32"0.5" isa GPUDouble32
+true
+```
 """
 macro gpu32_str(val::AbstractString)
     return GPUDouble32(parse(Double32, val))

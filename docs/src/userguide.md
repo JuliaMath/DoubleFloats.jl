@@ -49,6 +49,12 @@ an existing array. For [vector batches](glossary.md#glossary-batch) try `DoubleF
 reuses a [destination](glossary.md#glossary-destination) and can use [specialized kernels](glossary.md#glossary-kernel). It returns the
 destination.
 
+Call `DoubleFloats.simdmap` when the batch should allocate its destination.
+Use `DoubleFloats.route(f, x)` to inspect which batch kernels admit a
+unary input vector.
+
+See the [API reference](api.md) for batch and route signatures.
+
 ### Evaluate a batch of angles
 
 The broadcast version produces one tuple per angle. The batch version

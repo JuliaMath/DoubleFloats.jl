@@ -176,6 +176,10 @@ function certify_series()
     @assert r^15 / 15 < power2(-75)
     @assert z^19 / factorial(big(19)) < power2(-60)
     @assert z^20 / factorial(big(20)) < power2(-65)
+    t = big(173) // 1000
+    @assert t^30 / (31 * (1 - t^2)) < power2(-77)
+    r = big(22) // 1000
+    @assert r^10 / factorial(big(10)) / (1 - r/11) < power2(-76)
     return nothing
 end
 
@@ -227,6 +231,16 @@ function generate(path::AbstractString = OUTPUT)
             emit(io, :_GPU32_EXP_ZERO, map(limits -> certified_words(limits, 3),
                 (log_zero, (Q(-150), Q(-150)), quotient_interval(log_zero, ln10))))
             emit(io, :_GPU32_EXP2_TABLE, ntuple(i -> certified_words(directed(() -> exp2(BigFloat((i-1)//16))), 2), 16))
+            emit(io, :_GPU32_POWER_TABLE, ntuple(i -> certified_words(directed(() -> exp2(BigFloat((i-1)//16))), 3), 16))
+            emit(io, :_GPU32_POWER_LOG_COEFFS, ntuple(15) do i
+                c = Q(2 // (2i-1))
+                certified_words((c, c), 3)
+            end)
+            emit(io, :_GPU32_POWER_EXP_COEFFS, ntuple(10) do i
+                k = i - 1
+                d = factorial(big(k))
+                certified_words((ln2[1]^k / d, ln2[2]^k / d), 3)
+            end)
             emit(io, :_GPU32_LOG_TABLE, ntuple(i -> certified_words(directed(() -> log(BigFloat(1+(i-1)//16))), 2), 17))
             emit(io, :_GPU32_ATAN_TABLE, ntuple(i -> certified_words(directed(() -> atan(BigFloat((i-1)//16))), 2), 17))
             emit(io, :_GPU32_EXP_COEFFS, ntuple(i -> as_pair(inv(factorial(big(i)) // big(1))), 8))

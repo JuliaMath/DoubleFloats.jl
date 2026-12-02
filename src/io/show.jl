@@ -50,8 +50,11 @@ Base.show(io::IO, ::MIME"text/plain", x::Complex{<:DoubleFloat}) = print(io, x)
     showtyped([io::IO], x)
 
 Print the constructor expression returned by `stringtyped(x)`.
+
+```jldoctest
+julia> sprint(showtyped, Double64(2)) == stringtyped(Double64(2))
+true
+```
 """
 showtyped(io::IO, x::Union{DoubleFloat,Complex{<:DoubleFloat}}) = print(io, stringtyped(x))
 showtyped(x::Union{DoubleFloat,Complex{<:DoubleFloat}}) = showtyped(Base.stdout, x)
-
-showall(x::Union{DoubleFloat,Complex{<:DoubleFloat}}) = print(Base.stdout, x)

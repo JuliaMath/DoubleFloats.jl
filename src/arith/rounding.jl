@@ -20,39 +20,6 @@ Base.round(x::DoubleFloat{T}, ::RoundingMode{:NearestTiesAway}) where {T<:IEEEFl
 Base.round(x::DoubleFloat{T}, ::RoundingMode{:NearestTiesUp}) where {T<:IEEEFloat} =
     unsafe_double(T, round_up_w(HI(x), LO(x))...)
 
-"""
-     spread(x)
-the nearest integer to x, away from zero
-spread complements trunc()
-"""
-spread(x::DoubleFloat) = signbit(HI(x)) ? floor(x) : ceil(x)
-
-function spread(x::T) where {T<:IEEEFloat}
-    (!isfinite(x) || isinteger(x)) && return x
-    return trunc(x + sign(x))
-end
-
-"""
-    tld(x, y)
-Truncate the result of x/y.
-"""
-tld(x::T, y::T) where {T<:IEEEFloat} = trunc(x/y)
-
-"""
-    sld(x, y)
-Spread the result of x/y.
-"""
-sld
-sld(x::T, y::T) where {T<:IEEEFloat} = spread(x/y)
-
-tld(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = trunc(x / y)
-sld(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = spread(x / y)
-
-tld(x::DoubleFloat, y::IEEEFloat) = trunc(x / y)
-tld(x::IEEEFloat, y::DoubleFloat) = trunc(x / y)
-sld(x::DoubleFloat, y::IEEEFloat) = spread(x / y)
-sld(x::IEEEFloat, y::DoubleFloat) = spread(x / y)
-
 Base.floor(::Type{I}, x::DoubleFloat) where {I<:Integer} = _toint(I, floor(x))
 Base.ceil(::Type{I}, x::DoubleFloat) where {I<:Integer} = _toint(I, ceil(x))
 Base.trunc(::Type{I}, x::DoubleFloat) where {I<:Integer} = _toint(I, trunc(x))

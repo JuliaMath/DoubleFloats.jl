@@ -106,11 +106,19 @@ DoubleFloat(x::Int16) = DoubleFloat{Float16}(x)
 function DoubleFloat{F}(x::BigFloat) where {F<:IEEEFloat}
     hi = F(x, RoundNearest)
     isfinite(hi) || return unsafe_double(F, hi, zero(F))
-    # The subtraction is exact at the argument's precision. Round the
-    # MPFR remainder directly so conversion retains the least subnormal.
-    remainder() = F(x - hi, RoundNearest)
-    p = precision(x)
-    lo = p <= precision(BigFloat) ? remainder() : setprecision(remainder, BigFloat, p)
+    # Subtract at the input precision and round the exact residual to
+    # the low word. Allocate one MPFR result with explicit precision.
+    remainder = BigFloat(; precision = precision(x))
+    head = if F === Float32 && issubnormal(hi)
+        bits = reinterpret(UInt32, hi) & 0x007fffff
+        copysign(ldexp(Float64(bits), -149), hi)
+    else
+        Float64(hi)
+    end
+    ccall((:mpfr_sub_d, Base.MPFR.libmpfr), Cint,
+        (Ref{BigFloat}, Ref{BigFloat}, Cdouble, Base.MPFR.MPFRRoundingMode),
+        remainder, x, head, Base.MPFR.MPFRRoundNearest)
+    lo = F(remainder, RoundNearest)
     return _nearest_pair(F, hi, lo)
 end
 

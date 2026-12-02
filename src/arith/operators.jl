@@ -18,7 +18,7 @@ end
 # finite fast path in inv_db_db applies throughout the window.
 @inline _batch_inv_range(x) = _batch_abs_bounded(x, 0x1p-256, 0x1p256)
 
-_batch_kernel(::typeof(inv), ::Type{Double64}, ::Type{Double64}) = _BatchKernel(_batch_inv_range, _batch_inv)
+routes(::typeof(inv), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _BatchKernel(_batch_inv_range, _batch_inv)
 
 # --- two words in, DoubleFloat out -----------------------------------------
 
@@ -130,7 +130,27 @@ end
 
 Base.inv(x::DoubleFloat{T}) where {T<:IEEEFloat} = inv_db_db(x)
 
+"""
+    square(x)
+
+Compute the square of `x`.
+
+```jldoctest
+julia> square(Double64(3)) == Double64(9)
+true
+```
+"""
 square(x::DoubleFloat{T}) where {T<:IEEEFloat} = square_db_db(x)
+"""
+    cube(x)
+
+Compute the cube of `x`.
+
+```jldoctest
+julia> cube(Double64(-2)) == Double64(-8)
+true
+```
+"""
 cube(x::DoubleFloat{T}) where {T<:IEEEFloat} = cube_db_db(x)
 
 Base.abs2(x::DoubleFloat{T}) where {T<:IEEEFloat} = square(x)
@@ -161,6 +181,11 @@ Base.cbrt(x::DoubleFloat{T}) where {T<:IEEEFloat} = cbrt_db_db(x)
 
 Add `x` and `y` as if they are `DoubleFloat{T}` numbers. This is more
 efficient as first converting to `DoubleFloat{T}` and then adding.
+
+```jldoctest
+julia> add2(4.0, 2.0) == Double64(6)
+true
+```
 """
 add2(x::T, y::T) where {T<:IEEEFloat} = add_fpfp_db(x, y)
 
@@ -170,6 +195,11 @@ add2(x::T, y::T) where {T<:IEEEFloat} = add_fpfp_db(x, y)
 Add `x` and `y` as if they are `DoubleFloat{T}` numbers. This is more
 efficient as first converting to `DoubleFloat{T}` and then adding.
 This is the inline version of [`add2`](@ref) and written as ``\\oplus``.
+
+```jldoctest
+julia> (DoubleFloats.:(⊕)(4.0, 2.0)) == Double64(6)
+true
+```
 """
 ⊕(x::T, y::T) where {T<:IEEEFloat} = add2(x, y)
 
@@ -178,6 +208,11 @@ This is the inline version of [`add2`](@ref) and written as ``\\oplus``.
 
 Subtract `x` and `y` as if they are `DoubleFloat{T}` numbers. This is more
 efficient as first converting to `DoubleFloat{T}` and then subtracting.
+
+```jldoctest
+julia> sub2(4.0, 2.0) == Double64(2)
+true
+```
 """
 sub2(x::T, y::T) where {T<:IEEEFloat} = sub_fpfp_db(x, y)
 
@@ -187,6 +222,11 @@ sub2(x::T, y::T) where {T<:IEEEFloat} = sub_fpfp_db(x, y)
 Subtract `x` and `y` as if they are `DoubleFloat{T}` numbers. This is more
 efficient as first converting to `DoubleFloat{T}` and then subtracting.
 This is the inline version of [`sub2`](@ref) and written as `\\ominus`.
+
+```jldoctest
+julia> (DoubleFloats.:(⊖)(4.0, 2.0)) == Double64(2)
+true
+```
 """
 ⊖(x::T, y::T) where {T<:IEEEFloat} = sub2(x, y)
 
@@ -195,6 +235,11 @@ This is the inline version of [`sub2`](@ref) and written as `\\ominus`.
 
 Multiply `x` and `y` as if they are `DoubleFloat{T}` numbers. This is more
 efficient as first converting to `DoubleFloat{T}` and then multiplying.
+
+```jldoctest
+julia> mul2(4.0, 2.0) == Double64(8)
+true
+```
 """
 mul2(x::T, y::T) where {T<:IEEEFloat} = mul_fpfp_db(x, y)
 
@@ -204,14 +249,24 @@ mul2(x::T, y::T) where {T<:IEEEFloat} = mul_fpfp_db(x, y)
 Multiply `x` and `y` as if they are `DoubleFloat{T}` numbers. This is more
 efficient as first converting to `DoubleFloat{T}` and then multiplying.
 This is the inline version of [`mul2`](@ref) and written as `\\otimes`.
+
+```jldoctest
+julia> (DoubleFloats.:(⊗)(4.0, 2.0)) == Double64(8)
+true
+```
 """
 ⊗(x::T, y::T) where {T<:IEEEFloat} = mul2(x, y)
 
 """
-    div(x::T, y::T) where {T<:IEEEFloat}
+    div2(x::T, y::T) where {T<:IEEEFloat}
 
 Divide `x` and `y` as if they are `DoubleFloat{T}` numbers. This is more
 efficient as first converting to `DoubleFloat{T}` and then dividing.
+
+```jldoctest
+julia> div2(4.0, 2.0) == Double64(2)
+true
+```
 """
 div2(x::T, y::T) where {T<:IEEEFloat} = dvi_fpfp_db(x, y)
 
@@ -221,6 +276,11 @@ div2(x::T, y::T) where {T<:IEEEFloat} = dvi_fpfp_db(x, y)
 Divide `x` and `y` as if they are `DoubleFloat{T}` numbers. This is more
 efficient as first converting to `DoubleFloat{T}` and then dividing.
 This is the inline version of [`div2`](@ref) and written as ``\\oslash``.
+
+```jldoctest
+julia> (DoubleFloats.:(⊘)(4.0, 2.0)) == Double64(2)
+true
+```
 """
 ⊘(x::T, y::T) where {T<:IEEEFloat} = div2(x, y)
 

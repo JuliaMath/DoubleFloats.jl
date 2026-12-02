@@ -3,7 +3,7 @@
 using Aqua, ExplicitImports, JET
 
 # Non-public dependencies and the behavior that exercises them:
-# - decompose, BitInteger64: conformance construction, comparison, and conversion
+# - decompose, BitInteger, BitInteger64: conformance construction, comparison, and conversion
 # - lerpi: exact range interpolation below
 # - _precision_with_base_2, IEEEFloat: conformance and word suites at all widths
 # - _cpow: complex powers in the golden corpus
@@ -18,16 +18,33 @@ using Aqua, ExplicitImports, JET
 # - Algorithm, QRIteration, RealHermSymComplexHerm, eigsortby: eigen tests
 # - AdjointQ, LQPackedQ, QRPackedQ: matrix function and Sylvester tests
 # - floatmin2: Givens rotations in the eigensolver tests
+# - promote_op: infer the allocating batch result without evaluating a lane
+# - Cartesian: unroll the fixed-width trigonometric limb arithmetic
+# - Experimental, register_error_hint: optional linear algebra dependency hints
 # - tofloat: Printf tests for all three widths
 const NONPUBLIC_QUALIFIED_NAMES = (
-    :AdjointQ, :Algorithm, :BitInteger64, :CloseOpen01, :Intrinsics, :LQPackedQ,
+    :AdjointQ, :Algorithm, :BitInteger, :BitInteger64, :Cartesian, :CloseOpen01, :Experimental, :Intrinsics, :LQPackedQ,
     :MPFR, :MPFRRoundDown, :MPFRRoundNearest, :MPFRRoundUp, :MPFRRoundingMode,
     :Math, :QRIteration, :QRPackedQ, :RealHermSymComplexHerm, :_cpow,
     :_precision_with_base_2, :decompose, :eigsortby, :exponent_bias, :exponent_mask,
     :floatmin2, :inferencebarrier, :lerpi, :libmpfr, :mightalias, :setindex,
-    :significand_bits, :throw_complex_domainerror, :tofloat,
+    :promote_op, :register_error_hint, :significand_bits, :throw_complex_domainerror, :tofloat,
 )
-const NONPUBLIC_IMPORTS = (:IEEEFloat,)
+# The extensions share the core matrix and Float128 conversion kernels.
+const NONPUBLIC_IMPORTS = (
+    :IEEEFloat, :Double16Float128, :Double32Float128, :Double64Float128,
+    :_DFRC, :_DFmat, :_herm_eigen, :_log_uppertri, :_mat_packable,
+    :_matlog_schur, :_matsqrt_schur, :_sqrt_uppertri, :_strip_imag_dust, :_sylvester_schur, :_sylvester_uppertri!,
+    :issquare, :matrixfunction,
+)
+
+@testset "Retired legacy exports" begin
+    private = (:isnonzero, :issquare, :matrixfunction)
+    removed = (:fmod, :sld, :tld, :signs, :spread, :isnonpositive, :isnonnegative, :isfractional, :isnormal)
+    @test all(n -> !Base.ispublic(DoubleFloats, n), (private..., removed...))
+    @test all(n -> isdefined(DoubleFloats, n), private)
+    @test all(n -> !isdefined(DoubleFloats, n), removed)
+end
 
 @testset "method ambiguities" begin
     @test isempty(Test.detect_ambiguities(DoubleFloats))

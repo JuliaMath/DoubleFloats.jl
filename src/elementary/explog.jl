@@ -471,16 +471,14 @@ const _DF64or32 = Union{Float64,Float32}
 
 # Keep the public zero case exact and skip conversion and reduction.
 
-function Base.exp2(x::DoubleFloat{T}) where {T<:_DF64or32}
+function _exp2_host(x::DoubleFloat{T}) where {T<:_DF64or32}
     iszero(x) && return one(DoubleFloat{T})
     input = HILO(x)
-    if T === Float32
-        y = _double32_exact(exp2, input...)
-        y === nothing || return _double32_split(exp2(y))
-    end
     p = T === Float64 && _exp2_fine_range(input[1]) ? _exp2_fine(input) : _exp2_clamped(input, zero(T), exp2, input)
     return unsafe_double(T, p[1], p[2])
 end
+
+Base.exp2(x::Double64) = _exp2_host(x)
 
 function Base.exp(x::DoubleFloat{T}) where {T<:_DF64or32}
     iszero(x) && return one(DoubleFloat{T})
@@ -493,23 +491,6 @@ function Base.exp(x::DoubleFloat{T}) where {T<:_DF64or32}
     return unsafe_double(T, p[1], p[2])
 end
 
-function Base.exp(x::Double32)
-    h, l = HILO(x)
-    y = _double32_exact(exp, h, l)
-    y === nothing || return _double32_split(exp(y))
-    # Above -87 the result is normal in Float32. Preserve the promoted
-    # method except in the low band, where rounding must target Float32.
-    if h <= -87.0f0
-        input = (h, l)
-        y1, y2, y3 = _mf_mul3(input, _log2_e3(Float32))
-        if y1 <= _exp2_min(Float32)
-            p = _exp2_clamped((y1, y2), y3, exp, input)
-            return unsafe_double(Float32, p[1], p[2])
-        end
-    end
-    return Double32(exp(Double64(x)))
-end
-
 function Base.exp10(x::DoubleFloat{T}) where {T<:_DF64or32}
     iszero(x) && return one(DoubleFloat{T})
     input = HILO(x)
@@ -517,11 +498,6 @@ function Base.exp10(x::DoubleFloat{T}) where {T<:_DF64or32}
     p = _exp2_clamped((y1, y2), y3, exp10, input)
     return unsafe_double(T, p[1], p[2])
 end
-
-# templated.jl promotes exp/expm1/log/log1p/log2/log10 for Double16, but
-# exp2/exp10 are not in its list — cover them here the same way
-Base.exp2(x::Double16) = Double16(exp2(Double64(x)))
-Base.exp10(x::Double16) = Double16(exp10(Double64(x)))
 
 ## 4. The `log2` / `log` / `log10` family
 
@@ -844,10 +820,10 @@ end
 @inline _batch_exp(x) = unsafe_double(Float64, _exp_fine(HILO(x))...)
 @inline _batch_exp10(x) = _batch_converted_exp(x, _log2_10_3(Float64))
 
-_batch_kernel(::typeof(exp2), ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(exp2), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
     _BatchRepair(_BatchKernel(_batch_exp2_range, _batch_exp2), Double64(1.0))
-_batch_kernel(::typeof(exp), ::Type{Double64}, ::Type{Double64}) = _BatchKernel(_batch_exp_range, _batch_exp)
-_batch_kernel(::typeof(exp10), ::Type{Double64}, ::Type{Double64}) = _BatchKernel(_batch_exp10_range, _batch_exp10)
+routes(::typeof(exp), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _BatchKernel(_batch_exp_range, _batch_exp)
+routes(::typeof(exp10), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _BatchKernel(_batch_exp10_range, _batch_exp10)
 
 # The branch is selected by the head in the scalar kernel. Above the
 # tiny cutoff, table normalization uses the same low-word exponent guards
@@ -863,11 +839,11 @@ _batch_kernel(::typeof(exp10), ::Type{Double64}, ::Type{Double64}) = _BatchKerne
 @inline _batch_log_table(x) = unsafe_double(Float64, _log_fine_table(HILO(x), Val(false))...)
 @inline _batch_log10_table(x) = unsafe_double(Float64, mul_pair_core(_log2_table(HILO(x), 0), _log10_2(Float64))...)
 
-_batch_kernel(::typeof(log2), ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(log2), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
     (_BatchKernel(_batch_log_direct_range, _batch_log2_direct), _BatchKernel(_batch_log_fine_range, _batch_log2_table))
-_batch_kernel(::typeof(log), ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(log), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
     (_BatchKernel(_batch_log_direct_range, _batch_log_direct), _BatchKernel(_batch_log_fine_range, _batch_log_table))
-_batch_kernel(::typeof(log10), ::Type{Double64}, ::Type{Double64}) = (
+routes(::typeof(log10), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = (
     _BatchKernel(_batch_log_direct_range, _batch_log10_direct),
     _BatchKernel(_batch_log_table_range, _batch_log10_table),
 )
@@ -877,7 +853,7 @@ _batch_kernel(::typeof(log10), ::Type{Double64}, ::Type{Double64}) = (
     dh, dl = two_sum_(h, 2.0)
     return unsafe_double(Float64, _log_near_regular(h, l, dh, dl, l, _LOG_FINE_COEFFS)...)
 end
-_batch_kernel(::typeof(log1p), ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(log1p), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
     _BatchKernel(x -> _batch_bounded(x, 0.005, 0.05), _batch_log1p)
 
 # This band has n = 0 in the scalar offset reduction.
@@ -893,7 +869,7 @@ end
 # Repair isolated alternate regimes in an otherwise ordinary block.
 # The shared repair guard only admits finite normalized heads on [-128,128],
 # where scalar expm1 and the exact Double64 assignment cannot throw.
-_batch_kernel(::typeof(expm1), ::Type{Double64}, ::Type{Double64}) = _BatchAlternatives(
+routes(::typeof(expm1), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _BatchAlternatives(
     _BatchKernel(_batch_expm1_series_range, _batch_expm1_series),
     _BatchAlternatives(
         _BatchKernel(_batch_expm1_central_range, _batch_expm1_central),
@@ -909,12 +885,12 @@ _batch_kernel(::typeof(expm1), ::Type{Double64}, ::Type{Double64}) = _BatchAlter
 end
 
 # Test the scalar exponent once. Varying integer exponents use scalar power.
-@inline _batch_kernel(::typeof(^), ::Type{Double64}, ::Type{Double64}, n::Int) =
-    n == 5 ? _BatchKernel(_batch_pow5_range, _batch_pow5) : nothing
+@inline routes(::typeof(^), ::Type{Double64}, call::_BatchCall{Double64,Int}) =
+    call.exponent == 5 ? _BatchKernel(_batch_pow5_range, _batch_pow5) : nothing
 
 # 0.2*log(1.1) < y*log(x) < 0.9*log(1.5), with ample room for
 # two-limb corrections. The exponent cannot take the integer branch.
 @inline _batch_pow_range(x, y) = _batch_bounded(x, 1.1, 1.5) & _batch_bounded(y, 0.2, 0.9)
 @inline _batch_pow(x, y) = _batch_exp(unsafe_double(Float64, mul_pair_core(HILO(y), HILO(_batch_log_table(x)))...))
-_batch_kernel(::typeof(^), ::Type{Double64}, ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(^), ::Type{Double64}, ::_BatchCall{Double64,Double64}) =
     _BatchKernel(_batch_pow_range, _batch_pow)

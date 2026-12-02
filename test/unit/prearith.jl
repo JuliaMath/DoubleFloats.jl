@@ -26,7 +26,6 @@
     @test ulp(T) === T(ulp(one(T)))
     # @test ldexp(significand(val), exponent(val)) == val
 
-    @test signs(val) == (sign(HI(val)), sign(LO(val)))
     @test sign(val) === T(1)
     @test sign(negval) === T(-1)
 end
@@ -57,18 +56,6 @@ end
         @test 3 == @eval round($I, $T(pi), RoundDown)
         @test 3 == @eval round($I, $T(pi), RoundToZero)
     end
-end
-
-@testset "spread $T" for T in (Double16, Double32, Double64)
-    @test 4 == @eval spread($T(pi))
-end
-
-@testset "sld $T" for T in (Double16, Double32, Double64)
-    @test 7.0 == @eval sld($T(pi), 0.5)
-end
-
-@testset "tld $T" for T in (Double16, Double32, Double64)
-    @test 6.0 == @eval tld($T(pi), 0.5)
 end
 
 @testset "#176" begin

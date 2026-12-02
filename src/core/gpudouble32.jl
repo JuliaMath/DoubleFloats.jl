@@ -93,7 +93,7 @@ Base.typemin(::Type{GPUDouble32}) = GPUDouble32(-Inf32)
 Base.typemax(::Type{GPUDouble32}) = GPUDouble32(Inf32)
 floatmin_full(::Type{GPUDouble32}, mode::Symbol = :gradual) = GPUDouble32(_full_floor(Float32, mode))
 
-@inline Base.:(-)(x::GPUDouble32) = pack(GPUDouble32, (-HI(x), ifelse(iszero(LO(x)), LO(x), -LO(x))))
+@inline Base.:(-)(x::GPUDouble32) = pack(GPUDouble32, (-HI(x), _negate_low_word(LO(x))))
 @inline Base.abs(x::GPUDouble32) = ifelse(signbit(x) & !isnan(x), -x, x)
 @inline Base.copysign(x::GPUDouble32, y::GPUDouble32) = ifelse(signbit(x) == signbit(y), x, -x)
 @inline Base.:(==)(x::GPUDouble32, y::GPUDouble32) = (HI(x) == HI(y)) & (LO(x) == LO(y))

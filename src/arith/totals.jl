@@ -328,10 +328,10 @@ end
 @inline frexp_g(h::F, l::F) where {F<:IEEEFloat} = frexp_w(h, l)
 
 @inline function sqrt_w(h::F, l::F) where {F<:IEEEFloat}
+    (_small(F) <= h) & (h < F(Inf)) && return _sqrt_normalized((h, l), sqrt)
     h < zero(F) && return F(NaN), zero(F)
     isfinite(h) && !iszero(h) || return h, zero(F)
-    h < _small(F) && return _sqrt_rescaled(h, l)
-    return _sqrt_normalized((h, l), sqrt)
+    return _sqrt_rescaled(h, l)
 end
 
 @noinline function _sqrt_rescaled(h::F, l::F) where {F<:IEEEFloat}

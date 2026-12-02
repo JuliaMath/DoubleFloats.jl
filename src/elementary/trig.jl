@@ -142,7 +142,7 @@ end
 @inline function sin_kernel(x::DoubleFloat{T}) where {T<:IEEEFloat}
     signbit(x) && return -sin(abs(x))
     iszero(x) && return zero(typeof(x))
-    !isfinite(x) && return nan(typeof(x))
+    !isfinite(x) && return _special_value(typeof(x), NaN)
     if x >= twopi
         x = mod2pi(x)
     end
@@ -165,7 +165,7 @@ end
 @inline function cos_kernel(x::DoubleFloat{T}) where {T<:IEEEFloat}
     signbit(x) && return cos(abs(x))
     iszero(x) && return one(typeof(x))
-    !isfinite(x) && return nan(typeof(x))
+    !isfinite(x) && return _special_value(typeof(x), NaN)
     if x >= twopi
         x = mod2pi(x)
     end
@@ -207,7 +207,7 @@ end
 # cos.  (Folding twice -- x-π then -π/2 -- would round the intermediate
 # to two words and destroy the small remainder.)
 @inline function sincos_kernel(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    !isfinite(x) && return nan(typeof(x)), nan(typeof(x))
+    !isfinite(x) && return _special_value(typeof(x), NaN), _special_value(typeof(x), NaN)
     q = unsafe_trunc(Int, _trig_quadrant_value(HI(x)))   # round(x/(π/2))
     if q == 0
         return sincos_quadrant(x)
@@ -227,72 +227,189 @@ end
 
 function Base.cos(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    isinf(x) && throw(DomainError(x, "cos(x) is defined only for finite x"))
-    if T === Float64 && abs(x.hi) < 6.28125
-        ax = abs(x)
-        HI(ax) <= _trig_taylor_cutoff && return cos_taylor(ax)
-        return sincos_kernel(ax)[2]
-    end
-    return abs(x.hi) < 6.28125 ? cos_kernel(x) : DoubleFloat{T}(cos(Quadmath.Float128(x)))
+    _trig_domain(x, "cos(x) is defined only for finite x")
+    return _inside_circle(x) ? cos_kernel(x) : DoubleFloat{T}(cos(Float128(x)))
 end
 
 function Base.sin(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
-    isinf(x) && throw(DomainError(x, "sin(x) is defined only for finite x"))
-    if T === Float64 && abs(x.hi) < 6.28125
-        HI(abs(x)) <= _trig_taylor_cutoff && return sin_taylor(x)
-        s = sincos_kernel(abs(x))[1]
-        return signbit(x) ? -s : s
+    _trig_domain(x, "sin(x) is defined only for finite x")
+    return _inside_circle(x) ? sin_kernel(x) : DoubleFloat{T}(sin(Float128(x)))
+end
+
+for (op, symbol) in ((sin, :mpfr_sin), (cos, :mpfr_cos), (tan, :mpfr_tan))
+    @eval @noinline function _trig_mpfr(::typeof($op), x::Double64)
+        h, l = HILO(x)
+        # Include every bit of a widely separated input pair.
+        p = iszero(l) ? 256 : max(256, exponent(abs(h)) - exponent(abs(l)) + 64)
+        a = BigFloat(h, RoundNearest; precision = p)
+        b = BigFloat(l, RoundNearest; precision = p)
+        value = BigFloat(; precision = p)
+        rnd = Base.MPFR.MPFRRoundNearest
+        _exp_mpfr_add!(value, a, b, rnd)
+        ccall(
+            ($(QuoteNode(symbol)), Base.MPFR.libmpfr),
+            Cint,
+            (Ref{BigFloat}, Ref{BigFloat}, Base.MPFR.MPFRRoundingMode),
+            value,
+            value,
+            rnd,
+        )
+        hi = Float64(value)
+        isfinite(hi) || return Double64(hi)
+        _exp_mpfr_add!(value, value, BigFloat(-hi, RoundNearest; precision = p), rnd)
+        return unsafe_double(Float64, hi, Float64(value))
     end
-    return abs(x.hi) < 6.28125 ? sin_kernel(x) : DoubleFloat{T}(sin(Quadmath.Float128(x)))
 end
 
-@noinline function _tan_mpfr(x::Double64)
-    h, l = HILO(x)
-    # Include every bit of a widely separated input pair. MPFR performs
-    # the range reduction on the sum before rounding the tangent.
-    p = max(256, exponent(abs(h)) - exponent(abs(l)) + 64)
-    a = BigFloat(h, RoundNearest; precision = p)
-    b = BigFloat(l, RoundNearest; precision = p)
-    value = BigFloat(; precision = p)
-    rnd = Base.MPFR.MPFRRoundNearest
-    _exp_mpfr_add!(value, a, b, rnd)
-    ccall(
-        (:mpfr_tan, Base.MPFR.libmpfr),
-        Cint,
-        (Ref{BigFloat}, Ref{BigFloat}, Base.MPFR.MPFRRoundingMode),
-        value,
-        value,
-        rnd,
-    )
-    hi = Float64(value)
-    isfinite(hi) || return Double64(hi)
-    _exp_mpfr_add!(value, value, BigFloat(-hi, RoundNearest; precision = p), rnd)
-    return unsafe_double(Float64, hi, Float64(value))
-end
-
-@inline function _tan_wide(x::Double64)
+@inline function _trig_wide(op, x::Double64)
     h, l = HILO(x)
     hi = Float128(h)
     lo = Float128(l)
     q = hi + lo
     # For a normalized input the subtraction is exact by Sterbenz.
-    return q - hi == lo ? Double64(tan(q)) : _tan_mpfr(x)
+    return q - hi == lo ? Double64(op(q)) : _trig_mpfr(op, x)
 end
 
-function Base.tan(x::Double64)
+const _TRIG_CIRCULAR_LIMIT = 6.28125
+const _TRIG_ROOT_LIMIT = 0x1p-45
+@inline _inside_circle(x) = abs(HI(x)) < _TRIG_CIRCULAR_LIMIT
+@inline _trig_taylor_admits(x) = abs(HI(x)) <= _trig_taylor_cutoff
+@inline _tan_local_admits(x) = abs(HI(x)) <= 0.5
+@inline _tan_circular_admits(s, c) = abs(HI(c)) >= 0.1 && abs(HI(s)) >= _TRIG_ROOT_LIMIT
+
+@inline _cos_taylor_positive(x) = cos_taylor(abs(x))
+# The error in the stored multiple of π/2 becomes significant relative
+# to a tiny remainder. Reevaluate that component from the original pair.
+@inline _trig_root(op, y, x) = abs(HI(y)) < _TRIG_ROOT_LIMIT ? _trig_wide(op, x) : y
+
+@inline function _cos_circular(x)
+    ax = abs(x)
+    return _trig_root(cos, last(sincos_kernel(ax)), ax)
+end
+
+@inline function _sin_circular(x)
+    ax = abs(x)
+    s = _trig_root(sin, first(sincos_kernel(ax)), ax)
+    return signbit(x) ? -s : s
+end
+
+@inline function _sincos_circular(x)
+    ax = abs(x)
+    s, c = sincos_kernel(ax)
+    abs(HI(x)) > _trig_taylor_cutoff && (s = _trig_root(sin, s, ax))
+    c = _trig_root(cos, c, ax)
+    return (signbit(x) ? -s : s), c
+end
+
+@inline function _trig_domain(x, message)
+    isinf(x) && throw(DomainError(x, message))
+    return nothing
+end
+
+struct _TrigWide{F}
+    operation::F
+end
+
+@inline function (k::_TrigWide)(x::Double64)
     isnan(x) && return x
-    isinf(x) && throw(DomainError(x, "tan(x) is defined only for finite x"))
-    abs(HI(x)) <= 0.5 && return _tan_local(x)
-    if abs(HI(x)) < 6.28125
-        # Extremely small reduced sine or cosine needs a more accurate
-        # argument reduction than the circular pair supplies here.
+    _trig_domain(x, k.operation === sin ? "sin(x) is defined only for finite x" : "cos(x) is defined only for finite x")
+    return _trig_wide(k.operation, x)
+end
+
+@inline function _sincos_wide(x)
+    isnan(x) && return x, x
+    _trig_domain(x, "sincos(x) is defined only for finite x")
+    return sin(x), cos(x)
+end
+
+@inline function _tan_wide_checked(x)
+    isnan(x) && return x
+    _trig_domain(x, "tan(x) is defined only for finite x")
+    return _trig_wide(tan, x)
+end
+
+@inline function _tan_circle_admits(x)
+    _inside_circle(x) || return false
+    return _tan_circular_admits(sincos_kernel(abs(x))...)
+end
+
+@inline function _tan_circular_ratio(x, s, c)
+    t = s / c
+    return signbit(x) ? -t : t
+end
+
+@inline _tan_circular(x) = _tan_circular_ratio(x, sincos_kernel(abs(x))...)
+@inline _cot_pole_admits(x) = isfinite(x) && _cot_pole_admits(x, tan(x))
+
+@inline function _cot_pole_admits(x, t)
+    cutoff = eps(one(x))
+    # The coarse modulus alone can report a pole for a large argument.
+    return abs(t) <= cutoff && abs(mod1pi(x)) <= cutoff
+end
+@inline _cot_pole(x::T) where {T} = T(Inf)
+@inline function _cot_reciprocal(x)
+    isnan(x) && return x
+    _trig_domain(x, "cot(x) is defined only for finite x")
+    return inv(tan(x))
+end
+
+@inline function _host_elementary_route(name, admits, kernel, valid, measured;
+        precondition = "Normalized finite argument")
+    return Route(name, admits, kernel, valid, measured, sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
+        precondition, "docs/checkpoint.md")
+end
+
+@inline function _sincos_routes(taylor, circular, wide)
+    return (
+        _host_elementary_route("Taylor kernel", _trig_taylor_admits, taylor,
+            (-_trig_taylor_cutoff, _trig_taylor_cutoff), (-_trig_taylor_cutoff, _trig_taylor_cutoff)),
+        _host_elementary_route("circle reduction", _inside_circle, circular,
+            (-_TRIG_CIRCULAR_LIMIT, _TRIG_CIRCULAR_LIMIT), (-_TRIG_CIRCULAR_LIMIT, _TRIG_CIRCULAR_LIMIT)),
+        _host_elementary_route("Float128 or MPFR argument reduction", Returns(true), wide, (-Inf, Inf), (-64.0, 64.0)),
+    )
+end
+
+@inline routes(::typeof(sin), ::Type{Double64}) = _sincos_routes(sin_taylor, _sin_circular, _TrigWide(sin))
+@inline routes(::typeof(cos), ::Type{Double64}) = _sincos_routes(_cos_taylor_positive, _cos_circular, _TrigWide(cos))
+@inline routes(::typeof(sincos), ::Type{Double64}) = (
+    _host_elementary_route("circle reduction", _inside_circle, _sincos_circular,
+        (-_TRIG_CIRCULAR_LIMIT, _TRIG_CIRCULAR_LIMIT), (-_TRIG_CIRCULAR_LIMIT, _TRIG_CIRCULAR_LIMIT)),
+    _host_elementary_route("separate sine and cosine", Returns(true), _sincos_wide, (-Inf, Inf), (-64.0, 64.0)),
+)
+@inline routes(::typeof(tan), ::Type{Double64}) = (
+    _host_elementary_route("local tangent kernel", _tan_local_admits, _tan_local, (-0.5, 0.5), (-0.5, 0.5)),
+    _host_elementary_route("sine over cosine", _tan_circle_admits, _tan_circular,
+        (-_TRIG_CIRCULAR_LIMIT, _TRIG_CIRCULAR_LIMIT), (-_TRIG_CIRCULAR_LIMIT, _TRIG_CIRCULAR_LIMIT)),
+    _host_elementary_route("Float128 or MPFR tangent", Returns(true), _tan_wide_checked, (-Inf, Inf), (-64.0, 64.0)),
+)
+@inline routes(::typeof(cot), ::Type{Double64}) = (
+    Route("pole convention", _cot_pole_admits, _cot_pole, (-Inf, Inf), (0.0, 0.0),
+        exact, forward, 0.0, false, "Existing cotangent pole convention", "docs/checkpoint.md"),
+    _host_elementary_route("reciprocal of tangent", Returns(true), _cot_reciprocal, (-Inf, Inf), (-64.0, 64.0)),
+)
+
+Base.sin(x::Double64) = evaluate(routes(sin, Double64), x)
+Base.cos(x::Double64) = evaluate(routes(cos, Double64), x)
+Base.sincos(x::Double64) = evaluate(routes(sincos, Double64), x)
+Base.sincos(x::DoubleFloat) = _sincos_wide(x)
+
+# Reuse the circular pair produced during admission.
+function Base.tan(x::Double64)
+    _tan_local_admits(x) && return _tan_local(x)
+    if _inside_circle(x)
         s, c = sincos_kernel(abs(x))
-        (abs(HI(c)) < 0.1 || abs(HI(s)) < 0x1p-45) && return _tan_wide(x)
-        t = s / c
-        return signbit(x) ? -t : t
+        _tan_circular_admits(s, c) && return _tan_circular_ratio(x, s, c)
     end
-    return _tan_wide(x)
+    return _tan_wide_checked(x)
+end
+
+# Reuse the tangent when the pole test needs it.
+function Base.cot(x::Double64)
+    isnan(x) && return x
+    _trig_domain(x, "cot(x) is defined only for finite x")
+    t = tan(x)
+    return _cot_pole_admits(x, t) ? _cot_pole(x) : inv(t)
 end
 
 function Base.cot(x::DoubleFloat{T}) where {T<:IEEEFloat}
@@ -302,53 +419,10 @@ function Base.cot(x::DoubleFloat{T}) where {T<:IEEEFloat}
     return inv(tan(x))
 end
 
-function Base.sinpi(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnan(x) && return x
-    isinf(x) && throw(DomainError(x, "sinpi(x) is defined only for finite x"))
-    return DoubleFloat{T}(sinpi(Quadmath.Float128(x)))
-end
-
-function Base.cospi(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnan(x) && return x
-    isinf(x) && throw(DomainError(x, "cospi(x) is defined only for finite x"))
-    return DoubleFloat{T}(cospi(Quadmath.Float128(x)))
-end
-
-function Base.tanpi(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnan(x) && return x
-    isinf(x) && throw(DomainError(x, "tanpi(x) is defined only for finite x"))
-    return sinpi(x)/cospi(x)
-end
-
-function Base.sincos(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnan(x) && return x, x
-    isinf(x) && throw(DomainError(x, "sincos(x) is defined only for finite x"))
-    if T === Float64 && abs(x.hi) < 6.28125
-        if signbit(x)
-            s, c = sincos_kernel(-x)
-            return -s, c
-        end
-        return sincos_kernel(x)
-    end
-    return sin(x), cos(x)
-end
-
-function Base.sincospi(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnan(x) && return x
-    isinf(x) && throw(DomainError(x, "sincospi(x) is defined only for finite x"))
-    return sinpi(x), cospi(x)
-end
-
 function Base.cis(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
     isinf(x) && throw(DomainError(x, "cis(x) is defined only for finite x"))
     return cos(x) + im*sin(x)
-end
-
-function Base.cispi(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnan(x) && return x
-    isinf(x) && throw(DomainError(x, "cis(x) is defined only for finite x"))
-    return cospi(x) + im*sinpi(x)
 end
 
 # The small-angle bands reach the Taylor pair directly. Cosine stays
@@ -383,14 +457,18 @@ for (scalar, kernel, result) in (
     (sincos, _batch_sincos_signed, Tuple{Double64,Double64}),
     (cis, _batch_cis, ComplexDF64),
 )
-    @eval _batch_kernel(::typeof($scalar), ::Type{$result}, ::Type{Double64}) = _batch_trig_kernel($scalar, $kernel)
+    @eval routes(::typeof($scalar), ::Type{Double64}, ::_BatchCall{$result,Nothing}) = _batch_trig_kernel($scalar, $kernel)
 end
 
 _batch_trig_kernel(f, kernel) = _BatchKernel(_batch_signed_trig_range, kernel)
 _batch_trig_kernel(::typeof(cot), kernel) = _BatchKernel(_batch_trig_range, kernel)
 
 @inline function _batch_circle_range(x)
-    return _batch_abs_bounded(x, 0.005, prevfloat(6.28125))
+    h = abs(HI(x))
+    guard = 2 * _TRIG_ROOT_LIMIT
+    return _batch_abs_bounded(x, 0.005, prevfloat(_TRIG_CIRCULAR_LIMIT)) &
+           (abs(h - _trig_halfpi[1]) > guard) & (abs(h - _trig_pi[1]) > guard) &
+           (abs(h - _trig_threehalfpi[1]) > guard)
 end
 
 @inline function _batch_circle_tan_range(x)
@@ -476,7 +554,7 @@ _batch_trig_kernel(::typeof(tan), kernel) = _BatchAlternatives(
 
 # Outside the direct Taylor branch the scalar sine and cosine share the
 # same circular reduction, including reflection of negative angles.
-@inline _batch_circle_cis_range(x) = _batch_abs_bounded(x, nextfloat(_trig_taylor_cutoff), prevfloat(6.28125))
+@inline _batch_circle_cis_range(x) = _batch_circle_range(x) & (abs(HI(x)) > _trig_taylor_cutoff)
 
 @inline function _batch_circle_cis(x)
     s, c = _batch_circle_pair(x, false)

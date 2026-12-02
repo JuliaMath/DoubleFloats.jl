@@ -107,13 +107,13 @@ end
 end
 
 for (scalar, kernel) in ((csch, _batch_csch), (sech, _batch_sech), (coth, _batch_coth))
-    @eval _batch_kernel(::typeof($scalar), ::Type{Double64}, ::Type{Double64}) = _BatchKernel(_batch_hyp_range, $kernel)
+    @eval routes(::typeof($scalar), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _BatchKernel(_batch_hyp_range, $kernel)
 end
 
 @inline _batch_local_hyp_range(x) = _batch_abs_bounded(x, 0.005, 1.0)
 for (scalar, local_kernel, ordinary) in
     ((sinh, _sinh_local, _batch_sinh), (cosh, _cosh_local, _batch_cosh), (tanh, _tanh_local, _batch_tanh))
-    @eval _batch_kernel(::typeof($scalar), ::Type{Double64}, ::Type{Double64}) = _BatchAlternatives(
+    @eval routes(::typeof($scalar), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _BatchAlternatives(
         _BatchKernel(_batch_local_hyp_range, $local_kernel),
         _BatchKernel(_batch_hyp_range, $ordinary),
     )
