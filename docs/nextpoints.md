@@ -4,6 +4,9 @@ The work that remains before 2.0, one task after another, from the state
 recorded in `checkpoint.md` on 2026-11-27 (branch `stage1`, head
 `d5d961a7` plus the checkpoint commit).
 
+As of 2026-12-02, the Gate 1 checks and alpha tag are recorded in the
+checkpoint. The next source task is N-13.
+
 **Ids.** `[N-01]` to `[N-45]` are labels. The order of work is the order
 of the table below; `[N-44]` and `[N-45]` were added after the others and
 sit where the table puts them. Each task
@@ -237,6 +240,10 @@ other function (`[N-45]`), and the test helper `exactbig` is provided
 Ruled 2026-11-27: exact, not a stated limit. Ledger row N11 of
 apothecary §12.
 
+- **Ruling, 2026-12-02:** Preserve native compilation. The fixed-width
+  lattice division for Double32 and Double16 and the host integer paths
+  for Double64 implement this requirement. The proposed trial quotient
+  and three-word product are superseded by exact integer division.
 - **Needs:** N-09 (the exact oracle and the pair cases it builds).
 - **Defect:** `mod` and `rem` are `x - fld(x, y) * y` and
   `x - div(x, y) * y`. Where `x / y` rounds to an integer the quotient is
@@ -247,8 +254,8 @@ apothecary §12.
   `mod(x, y)` is the pair nearest the exact `x - y * floor(x / y)`, zero
   or with the sign of `y`, magnitude below `|y|`. `div`, `fld`, `cld`,
   `divrem`, `fldmod` are the exact integer quotients as pairs, or the
-  nearest pair where the quotient exceeds `2^2p`. Special values as
-  `Base` gives for `Float64`.
+  nearest pair where the quotient exceeds `2^2p`. Special values use
+  Julia 1.13's `Float64` behavior on all supported versions.
 - **Do:**
   1. **Test first.** `arith/mod and rem are exact/*`, `arith/div, fld,
      cld are exact/*` in `test/conformance/arith.jl`, against exact

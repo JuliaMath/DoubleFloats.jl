@@ -41,9 +41,8 @@ comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
 ## Stage 1 — correctness
 
-Conformance: 383 properties, all hold; nothing is listed in
-`test/conformance/broken.txt`. The stage is done when no Stage 1 key is
-left in that file.
+Conformance: all 392 properties hold. N-44 added nine properties and
+closed their keys in `test/conformance/broken.txt`.
 
 | Item | Status | Commits | Evidence |
 |:--|:--|:--|:--|
@@ -64,14 +63,85 @@ left in that file.
 | W1.7c Macros, `csc`/`sec`, `DomainError` (step 14) | done | this commit | Four keys gone (14 left); one property added; 16 throw sites carry the value and a constant message; corpus unchanged |
 | W1.7b `rand`, `randpm` (step 13) | done | this commit | Three keys gone (11 left); two properties added: on the grid, mean and variance within five standard errors over 100,000 draws; `randn`'s loop condition parsed as `s >= (1 | iszero(s))` and is corrected; corpus unchanged |
 | W1.7a `isapprox` (step 12, first half) | done | this commit | Six keys gone (5 left, all promotion); the package's four methods deleted, `Base`'s applies (D20); one unit test relied on the silent `1e-32` absolute tolerance at `sinpi` of an integer and now states its tolerances |
-| W1.9 Aqua, ambiguities, piracy | | | |
+| W1.9 Aqua, ambiguities, piracy | done | Gate 1 series | N-01 to N-06. Five ambiguities reduced to zero. Aqua and the ExplicitImports public-name checks pass. JET passes 101 concrete signatures per pair type |
 | M0 `KernelAbstractions` weak; `test/gpu32/` environment | in part | uncommitted | Suite passes from a fresh resolve without it |
-| M1 Device probe, survey file, P-F32 harness | | | |
+| M1 Device probe, survey file, P-F32 harness | done | Gate 1 series | CPU and RTX 5090 pass all runtime assertions. The offline CUDA survey classifies 173 signatures. The host corpus tripwire passes |
 | M2 Error-free transformations with ranges; `two_sum_ord_` | done | this commit | Docstrings state the exact range of each core in both underflow modes; `test/eft32.jl` passes for `Float32`, `Float64`, `Float16`, and again in a child process with subnormals flushed; that run fails, as it should, when given the gradual ranges |
 | M3 Exact oracle, special-value table, grid keys | done for arithmetic | this commit | `test/conformance/arith.jl`: `+ - * /` on a grid of special, top-binade, and threshold-crossing operands, judged by exact rationals; `floor`, `ceil`, `trunc`, `round`. 27 properties, 17 keyed broken (56 keys in all). The special-value table for elementary functions is written with M8 |
 | Rounding on the exact pair (step 8; the rounding half of M4a) | done | this commit | New `arith/totals.jl`: `floor_w`, `ceil_w`, `trunc_w`, `round_w` and two tie rules, generic in the word type, no branch. 13 keys gone (43 left). Corpus: `floor`, `ceil`, `trunc`, `round`, and `mod`, `rem` with their mixed forms, all three types |
 | M4a Total `+ * /` | done for two pairs | this commit | `add_w`, `mul_w`, `div_w` and guarded `add_g`, `mul_g`, `div_g` in `arith/totals.jl`; operators of all three types on the guarded forms. 12 keys gone (31 left). 200,000 random operands per operation and word type: 0 NaN, 0 wrong class, guarded equal to select-only in every bit. Corpus: 2,104 signs of zero, 2,680 non-finite forms, 685 NaN to a value, 29 class corrections, 1,142 last-bit changes, all of the last in division by lifted numerators. `Double64` chains 37 to 40% faster than 1.13 |
 | M5a Integer conversion from the pair | host done with step 9 | | The device form, `Int32` from `Float32` words with no wider integer and no throw, is written with the carrier (M6) |
+
+### Gate 1 continuation (2026-12-02)
+
+- N-01 and N-02. The Base rational constructor signature and StaticArrays
+  eigensolver dispatch accounted for the five ambiguities. All three
+  `clamp` methods differ from Base on the conformance grid, so they keep
+  their behavior in `contract/clamp.jl`. The interpolation test checks
+  that the fourth point of the eleven-point range is exactly `Double64(3//10)`.
+- N-03 to N-06. Replaced `Base.uinttype`, pinned the actual non-public
+  names in the quality suite, removed two undefined exports, and made the
+  raw-word FMA kernels internal. JET exposed defects in `ulp(::Type)` and
+  the tuple form of `ldexps`. The concrete-signature suite avoids broad
+  package-analysis reports that combine different word types, plus reports
+  for unconstrained internal Printf buffer arguments. The core, contract,
+  and arithmetic type loops are gone.
+- N-07 and N-08. The KernelAbstractions CPU backend returns gradual
+  underflow for operands and results and passes all nine Boolean checks.
+  The offline SM 7.5 survey records 108 native, 26 using Float64, and 39
+  compilation failures. The RTX 5090 likewise returns gradual underflow
+  for operands and results and passes all nine Boolean checks. The
+  narrower-pair corpus tripwire passes in a fresh process.
+- N-09. All 36 gradual tests pass. The flushed run keys division residual
+  error for small Float32 and Float64 numerators (25 and 15 inputs on the
+  local CPU). Guarded and select-only results agree bit for bit. The word
+  suite found directed ties with low words larger than one half and
+  Float16 rounding past the overflow threshold. Both are corrected and
+  the existing golden corpus is unchanged.
+- N-44. The maintainer chose to preserve native CUDA compilation. The
+  exact algorithm divides integers on the representable lattice. Float32
+  and Float16 use nine and two UInt32 limbs respectively. Float64 uses
+  UInt128 for compact operands and BigInt for a wide exponent span. The
+  exact remainder is rounded within the strict magnitude bound. Special
+  values follow the Float64 convention of Julia 1.13 on all supported
+  versions. The nine new properties pass, and the 24 golden subjects
+  changed are all `mod` and `rem` signatures. The CUDA survey adds native
+  `divrem(Double32, Double32)` and `fldmod(Double32, Double32)`. The
+  CUDA runtime returns identical words to the CPU on eight exact
+  quotient and remainder cases.
+
+N-10 found 57,526 differing inputs over 209 subjects against
+`release-1.13`. The groups below partition those inputs. The
+non-finite and zero-sign differences in complex operations and arithmetic
+follow from the total word kernels and canonical non-finite forms.
+
+| Subjects affected | Inputs | Cause |
+|:--|--:|:--|
+| Comparisons | 96 | Exact ordering, including NaN, zero signs, and infinities |
+| Construction, conversion, and round trip | 57 | Exact integer conversion, narrowing, signed zero, and parsing |
+| Rounding and `modf` | 5,728 | Round the exact pair and preserve the sign of zero |
+| `mod` and `rem`, including mixed forms | 22,381 | Exact quotient and remainder |
+| Arithmetic | 2,127 | Total operations and the lifted division paths |
+| Double64 `acoth` | 569 | Word-over-pair division |
+| Double64 complex functions | 2,334 | Zero signs (701), non-finite forms (1,442), and NaN to a value (191) |
+| Other Double16 and Double32 functions | 24,234 | Normalized narrowing of wider results and inherited arithmetic changes, including 19,010 finite differences and 5,224 zero or non-finite differences |
+
+N-11 measured 19 ratios above 1.2 in two rounds against `release-1.13`.
+`NEWS.md` records the workloads and causes. A CPU tripwire on the
+Double32 matrix-vector benchmark reached neither division nor mixed
+Float64 multiplication. At size 16, substituting the former addition
+lowered the median from 1,113 to 975 ns, substituting multiplication
+lowered it to 1,032 ns, and both substitutions lowered it to 910 ns.
+Double32 LU and solve were each 1.18× the 1.13.3 timing. Restoring the
+former division reduced LU from 7.16 to 6.82 μs and solve from 8.51 to
+8.48 μs.
+
+Julia 1.13.3 passes the full suite. Julia 1.12.7 passes the host
+suite, including all 392 conformance properties, with the CPU device
+probe excluded because the local depot lacks its LLVM artifact for 1.12.
+
+Gate 1's correctness and device checks pass. The local release tag is
+`2.0.0-alpha.1`. The stacked branch targets `stage0`.
 
 ## Audit of the source (2026-11-26)
 
@@ -575,10 +645,10 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 
 ## Next
 
-`nextpoints.md` lists every remaining task in order, `[N-01]` to
-`[N-45]`, each with what it needs and what to do. The next is `[N-01]`.
+`nextpoints.md` lists the sequence and dependencies. The next source
+task is N-13, shortest round-trip text.
 
-State on 2026-11-27, branch `stage1`:
+Previous state on 2026-11-27, branch `stage1`:
 
 - Done: steps 1 to 14 of `apoth_completing.md` (in the order 1, 4, 2, 3,
   5, 6, 7, 8, 9, 10, 11, 14, 13, 12), M2, M3, M4a, the host half of M5a,

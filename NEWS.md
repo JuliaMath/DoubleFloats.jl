@@ -8,6 +8,18 @@ Requires Julia 1.12.
 
 Each entry is one line of the upgrade guide: what changed, and what to do.
 
+- The unused exports `loggamma` and `lgamma` were removed. Neither had a
+  binding in DoubleFloats.
+- Use the three-argument `fma(x, y, z)` with pair operands. The four-,
+  five-, and six-argument word kernels are now internal.
+- Pair rounding handles ties such as a negative high word with a low
+  word of `1.5` and returns a zero low word when rounding overflows.
+- `div`, `fld`, `cld`, `rem`, and `mod` derive their results from the
+  exact operands. A remainder keeps the prescribed sign and stays
+  strictly below the divisor in magnitude. `divrem` and `fldmod`
+  return two results for special values as Base does.
+- `ulp(Double64)`, `ulp(Double32)`, and `ulp(Double16)` return the
+  same spacing as `ulp` of the corresponding value one.
 - `Double64(hi, lo)`, `Double32(hi, lo)`, and `Double16(hi, lo)` return a
   normalized pair: the high word is `hi + lo` rounded to nearest. Before,
   the two words were stored as given, and a pair that was not normalized
@@ -155,3 +167,25 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
 ### Added
 
 - `DoubleFloats.isnormalized(x)`.
+- `DoubleFloats.devicecheck(backend)` probes Float32 behavior when
+  KernelAbstractions is loaded.
+
+### Performance
+
+Two local runs against 1.13.3 on Julia 1.13.3 measured these costs.
+
+| Workload | Time relative to 1.13.3 | Change |
+|:--|--:|:--|
+| Double32 batch `atanh`, `cosh`, `sinh` | 1.24–1.27× | Wider evaluation preserves both input words and rounds back to a normalized pair |
+| Double32 batch `log`, `log2`, `log10`, `log1p` | 1.35–1.42× | Correct rounding when converting the wider result |
+| Double32 scalar `atanh`, `log10`, `log1p` | 1.22–1.26× | Correct narrowing after wider evaluation |
+| Double32 `<`, `isless`, comparison with Float64 | 1.35–1.54× | Exact ordering and mixed comparison |
+| Double64 `<`, `isless`, comparison with Float64 | 1.35–1.55× | Exact ordering and mixed comparison |
+| Double32 matrix-vector product at size 16 | 1.27× | LinearAlgebra's inner loop uses the range-safe pair addition and multiplication |
+| Double64 batch `floor` | 2.29× | Correct rounding of both words takes a guarded path that limits vectorization |
+| Double64 `parse` | 3.83× | Input-dependent precision and exact remainder conversion |
+
+For small quotients, exact `mod` took 47–48 ns for Double64, 63–72 ns
+for Double32, and 54–56 ns for Double16 on the same CPU. The Double64
+fallback for operands with a wide exponent span took 1.45 μs in one
+deliberately extreme case.
