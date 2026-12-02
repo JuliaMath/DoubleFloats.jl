@@ -9,15 +9,51 @@ optional transparent method.
 
 | Check | Evidence or required result |
 |:--|:--|
-| Criterion 5, package quality | The full local Julia 1.13.3 suite passed, including Aqua, the golden corpus and 4,325,928 route checks. The standard candidate CI jobs still need to run. |
+| Criterion 5, package quality | The full local Julia 1.13.3 suite passed, including Aqua, the golden corpus and 4,325,928 route checks. All nine hosted Julia test jobs and the documentation build passed. |
 | Criterion 6, core dependencies | Only Quadmath remains as the R3 exception. Core-only load and route tests cover the extension boundary and retained preconditions. |
-| Criterion 7, host performance | All 179 shared subjects met the limits in the local two-round comparison with 1.13.3. Keep the standard CI comparison on the candidate revision. |
+| Criterion 7, host performance | All 179 shared subjects met their limits against 1.13.3 locally and in hosted CI. |
 | Criterion 9(a), compiled carrier | `test/gpu32/survey.jl --carrier` passed all 77 checked signatures offline. This uses the scope of the device-carrier ruling. The full informational survey historically includes legacy `Double32` and complex methods. |
 | Criterion 9(b), host accuracy | The carrier sweeps cover gradual and flushed underflow. N-35 used seven million cases per mode, including the overflow and zero cuts. |
-| Criterion 9(c), device identity | Run `test/gpu32/runtests.jl` on the CUDA control and save the `devicecheck` report and host/device comparison. |
-| CUDA floors | On the same control, compare add, multiply and fused multiply-add chains against 1.13.3. Require at least 4× release throughput, 90% of ordinary throughput with one zero lane per 32, and 90% of word-kernel throughput. |
+| Criterion 9(c), device identity | The CUDA probe passed. Nine reciprocal elementary comparisons differed in the low word. |
+| CUDA floors | Require 4× release throughput, 90% of ordinary throughput with one zero lane per 32, and 90% of word-kernel throughput. Fused multiply-add missed the release floor twice. Add missed the word-kernel floor in the first run and passed in the repeat. |
 
-## Evidence to collect on the CUDA control
+## Qualification results
+
+The tested candidate was `00bb1776e80c1f9f110deba452a58e0b93695228`.
+Hosted CI passed before CUDA execution on the same commit.
+[Test matrix](https://github.com/JuliaMath/DoubleFloats.jl/actions/runs/46874880731) ·
+[Documentation](https://github.com/JuliaMath/DoubleFloats.jl/actions/runs/46874880739) ·
+[Host benchmark](https://github.com/JuliaMath/DoubleFloats.jl/actions/runs/46874880749)
+
+The control was an NVIDIA GeForce RTX 5090 (SM 120), driver 615.78.08,
+CUDA.jl 6.5.1, CUDA runtime 13.4.0, and Julia 1.13.3. The 77 compiled
+carrier signatures and 12 device probe and IR checks passed. The
+arithmetic, transport, exponential and logarithmic, and remainder
+groups passed all 54 checks. The circular and hyperbolic group passed
+28 of 37 comparisons. A separate run passed the real-power word
+comparison that followed the failing group.
+
+| Functions | Input range | Low-word mismatches out of 256 per function |
+|:--|:--|:--|
+| `csch`, `sech`, `coth` | 0.01 to 16 | 90, 96, 30 |
+| `csc`, `sec`, `cot` | 0.01 to 2,048 | 85, 70, 92 |
+| `csc`, `sec`, `cot` | 2⁷⁰ to 2⁸⁰ | 93, 70, 100 |
+
+All sampled high words matched. Feeding the same sine results to
+the reciprocal kernel reproduced 85 low-word differences. All 256
+Float32 seeds matched on host and device with either `inv(h)` or
+`1f0 / h`. The division seed gave the same mismatch count.
+
+| Chain | Candidate / 1.13.3 (≥4×) | Zero-lane / ordinary (≥90%) | Candidate / word (≥90%) |
+|:--|--:|--:|--:|
+| Add | 4.45×, 6.97× | 155.4%, 105.7% | **64.4%**, 93.9% |
+| Multiply | 8.13×, 8.03× | 99.6%, 100.2% | 100.3%, 103.5% |
+| Fused multiply-add | **0.97×, 0.97×** | 92.5%, 92.2% | 99.7%, 99.7% |
+
+The table gives the first run and repeat in that order. Each used
+4,194,304 lanes and 64 operations per chain.
+
+## Reproducing the CUDA checks
 
 Use a Julia environment containing CUDA and a local checkout of
 DoubleFloats `release-1.13` at version 1.13.3 for `RELEASE_ENV`.
@@ -29,11 +65,9 @@ julia --project=test/gpu32 test/gpu32/runtests.jl
 julia benchmark/studies/gpu32/gate4.jl RELEASE_ENV test/gpu32
 ```
 
-Save the candidate commit, driver and device, package versions, probe
-results, identity counts and throughput ratios together. The CUDA
-worker stops if it cannot communicate with the driver. The local run
-reached that condition. Publish `2.0.0-beta.2` once the candidate
-passes the standard CI and the CUDA control checks. The no-Float64
-device qualification remains a release-candidate requirement.
+Gate 4 remains open pending reciprocal word identity and the CUDA
+throughput floors. Publish `2.0.0-beta.2` once the same candidate
+passes standard CI and the CUDA control checks. The no-Float64 device
+qualification remains a release-candidate requirement.
 
 [Gate 4 measurements](gate4-replacements.md) · [Release criteria](../apothecary.md#13-release-criteria)

@@ -904,10 +904,14 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
   precompile declarations. N-39 qualified the compatibility warnings
   and moved the Unicode operators from exports to the qualified API.
 - N-40 carries the explicit broadcast API under D8. The standalone
-  carrier compilation audit passed all 77 checked signatures. Gate 4
-  awaits the standard candidate CI and the CUDA control execution and
-  throughput results. The NVIDIA driver is unavailable in this
-  environment. [Closure checks](reports/gate4-closure.md)
+  carrier compilation audit passed all 77 checked signatures. On
+  candidate `00bb1776`, all nine hosted test jobs, documentation and
+  the host benchmark passed. The RTX 5090 control passed the device
+  probe and real-power word comparison. Reciprocal circular and
+  hyperbolic functions differed in the low word. CUDA fused
+  multiply-add reached 0.97× release throughput against a 4× floor
+  on both runs. Add met its word-kernel floor on the second run.
+  [Closure checks](reports/gate4-closure.md)
 
 The full Julia 1.13.3 suite passed, including the golden corpus and
 the POCL device probe with an isolated cache. All 179 shared host
@@ -917,9 +921,9 @@ route run passed 4,305,922 checks. Accuracy and timing data are in
 
 ## Next
 
-`nextpoints.md` lists the sequence and dependencies. The working tree
-still needs the CUDA control and candidate CI checks above before
-tagging `2.0.0-beta.2`.
+`nextpoints.md` lists the sequence and dependencies. Before tagging
+`2.0.0-beta.2`, resolve the CUDA word mismatches and confirm that a
+single candidate passes hosted CI and all CUDA throughput floors.
 
 Previous state on 2026-11-27, branch `stage1`:
 
