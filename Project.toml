@@ -18,6 +18,9 @@ SpecialFunctions = "276daf66-3868-5448-9aa4-cd146d93841b"
 [weakdeps]
 KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 
+[extensions]
+DoubleFloatsKernelAbstractionsExt = "KernelAbstractions"
+
 [compat]
 GenericLinearAlgebra = "0.4.1 - 0.6"
 GenericSchur = "0.5 - 0.7"

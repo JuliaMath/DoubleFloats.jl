@@ -75,6 +75,21 @@ export DoubleFloat,
     erfc,
     matrixfunction
 
+public devicecheck
+
+"""
+    devicecheck(backend)
+
+Probe the Float32 arithmetic of a KernelAbstractions backend. Load
+KernelAbstractions to use this method. The report contains Boolean checks
+for rounding, FMA, error-free transformations, square root, division,
+bit transport, 64-bit integer arithmetic, and constant table access.
+`contraction` is true when a separate product and sum stay separate.
+`underflow` reports `:gradual`, `:flush`, or `:unknown` separately for
+subnormal operands and results.
+"""
+function devicecheck end
+
 # Methods for functions of other modules are written `Base.name(...)` where
 # they are defined. Only names that are used, not extended, are brought in.
 using Base: IEEEFloat

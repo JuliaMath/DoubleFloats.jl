@@ -33,8 +33,9 @@ for op in (:+, :-, :*, :/)
 end
 for s in subjects()
     occursin("Double64", s.key) && continue
-    try s.results() catch end
+    s.results()
 end
 for (k, v) in sort(collect(SITES); by = last, rev = true)
     println(rpad(v, 8), k)
 end
+"--check" in ARGS && !isempty(SITES) && exit(1)

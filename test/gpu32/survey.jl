@@ -1,0 +1,104 @@
+# julia --project=test/gpu32 test/gpu32/survey.jl [--write]
+# Compile runtime arguments for a fixed CUDA target. This uses the CUDA
+# toolkit and LLVM's NVPTX backend and does not launch a GPU kernel.
+using CUDA, DoubleFloats, GPUCompiler, LLVM, Test
+
+include("../support/splitmix.jl")
+include("../golden/subjects.jl")
+
+function survey_kernel(out, f, args...)
+    @inbounds out[1] = f(args...)
+    return nothing
+end
+
+function survey_cases()
+    T, F, C = Double32, Float32, Complex{Double32}
+    cases = [(string(name, "(Double32)"), resolve(name), Tuple{T}) for name in UNARY]
+    append!(cases, [(string(name, "(Double32,Double32)"), resolve(name), Tuple{T,T}) for name in BINARY])
+    append!(cases, [(string(name, "(Complex{Double32})"), resolve(name), Tuple{C}) for name in COMPLEX_UNARY])
+    for name in (:cld, :div, :divrem, :fld, :fldmod, :copysign, :tld, :sld)
+        push!(cases, (string(name, "(Double32,Double32)"), resolve(name), Tuple{T,T}))
+    end
+    for name in (:+, :-, :*, :/, :(==), :<, :<=, :div, :fld, :cld, :rem, :mod)
+        for W in (F, Int32)
+            push!(cases, (string(name, "(Double32,", W, ")"), resolve(name), Tuple{T,W}))
+            push!(cases, (string(name, "(", W, ",Double32)"), resolve(name), Tuple{W,T}))
+        end
+    end
+    for name in (:round, :trunc, :floor, :ceil)
+        push!(cases, (string(name, "(Int32,Double32)"), resolve(name), Tuple{Type{Int32},T}))
+    end
+    append!(cases, [
+        ("Int32(Double32)", Int32, Tuple{T}),
+        ("Double32(Float32)", T, Tuple{F}),
+        ("Double32(Int32)", T, Tuple{Int32}),
+        ("Double32(π)", T, Tuple{typeof(π)}),
+        ("Double32(Float32,Float32)", T, Tuple{F,F}),
+        ("*(π,Double32)", *, Tuple{typeof(π),T}),
+        ("^(Double32,Int32)", ^, Tuple{T,Int32}),
+        ("ldexp(Double32,Int32)", ldexp, Tuple{T,Int32}),
+        ("frexp(Double32)", frexp, Tuple{T}),
+        ("clamp(Double32,Double32,Double32)", clamp, Tuple{T,T,T}),
+        ("fma(Double32,Double32,Double32)", fma, Tuple{T,T,T}),
+        ("muladd(Double32,Double32,Double32)", muladd, Tuple{T,T,T}),
+        ("evalpoly(Double32,NTuple{3,Double32})", evalpoly, Tuple{T,NTuple{3,T}}),
+        ("*(Complex{Double32},Complex{Double32})", *, Tuple{C,C}),
+        ("/(Complex{Double32},Complex{Double32})", /, Tuple{C,C}),
+    ])
+    return sort!(cases; by = first)
+end
+
+function device_status(f, argtypes, config)
+    # A GPU kernel cannot store the result of a host-only operation such
+    # as string or BigFloat conversion in a device array.
+    R = Core.Compiler.return_type(f, argtypes)
+    (R === Union{} || !isbitstype(R)) && return "does not compile"
+    input = Tuple{CUDA.CuDeviceArray{R,1,CUDA.AS.Global},Core.Typeof(f),argtypes.parameters...}
+    source = GPUCompiler.methodinstance(typeof(survey_kernel), input)
+    job = GPUCompiler.CompilerJob(source, config)
+    ir = try
+        GPUCompiler.compile(:llvm, job) do module_ir, _
+            string(module_ir)
+        end
+    catch err
+        (err isa GPUCompiler.InvalidIRError || err isa GPUCompiler.KernelError) || rethrow()
+        return "does not compile"
+    end
+    occursin(r"\b(fp128|x86_fp80|ppc_fp128)\b", ir) && return "does not compile"
+    return occursin(r"\bdouble\b", ir) ? "uses Float64" : "native"
+end
+
+function survey()
+    :NVPTX in LLVM.backends() || error("The CUDA survey needs LLVM's NVPTX backend")
+    target = GPUCompiler.PTXCompilerTarget(; cap = v"7.5", ptx = v"7.0")
+    params = CUDA.CUDACore.CUDACompilerParams(; sm = CUDA.CUDACore.SMVersion(v"7.5"), ptx = v"7.0")
+    config = GPUCompiler.CompilerConfig(target, params; kernel = true, validate = true)
+    return [name => device_status(f, types, config) for (name, f, types) in survey_cases()]
+end
+
+function check_survey(; write_status = false)
+    path = joinpath(@__DIR__, "status.txt")
+    results = survey()
+    if write_status
+        open(path, "w") do io
+            for (name, status) in results
+                println(io, name, '\t', status)
+            end
+        end
+        return
+    end
+    prior = Dict(Tuple(split(line, '\t'; limit = 2)) for line in eachline(path))
+    rank = Dict("does not compile" => 1, "uses Float64" => 2, "native" => 3)
+    @testset "CUDA compilation survey" begin
+        @test Set(keys(prior)) == Set(first.(results))
+        for (name, actual) in results
+            @testset "$name" begin
+                @test rank[actual] >= rank[prior[name]]
+            end
+        end
+    end
+end
+
+if abspath(PROGRAM_FILE) == @__FILE__
+    check_survey(; write_status = "--write" in ARGS)
+end
