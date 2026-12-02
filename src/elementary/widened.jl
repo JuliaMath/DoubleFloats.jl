@@ -1,8 +1,14 @@
 #   :asin, :acos, :atan, :acsc, :asec, :acot, in arctrig.jl
 
-const _DOUBLE32_WIDENED = (:atan, :tan, :sinh, :cosh, :tanh)
+const _DOUBLE32_WIDENED = (:expm1, :log, :log2, :log1p, :atan, :tan, :sinh, :cosh, :tanh)
 
 for F in (# :mod2pi, :square, :cube, :sqrt,
+    :exp,
+    :expm1,
+    :log,
+    :log1p,
+    :log2,
+    :log10,
     :sin,
     :cos,
     :tan,
@@ -24,7 +30,7 @@ for F in (# :mod2pi, :square, :cube, :sqrt,
 )
     G = :(Base.$F)
     @eval begin
-        if $(F ∉ _DOUBLE32_WIDENED)
+        if $(F !== :exp && F ∉ _DOUBLE32_WIDENED)
             $G(x::Double32) = Double32($F(Double64(x)))
         end
         $G(x::Double16) = Double16($F(Double64(x)))

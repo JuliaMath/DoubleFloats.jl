@@ -200,8 +200,6 @@ include("elementary/hyperbolic.jl")
 include("elementary/archyperbolic.jl")
 include("elementary/widened.jl")
 include("elementary/double32.jl")
-include("elementary/host_explog_routes.jl")
-include("elementary/pow.jl")
 include("elementary/complexpow.jl")
 include("elementary/complex.jl")
 

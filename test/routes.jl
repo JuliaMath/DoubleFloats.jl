@@ -40,11 +40,10 @@ function fixture(::typeof(toy), ::Type{Double64}, mode...)
 end
 
 const ARITHMETIC_OPS = (+, -, *, /, inv, sqrt, fma)
-const EXPLOG_OPS = (exp, exp2, exp10, expm1, log, log2, log10, log1p)
 const HYPERBOLIC_OPS = (sinh, cosh, tanh, csch, sech, coth)
 
 function fixture(f, ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
-    arity = f === fma ? 3 : f in (+, -, *, /, ^) ? 2 : 1
+    arity = f === fma ? 3 : f in (+, -, *, /) ? 2 : 1
     F = typeof(HI(zero(T)))
     rng = SplitMix64(0xa821 + sizeof(F))
     function operand()
@@ -52,33 +51,7 @@ function fixture(f, ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
         f ∉ (sqrt, log, log2, log10, log1p) && unitfloat!(rng) < 0.5 && (h = -h)
         return T(h, F((unitfloat!(rng) - 0.5) * Float64(eps(h)) / 2))
     end
-    inputs = if f === ^
-        [(T(1.125 + 0.35 * unitfloat!(rng)),
-            isodd(i) ? T(3) : T(0.2 + 0.7 * unitfloat!(rng))) for i in 1:20_000]
-    else
-        [ntuple(_ -> operand(), arity) for _ in 1:10_000]
-    end
-    if T === Double32 && f in EXPLOG_OPS
-        # A sparse tail defeats exact promotion even inside the head band.
-        push!(inputs, (T(F(0.75), nextfloat(zero(F))),))
-        push!(inputs, (T(F(0.03125)),))
-    end
-    if T === Double64 && f in EXPLOG_OPS
-        edges = if f === exp
-            (-675.0, 0.0, 705.0)
-        elseif f === exp2
-            (-970.0, 0.0, 1023.5)
-        elseif f in (log, log2)
-            (0x1p-600, 0x1p600)
-        elseif f === expm1
-            (-0x1p-105, 0x1p-105, 0.75, 1.0)
-        elseif f === log1p
-            (-0.125, 0.0, 0.125)
-        else
-            ()
-        end
-        append!(inputs, [(T(x),) for x in edges])
-    end
+    inputs = [ntuple(_ -> operand(), arity) for _ in 1:10_000]
     if T === Double64 && f in HYPERBOLIC_OPS
         for x in (0.0, 1.0, nextfloat(1.0), 37.5, 708.5, 709.0, 710.25)
             push!(inputs, (T(x),), (T(-x),))

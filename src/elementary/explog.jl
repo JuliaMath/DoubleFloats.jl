@@ -471,23 +471,32 @@ const _DF64or32 = Union{Float64,Float32}
 
 # Keep the public zero case exact and skip conversion and reduction.
 
-function _host_exp2(x::DoubleFloat{T}) where {T<:_DF64or32}
+function Base.exp2(x::DoubleFloat{T}) where {T<:_DF64or32}
     iszero(x) && return one(DoubleFloat{T})
     input = HILO(x)
-    p = _exp2_clamped(input, zero(T), exp2, input)
+    if T === Float32
+        y = _double32_exact(exp2, input...)
+        y === nothing || return _double32_split(exp2(y))
+    end
+    p = T === Float64 && _exp2_fine_range(input[1]) ? _exp2_fine(input) : _exp2_clamped(input, zero(T), exp2, input)
     return unsafe_double(T, p[1], p[2])
 end
 
-function _host_exp(x::DoubleFloat{T}) where {T<:_DF64or32}
+function Base.exp(x::DoubleFloat{T}) where {T<:_DF64or32}
     iszero(x) && return one(DoubleFloat{T})
     input = HILO(x)
+    if T === Float64 && _exp_fine_range(input[1])
+        return unsafe_double(Float64, _exp_fine(input)...)
+    end
     y1, y2, y3 = _mf_mul3(input, _log2_e3(T))
     p = _exp2_clamped((y1, y2), y3, exp, input)
     return unsafe_double(T, p[1], p[2])
 end
 
-function _host_exp(x::Double32)
+function Base.exp(x::Double32)
     h, l = HILO(x)
+    y = _double32_exact(exp, h, l)
+    y === nothing || return _double32_split(exp(y))
     # Above -87 the result is normal in Float32. Preserve the promoted
     # method except in the low band, where rounding must target Float32.
     if h <= -87.0f0
@@ -501,13 +510,18 @@ function _host_exp(x::Double32)
     return Double32(exp(Double64(x)))
 end
 
-function _host_exp10(x::DoubleFloat{T}) where {T<:_DF64or32}
+function Base.exp10(x::DoubleFloat{T}) where {T<:_DF64or32}
     iszero(x) && return one(DoubleFloat{T})
     input = HILO(x)
     y1, y2, y3 = _mf_mul3(input, _log2_10_3(T))
     p = _exp2_clamped((y1, y2), y3, exp10, input)
     return unsafe_double(T, p[1], p[2])
 end
+
+# templated.jl promotes exp/expm1/log/log1p/log2/log10 for Double16, but
+# exp2/exp10 are not in its list — cover them here the same way
+Base.exp2(x::Double16) = Double16(exp2(Double64(x)))
+Base.exp10(x::Double16) = Double16(exp10(Double64(x)))
 
 ## 4. The `log2` / `log` / `log10` family
 
@@ -683,30 +697,33 @@ end
     return nothing
 end
 
-function _host_log2(x::DoubleFloat{T}) where {T<:_DF64or32}
+function Base.log2(x::DoubleFloat{T}) where {T<:_DF64or32}
     t = HILO(x)
     _log_domain_check(t)
-    y = _log_special(t, _unsafe_log2(t))
+    y = T === Float64 && _log_fine_range(t[1]) ? _log_fine(t, Val(true)) : _log_special(t, _unsafe_log2(t))
     return unsafe_double(T, y[1], y[2])
 end
 
-function _host_log(x::DoubleFloat{T}) where {T<:_DF64or32}
+function Base.log(x::DoubleFloat{T}) where {T<:_DF64or32}
     t = HILO(x)
     _log_domain_check(t)
-    y = _log_special(t, mul_pair_core(_unsafe_log2(t), _ln_2(T)))
+    y =
+        T === Float64 && _log_fine_range(t[1]) ? _log_fine(t, Val(false)) :
+        _log_special(t, mul_pair_core(_unsafe_log2(t), _ln_2(T)))
     return unsafe_double(T, y[1], y[2])
 end
 
-function _host_log10(x::DoubleFloat{T}) where {T<:_DF64or32}
+function Base.log10(x::DoubleFloat{T}) where {T<:_DF64or32}
     t = HILO(x)
     _log_domain_check(t)
     y = _log_special(t, mul_pair_core(_unsafe_log2(t), _log10_2(T)))
     return unsafe_double(T, y[1], y[2])
 end
 
-function _host_log1p(x::DoubleFloat{T}) where {T<:_DF64or32}
+function Base.log1p(x::DoubleFloat{T}) where {T<:_DF64or32}
     u = HI(x)
     (isnan(u) | iszero(u)) && return x
+    T === Float64 && abs(u) <= 0.125 && return _log1p_near(x)
     if -T(0.0625) < u < T(0.0625)
         return _log1p_direct(x)
     end
@@ -733,7 +750,29 @@ for (T, prec, nterms) in ((Float64, 160, 12), (Float32, 80, 8))
     @eval @inline _expm1_coeffs(::Type{$T}) = $coeffs
 end
 
-@inline _host_expm1(x::Double64) = exp(x) - one(x)
+## 5. Powers
+
+function Base.:(^)(r::DoubleFloat{T}, n::DoubleFloat{T}) where {T<:IEEEFloat}
+    if isinteger(n) && abs(HI(n)) <= 0x1p20
+        return r ^ unsafe_trunc(Int, HI(n))
+    end
+    return exp(n * log(r))
+end
+
+function Base.expm1(x::DoubleFloat{T}) where {T<:_DF64or32}
+    u = HI(x)
+    (isnan(u) | iszero(u)) && return x
+    if T === Float64 && abs(u) <= 1.0
+        abs(u) <= 0x1p-104 && return x
+        return _expm1_central(x, two_prod)
+    end
+    if abs(u) >= T(0.5)
+        return exp(x) - one(x)
+    end
+    # scale exactly to |s| < 2^-8, run the Taylor series there, then undo the
+    # scaling with expm1(2t) = expm1(t)·(expm1(t) + 2); at most 8 doublings
+    return _expm1_series(x, max(0, Base.exponent(u) + 9))
+end
 
 # On the central interval the nearest integer to x*log2(e) is 0 or ±1.
 # Carry the offset from one through reconstruction.
@@ -861,3 +900,21 @@ _batch_kernel(::typeof(expm1), ::Type{Double64}, ::Type{Double64}) = _BatchAlter
         _BatchRepair(_BatchKernel(_batch_expm1_ordinary_range, _batch_expm1_ordinary), Double64(2.0)),
     ),
 )
+
+@inline _batch_pow5_range(x, n) = _batch_bounded(x, 0.5, 1.5)
+@inline function _batch_pow5(x, n)
+    result = mul_pair_core((1.0, 0.0), HILO(x))
+    x4 = square_core(square_core(HILO(x)))
+    return unsafe_double(Float64, mul_pair_core(result, x4)...)
+end
+
+# Test the scalar exponent once. Varying integer exponents use scalar power.
+@inline _batch_kernel(::typeof(^), ::Type{Double64}, ::Type{Double64}, n::Int) =
+    n == 5 ? _BatchKernel(_batch_pow5_range, _batch_pow5) : nothing
+
+# 0.2*log(1.1) < y*log(x) < 0.9*log(1.5), with ample room for
+# two-limb corrections. The exponent cannot take the integer branch.
+@inline _batch_pow_range(x, y) = _batch_bounded(x, 1.1, 1.5) & _batch_bounded(y, 0.2, 0.9)
+@inline _batch_pow(x, y) = _batch_exp(unsafe_double(Float64, mul_pair_core(HILO(y), HILO(_batch_log_table(x)))...))
+_batch_kernel(::typeof(^), ::Type{Double64}, ::Type{Double64}, ::Type{Double64}) =
+    _BatchKernel(_batch_pow_range, _batch_pow)

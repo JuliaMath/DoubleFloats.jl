@@ -268,22 +268,10 @@ passed.
   matched host words on the device fixtures. The
   [native report](reports/native-explog.md) records per-operation errors
   and timings. The host family conversions continue in N-25.
-- N-25, host exponential and logarithmic entry points. The three
-  widths dispatch through route records for the fine Double64 bands,
-  the widened and exact-promotion paths, and the scaled fallback.
-  The [host report](reports/host-explog.md) records the sampled
-  intervals and the remaining internal branches. The 40 focused
-  corpus subjects retained their words. The route run passed on
-  Julia 1.12.0 and 1.13.3, including flushed mode on 1.13.3.
-  The changed-method benchmarks took 0.81 to 1.03 times their
-  previous median times, with zero allocations.
-- N-25, host power. The scalar entry selects integer exponentiation
-  or the exponential of the scaled logarithm. The kernels and batch
-  registrations now live in `elementary/pow.jl`. Both underflow modes
-  passed 120,100 focused route checks each on Julia 1.13.3, and all
-  12 power corpus subjects retained their words. The [power
-  report](reports/host-power.md) records the fixture and the
-  0.79 to 1.06 timing ratios across the six allocation-free sweeps.
+- N-25, host exponential, logarithmic and power changes reverted at
+  the maintainer's request. Their implementations are back to
+  `9fce42b3`. The earlier native Float32 exponential and logarithmic
+  kernels remain in use.
 - N-25, host hyperbolic functions. The six Double64 entry points use
   the [hyperbolic routes](reports/host-hyperbolic.md), including the
   Float128 overflow shoulder and the reciprocal limits. All 30
