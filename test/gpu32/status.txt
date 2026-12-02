@@ -66,7 +66,7 @@ atan(Complex{Double32})	uses Float64
 atan(Double32)	uses Float64
 atan(Double32,Double32)	does not compile
 atanh(Double32)	uses Float64
-cbrt(Double32)	uses Float64
+cbrt(Double32)	native
 ceil(Double32)	native
 ceil(Int32,Double32)	uses Float64
 clamp(Double32,Double32,Double32)	native

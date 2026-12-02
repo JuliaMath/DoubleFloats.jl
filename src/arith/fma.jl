@@ -15,90 +15,78 @@
     return unsafe_double(T, hi, lo)
 end
 
-@inline function Base.fma(x::DoubleFloat{T}, y::DoubleFloat{T}, z::DoubleFloat{T}) where {T<:IEEEFloat}
-    return _fma_words(x.hi, x.lo, y.hi, y.lo, z.hi, z.lo)
-end
-
-# The fast double-double FMA loses relative accuracy only when the product
-# and addend nearly cancel.  In that uncommon case, retain an exact expansion
-# of the four component products and the addend before rounding back to a
-# Double64.  The expansion path is deliberately Float64-specific: it uses
-# Float64 error-free transforms and leaves the Float32/Float16 hot paths
-# unchanged.
+# Deep cancellation keeps an expansion of the four component products.
 @inline function _fma_cancellation_ratio(
-    xhi::Float64,
-    xlo::Float64,
-    yhi::Float64,
-    ylo::Float64,
-    zhi::Float64,
-    zlo::Float64,
-    rhi::Float64,
-)
+    xhi::F,
+    xlo::F,
+    yhi::F,
+    ylo::F,
+    zhi::F,
+    zlo::F,
+    rhi::F,
+) where {F<:IEEEFloat}
     p0 = abs(xhi * yhi)
     p1 = abs(xhi * ylo)
     p2 = abs(xlo * yhi)
     p3 = abs(xlo * ylo)
     bound = p0 + p1 + p2 + p3 + abs(zhi) + abs(zlo)
-    return isfinite(bound) && bound != 0.0 ? abs(rhi) / bound : Inf
+    return isfinite(bound) && !iszero(bound) ? abs(rhi) / bound : F(Inf)
 end
 
-@inline function _fma_grow_expansion(e::NTuple{N,Float64}, n::Int, b::Float64) where {N}
+@inline function _fma_grow_expansion(e::NTuple{N,F}, n::Int, b::F) where {N,F<:IEEEFloat}
     # Only the first n entries are live.  Keeping n separate avoids using a
     # sentinel value: zero is deliberately removed by the original expansion
     # algorithm and therefore cannot distinguish live from unused entries.
-    h = ntuple(_ -> 0.0, Val(N + 1))
+    h = ntuple(_ -> zero(F), Val(N + 1))
     hn = 0
     q = b
     @inbounds for i in 1:n
         a = e[i]
         qnext, err = two_sum(q, a)
-        if err != 0.0
+        if !iszero(err)
             hn += 1
             h = @inbounds Base.setindex(h, err, hn)
         end
         q = qnext
     end
-    if q != 0.0
+    if !iszero(q)
         hn += 1
         h = @inbounds Base.setindex(h, q, hn)
     end
     return h, hn
 end
 
-@inline function _fma_grow_product(e::NTuple{N,Float64}, n::Int, a::Float64, b::Float64) where {N}
+@inline function _fma_grow_product(e::NTuple{N,F}, n::Int, a::F, b::F) where {N,F<:IEEEFloat}
     p, err = two_prod(a, b)
     e, n = _fma_grow_expansion(e, n, err)
     return _fma_grow_expansion(e, n, p)
 end
 
-function _fma_refined(x::Double64, y::Double64, z::Double64)
+function _fma_refined(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat}
     # Each two_prod pair is exact.  Grow the expansion rather than summing
     # the terms into a Double64 so cancellation cannot discard their tails.
     # Four products contribute at most two terms each, and z contributes two
     # more. Each stage reserves just one extra tuple slot.
     e = ()
     n = 0
-    e, n = _fma_grow_product(e, n, x.hi, y.hi)
-    e, n = _fma_grow_product(e, n, x.hi, y.lo)
-    e, n = _fma_grow_product(e, n, x.lo, y.hi)
-    e, n = _fma_grow_product(e, n, x.lo, y.lo)
-    e, n = _fma_grow_expansion(e, n, z.lo)
-    e, n = _fma_grow_expansion(e, n, z.hi)
+    e, n = _fma_grow_product(e, n, xh, yh)
+    e, n = _fma_grow_product(e, n, xh, yl)
+    e, n = _fma_grow_product(e, n, xl, yh)
+    e, n = _fma_grow_product(e, n, xl, yl)
+    e, n = _fma_grow_expansion(e, n, zl)
+    e, n = _fma_grow_expansion(e, n, zh)
 
-    # The expansion is ordered from low to high.  Double64 accumulation then
+    # The expansion is ordered from low to high.  Pair accumulation then
     # rounds the exact expansion only at the target precision.
-    result = zero(Double64)
+    h = l = zero(F)
     @inbounds for i in 1:n
-        result += Double64(e[i])
+        h, l = add_g(h, l, e[i], zero(F))
     end
-    return result
+    return h, l
 end
 
-@inline function Base.fma(x::Double64, y::Double64, z::Double64)
-    result = _fma_words(x.hi, x.lo, y.hi, y.lo, z.hi, z.lo)
-    (!isfinite(result) || _fma_cancellation_ratio(x.hi, x.lo, y.hi, y.lo, z.hi, z.lo, result.hi) >= 0x1.0p-6) &&
-        return result
-    return _fma_refined(x, y, z)
+@inline function Base.fma(x::DoubleFloat{F}, y::DoubleFloat{F}, z::DoubleFloat{F}) where {F<:IEEEFloat}
+    return unsafe_double(F, fma_g(HILO(x)..., HILO(y)..., HILO(z)...)...)
 end
 
 @inline function _fma_words(x::T, y::T, zhi::T, zlo::T) where {T<:IEEEFloat}
@@ -113,7 +101,8 @@ end
 end
 
 @inline function Base.fma(x::T, y::T, z::DoubleFloat{T}) where {T<:IEEEFloat}
-    return _fma_words(x, y, z.hi, z.lo)
+    r = _fma_words(x, y, z.hi, z.lo)
+    return isfinite(r) && !iszero(r) ? r : unsafe_double(T, fma_g(x, zero(T), y, zero(T), HILO(z)...)...)
 end
 
 @inline function _fma_words(xhi::T, xlo::T, yhi::T, ylo::T, z::T) where {T<:IEEEFloat}
@@ -130,7 +119,8 @@ end
 end
 
 @inline function Base.fma(x::DoubleFloat{T}, y::DoubleFloat{T}, z::T) where {T<:IEEEFloat}
-    return _fma_words(x.hi, x.lo, y.hi, y.lo, z)
+    r = _fma_words(x.hi, x.lo, y.hi, y.lo, z)
+    return isfinite(r) && !iszero(r) ? r : unsafe_double(T, fma_g(HILO(x)..., HILO(y)..., z, zero(T))...)
 end
 
 @inline function Base.muladd(x::DoubleFloat{T}, y::DoubleFloat{T}, z::DoubleFloat{T}) where {T<:IEEEFloat}

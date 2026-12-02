@@ -101,20 +101,6 @@ end
     return p00, e00
 end
 
-@inline function cube_dd_dd(a::Tuple{T,T}) where {T<:IEEEFloat}
-    zhi, zlo = square_dd_dd(a)
-    zhi, zlo = mul_dddd_dd((zhi, zlo), a)
-    return zhi, zlo
-end
-
-function sqrt_dd_dd(x::Tuple{T,T}) where {T<:IEEEFloat}
-    (isnan(HI(x)) | iszero(HI(x))) && return x
-    signbit(HI(x)) && Base.Math.throw_complex_domainerror(:sqrt, HI(x))
-    isinf(HI(x)) && return x
-
-    return _sqrt_positive(x, sqrt)
-end
-
 # Called only after proving the high limb is positive and finite.
 @inline function _sqrt_positive(x, root::F) where {F}
     ahi, alo = HILO(x)
@@ -125,95 +111,7 @@ end
     return s, d
 end
 
-#=
-    from mpfun90.f
-cuberoot(A) = A * inv(cuberootsquared(A))
-invcuberootsquared(A) is found iteratively using Newton's method with a final approximation from Karp
-   adjustx[k] = ((1- x[k]^3 * A^2)*x[k])/3
-   x[k+1] = x[k] + adjustx[k]
-    ...
-   x[n-1] = x[n-2] + adjustx[n-2]
-   x[n] = x[n-1] + adjustx[n-1]
-   cuberoot(A) = (A * x[n]) + ((A - (A * x[n])^3)) * x[n] / 3)
-# x := x - x * (x^3 - a) / (2*x^3 + y)
-# x -= ( x - (z/(x*x)))*(1/3)
-=#
-
-function cbrt_dd_dd(a::Tuple{T,T}) where {T<:IEEEFloat}
-    hi, lo = a
-    isnan(hi) && return a
-    (iszero(hi) || isinf(hi)) && return (hi, zero(T))
-    # Across this window the input square and the inverse-square seed's
-    # cube are well inside the Float64 exponent range.
-    if T === Float64 && !(0x1p-256 <= abs(hi) <= 0x1p256)
-        return _cbrt_rescaled(hi, lo)
-    end
-    return _cbrt_newton(a)
-end
-
-@noinline function _cbrt_rescaled(hi::Float64, lo::Float64)
-    k = fld(exponent(abs(hi)), 3)
-    # The scaled head has magnitude in [1, 8). Scale the limbs directly
-    # because the normalizing factor itself can exceed floatmax.
-    rh, rl = _cbrt_newton((ldexp(hi, -3k), ldexp(lo, -3k)))
-    return ldexp(rh, k), ldexp(rl, k)
-end
-
-function _cbrt_newton(a::Tuple{T,T}) where {T<:IEEEFloat}
-    a2 = mul_dddd_dd(a, a)
-    one1 = one(T)
-    onethird = (0.3333333333333333, 1.850371707708594e-17)
-
-    a_inv = inv_dd_dd(a)
-    tmp = cbrt(HI(a_inv))
-    # initial approximation to a^(-2/3)
-    x = mul_fpfp_dd(tmp, tmp)
-
-    x3 = mul_dddd_dd(x, x)
-    x3 = mul_dddd_dd(x3, x)
-    x3 = mul_dddd_dd(x3, a2)
-    x3 = sub_fpdd_dd(one1, x3)
-    x3 = mul_dddd_dd(x3, x)
-    x3 = mul_dddd_dd(x3, onethird)
-
-    x = add_dddd_dd(x, x3)
-
-    x3 = mul_dddd_dd(x, x)
-    x3 = mul_dddd_dd(x3, x)
-    x3 = mul_dddd_dd(x3, a2)
-    x3 = sub_fpdd_dd(one1, x3)
-    x3 = mul_dddd_dd(x3, x)
-    x3 = mul_dddd_dd(x3, onethird)
-
-    x = add_dddd_dd(x, x3)
-
-    x3 = mul_dddd_dd(x, x)
-    x3 = mul_dddd_dd(x3, x)
-    x3 = mul_dddd_dd(x3, a2)
-    x3 = sub_fpdd_dd(one1, x3)
-    x3 = mul_dddd_dd(x3, x)
-    x3 = mul_dddd_dd(x3, onethird)
-
-    x = add_dddd_dd(x, x3)
-
-    ax = mul_dddd_dd(a, x)
-
-    # return ax
-    #                                      amax3
-    #                    ax      +     (a  -  ax^3) * x /3
-    #   cuberoot(A) = (A * x[n]) + ((A - (A * x[n])^3)) * x[n] / 3)
-
-    ax3 = mul_dddd_dd(ax, ax)
-    ax3 = mul_dddd_dd(ax3, ax)
-    amax3 = sub_dddd_dd(a, ax3)
-    amax3 = mul_dddd_dd(amax3, x)
-    amax3 = mul_dddd_dd(amax3, onethird)
-
-    ax = add_dddd_dd(ax, amax3)
-
-    T !== Float64 && isnan(HI(ax)) && return (cbrt(HI(a)), zero(T))
-    return ax
-end
+@inline _sqrt_normalized(x, root::F) where {F} = two_hilo_sum_(_sqrt_positive(x, root)...)
 
 # --- pair and word in, pair out --------------------------------------------
 

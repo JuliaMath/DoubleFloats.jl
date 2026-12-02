@@ -752,26 +752,6 @@ end
 
 ## 5. Powers
 
-function Base.:(^)(r::DoubleFloat{T}, n::Int) where {T<:IEEEFloat}
-    n == 0 && return one(DoubleFloat{T})
-    s = one(DoubleFloat{T})
-    nabs = abs(n)
-    if nabs > 1
-        while nabs > 0
-            if isodd(nabs)
-                s = s * r
-            end
-            nabs >>= 1
-            if nabs > 0
-                r = square(r)
-            end
-        end
-    else
-        s = r
-    end
-    return n < 0 ? inv(s) : s
-end
-
 function Base.:(^)(r::DoubleFloat{T}, n::DoubleFloat{T}) where {T<:IEEEFloat}
     if isinteger(n) && abs(HI(n)) <= 0x1p20
         return r ^ unsafe_trunc(Int, HI(n))

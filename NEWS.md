@@ -15,6 +15,11 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
 - `repr(x)` uses the pair's string macro, such as `df64"…"`, and compact
   display shows up to six significant digits of the value.
 - `Printf` formats both words of the pair at the requested precision.
+- Arithmetic now returns a zero low word for non-finite results from
+  `square`, `cube`, `inv`, `hypot`, `fma`, `ldexp`, and integer powers.
+  `fma` handles cancellation across an overflowing intermediate product,
+  `frexp` accounts for an opposing low word at a binade boundary, and
+  `cbrt` works at the pair's own word width.
 - The unused exports `loggamma` and `lgamma` were removed. Neither had a
   binding in DoubleFloats.
 - Use the three-argument `fma(x, y, z)` with pair operands. The four-,

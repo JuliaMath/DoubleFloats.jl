@@ -8,6 +8,7 @@ include("conformance/support.jl")
     include("conformance/promote.jl")
     include("conformance/misc.jl")
     include("conformance/arith.jl")
+    include("conformance/arith_totals.jl")
     include("conformance/remainders.jl")
     include("conformance/text.jl")
 end

@@ -20,7 +20,7 @@ end
 @inline _batch_div(x, y) = unsafe_double(Float64, div_pair_core(HILO(x), HILO(y))...)
 @inline _batch_inv(x) = unsafe_double(Float64, unsafe_inv_core(HILO(x)...)...)
 @inline _batch_square(x) = unsafe_double(Float64, square_core(HILO(x))...)
-@inline _batch_sqrt(x) = unsafe_double(Float64, _sqrt_positive(HILO(x), Core.Intrinsics.sqrt_llvm)...)
+@inline _batch_sqrt(x) = unsafe_double(Float64, _sqrt_normalized(HILO(x), Core.Intrinsics.sqrt_llvm)...)
 @inline _batch_neg(x) = unsafe_double(Float64, -HI(x), ifelse(iszero(LO(x)), LO(x), -LO(x)))
 @inline _batch_abs(x) = ifelse(signbit(x), _batch_neg(x), x)
 # For finite nonnegative heads, numeric equality also agrees with the

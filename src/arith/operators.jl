@@ -3,37 +3,14 @@
 
 # --- DoubleFloat in, DoubleFloat out ---------------------------------------
 
-@inline function inv_db_db(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    yhi, ylo = x.hi, x.lo
-    thi = inv(yhi)
-    # NB: ylo == 0 does NOT make the reciprocal exact; unsafe_inv_core
-    #     handles it properly and must not be skipped
-    (!isfinite(thi) || !isfinite(yhi) || !isfinite(ylo)) && return unsafe_double(T, zero_error_result(thi)...)
-    zhi, zlo = unsafe_inv_core(yhi, ylo)
-    isfinite(zhi) || return unsafe_double(T, unsafe_inv_dd_dd(yhi, ylo)...)
-    return unsafe_double(T, zhi, zlo)
-end
+@inline inv_db_db(x::DoubleFloat{F}) where {F<:IEEEFloat} = unsafe_double(F, inv_g(HILO(x)...)...)
+@inline square_db_db(x::DoubleFloat{F}) where {F<:IEEEFloat} = unsafe_double(F, square_g(HILO(x)...)...)
+@inline cube_db_db(x::DoubleFloat{F}) where {F<:IEEEFloat} = unsafe_double(F, cube_g(HILO(x)...)...)
+@inline cbrt_db_db(x::DoubleFloat{F}) where {F<:IEEEFloat} = unsafe_double(F, cbrt_g(HILO(x)...)...)
 
-@inline function square_db_db(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnotfinite(x) && return unsafe_double(T, square_dd_dd((x.hi, x.lo))...)
-    zhi, zlo = square_core((x.hi, x.lo))
-    isfinite(zhi) || return unsafe_double(T, square_dd_dd((x.hi, x.lo))...)
-    return unsafe_double(T, zhi, zlo)
-end
-
-@inline function cube_db_db(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    zhi, zlo = cube_dd_dd((x.hi, x.lo))
-    return unsafe_double(T, zhi, zlo)
-end
-
-@inline function sqrt_db_db(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    zhi, zlo = sqrt_dd_dd((x.hi, x.lo))
-    return unsafe_double(T, zhi, zlo)
-end
-
-@inline function cbrt_db_db(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    zhi, zlo = cbrt_dd_dd((x.hi, x.lo))
-    return unsafe_double(T, zhi, zlo)
+@inline function sqrt_db_db(x::DoubleFloat{F}) where {F<:IEEEFloat}
+    HI(x) < zero(F) && Base.Math.throw_complex_domainerror(:sqrt, HI(x))
+    return unsafe_double(F, sqrt_g(HILO(x)...)...)
 end
 
 # Here the reciprocal head is between 2^-256 and 2^256 in magnitude.

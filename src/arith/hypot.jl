@@ -1,25 +1,5 @@
-function Base.hypot(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    ax = abs(x)
-    ay = abs(y)
-    ay, ax = minmax(ax, ay)
-
-    r = ay
-    if !iszero(ax)
-        r /= ax
-    end
-    r *= r
-
-    rr = ax * sqrt(one(DoubleFloat{T}) + r)
-
-    # from Base
-    # use type of rr to make sure that return type
-    #    is the same for all branches
-    if isnan(ay)
-        isinf(ax) && return oftype(rr, Inf)
-        isinf(ay) && return oftype(rr, Inf)
-        return oftype(rr, r)
-    end
-    return rr
+@inline function Base.hypot(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat}
+    return unsafe_double(F, hypot_g(HILO(x)..., HILO(y)...)...)
 end
 
 # `x` and `y` divided by their hypotenuse, so that the squares of the two

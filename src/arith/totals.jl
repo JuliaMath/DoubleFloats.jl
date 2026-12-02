@@ -247,3 +247,174 @@ end
     z = div_pair_core((xh, xl), (yh, yl))
     return _ordinary(z[1]) & (abs(xh) >= _small(F)) & (abs(xh) < _big(F)) ? z : _div_slow(xh, xl, yh, yl)
 end
+
+@inline function inv_w(h::F, l::F) where {F<:IEEEFloat}
+    z = unsafe_inv_core(h, l)
+    return _ordinary(z[1]) ? z : div_w(one(F), zero(F), h, l)
+end
+
+@inline inv_g(h::F, l::F) where {F<:IEEEFloat} = inv_w(h, l)
+
+@inline function square_w(h::F, l::F) where {F<:IEEEFloat}
+    z = square_core((h, l))
+    return _ordinary(z[1]) ? z : mul_w(h, l, h, l)
+end
+
+@inline function square_g(h::F, l::F) where {F<:IEEEFloat}
+    z = square_core((h, l))
+    return _ordinary(z[1]) ? z : _mul_slow(h, l, h, l)
+end
+
+@inline function cube_w(h::F, l::F) where {F<:IEEEFloat}
+    sh, sl = square_w(h, l)
+    return mul_w(sh, sl, h, l)
+end
+
+@inline function cube_g(h::F, l::F) where {F<:IEEEFloat}
+    sh, sl = square_g(h, l)
+    return mul_g(sh, sl, h, l)
+end
+
+@inline function ldexp_w(h::F, l::F, n::Integer) where {F<:IEEEFloat}
+    isfinite(h) && !iszero(h) || return h, zero(F)
+    sh = ldexp(h, n)
+    isfinite(sh) || return sh, zero(F)
+    sl = ldexp(l, n)
+    # Scaling two representable words by a power of two preserves
+    # normalization. A rounded subnormal tail can create a new midpoint.
+    return issubnormal(sl) ? two_hilo_sum_(sh, sl) : (sh, sl)
+end
+
+@inline ldexp_g(h::F, l::F, n::Integer) where {F<:IEEEFloat} = ldexp_w(h, l, n)
+
+@inline function frexp_w(h::F, l::F) where {F<:IEEEFloat}
+    isfinite(h) && !iszero(h) || return (h, zero(F)), 0
+    m, e = frexp(h)
+    # An opposing low word can put a pair just below a head's binade.
+    below = abs(m) == F(0.5) && !iszero(l) && signbit(h) != signbit(l)
+    sl = ldexp(l, below - e)
+    below && !iszero(sl) && return (m + m, sl), e - 1
+    return (m, sl), e
+end
+
+@inline frexp_g(h::F, l::F) where {F<:IEEEFloat} = frexp_w(h, l)
+
+@inline function sqrt_w(h::F, l::F) where {F<:IEEEFloat}
+    h < zero(F) && return F(NaN), zero(F)
+    isfinite(h) && !iszero(h) || return h, zero(F)
+    h < _small(F) && return _sqrt_rescaled(h, l)
+    return _sqrt_normalized((h, l), sqrt)
+end
+
+@noinline function _sqrt_rescaled(h::F, l::F) where {F<:IEEEFloat}
+    k = fld(exponent(h), 2)
+    s, e = _sqrt_positive(ldexp_w(h, l, -2k), sqrt)
+    return ldexp_w(s, e, k)
+end
+
+@inline sqrt_g(h::F, l::F) where {F<:IEEEFloat} = sqrt_w(h, l)
+
+function cbrt_w(h::F, l::F) where {F<:IEEEFloat}
+    isfinite(h) && !iszero(h) || return h, zero(F)
+    k = fld(exponent(abs(h)), 3)
+    sh, sl = ldexp_w(h, l, -3k)
+    s = cbrt(sh)
+    p, pe = two_prod_(s, s)
+    q, qe = two_prod_(p, s)
+    residual = ((sh - q) - fma(pe, s, qe)) + sl
+    return ldexp_w(two_hilo_sum_(s, residual / (F(3) * p))..., k)
+end
+
+@inline cbrt_g(h::F, l::F) where {F<:IEEEFloat} = cbrt_w(h, l)
+
+@inline function hypot_w(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    return _hypot_words(div_w, mul_w, add_w, xh, xl, yh, yl)
+end
+
+@inline function hypot_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    return _hypot_words(div_g, mul_g, add_g, xh, xl, yh, yl)
+end
+
+@inline function _hypot_words(divide::D, multiply::M, add::A, xh::F, xl::F, yh::F, yl::F) where {D,M,A,F<:IEEEFloat}
+    (isinf(xh) || isinf(yh)) && return F(Inf), zero(F)
+    (isnan(xh) || isnan(yh)) && return F(NaN), zero(F)
+    signbit(xh) && ((xh, xl) = (-xh, -xl))
+    signbit(yh) && ((yh, yl) = (-yh, -yl))
+    if _less_words(xh, xl, yh, yl)
+        xh, xl, yh, yl = yh, yl, xh, xl
+    end
+    iszero(yh) && return xh, iszero(xl) ? zero(F) : xl
+    rh, rl = divide(yh, yl, xh, xl)
+    th, tl = multiply(rh, rl, rh, rl)
+    sh, sl = sqrt_w(add(one(F), zero(F), th, tl)...)
+    return multiply(xh, xl, sh, sl)
+end
+
+@inline _less_words(xh, xl, yh, yl) = (xh < yh) | ((xh == yh) & (xl < yl))
+
+function Base.Math.frexp(x::DoubleFloat{F}) where {F<:IEEEFloat}
+    words, exp = frexp_g(HILO(x)...)
+    return unsafe_double(F, words...), exp
+end
+
+function Base.Math.ldexp(x::DoubleFloat{F}, n::Integer) where {F<:IEEEFloat}
+    return unsafe_double(F, ldexp_g(HILO(x)..., n)...)
+end
+
+@inline powi_w(h::F, l::F, n::Integer) where {F<:IEEEFloat} = _powi(inv_w, square_w, mul_w, h, l, n)
+@inline powi_g(h::F, l::F, n::Integer) where {F<:IEEEFloat} = _powi(inv_g, square_g, mul_g, h, l, n)
+
+function _powi(reciprocal::I, squared::S, multiply::M, h::F, l::F, n::Integer) where {I,S,M,F<:IEEEFloat}
+    iszero(n) && return one(F), zero(F)
+    base = n < 0 ? reciprocal(h, l) : (h, isfinite(h) ? l : zero(F))
+    result = isodd(n) ? base : (one(F), zero(F))
+    # Halving the signed exponent avoids negating typemin. Inverting first
+    # keeps a representable reciprocal when a positive power would overflow.
+    n = div(n, 2)
+    while !iszero(n)
+        base = squared(base...)
+        isodd(n) && (result = multiply(result..., base...))
+        n = div(n, 2)
+    end
+    return result
+end
+
+@inline function Base.:(^)(x::DoubleFloat{F}, n::Integer) where {F<:IEEEFloat}
+    return unsafe_double(F, powi_g(HILO(x)..., n)...)
+end
+
+@inline function fma_w(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat}
+    if !(isfinite(xh) & isfinite(yh) & isfinite(zh))
+        return fma(xh, yh, zh), zero(F)
+    end
+    rh, rl = HILO(_fma_words(xh, xl, yh, yl, zh, zl))
+    isfinite(rh) || return _fma_scaled(xh, xl, yh, yl, zh, zl)
+    return _fma_finish(xh, xl, yh, yl, zh, zl, rh, rl)
+end
+
+@inline fma_g(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat} = fma_w(xh, xl, yh, yl, zh, zl)
+
+@inline function _fma_finish(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F, rh::F, rl::F) where {F<:IEEEFloat}
+    # For normalized operands the sum of the component magnitudes is
+    # less than four times the larger of the leading product and addend.
+    possible_cancellation = abs(rh) < F(0.0625) * max(abs(xh * yh), abs(zh))
+    if possible_cancellation && _fma_cancellation_ratio(xh, xl, yh, yl, zh, zl, rh) < F(1)/F(64)
+        rh, rl = _fma_refined(xh, xl, yh, yl, zh, zl)
+    end
+    iszero(rh) && iszero(rl) && return copysign(zero(F), fma(xh, yh, zh)), zero(F)
+    return rh, rl
+end
+
+@noinline function _fma_scaled(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat}
+    # Scaling a product and its addend together exposes cancellation even
+    # when the unscaled product or its intermediate sum would overflow.
+    if abs(xh) >= abs(yh)
+        xh, xl = ldexp_w(xh, xl, -2)
+    else
+        yh, yl = ldexp_w(yh, yl, -2)
+    end
+    zh, zl = ldexp_w(zh, zl, -2)
+    rh, rl = HILO(_fma_words(xh, xl, yh, yl, zh, zl))
+    isfinite(rh) || return ldexp_w(fma(xh, yh, zh), zero(F), 2)
+    return ldexp_w(_fma_finish(xh, xl, yh, yl, zh, zl, rh, rl)..., 2)
+end

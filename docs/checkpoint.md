@@ -217,6 +217,18 @@ passed.
   former time for all three widths. Division re-recorded 43 dependent
   corpus subjects. The two known flushed-division exceptions remain keyed
   for N-23.
+- N-20 complete. Added word totals and guarded entry points for roots,
+  reciprocal, square, cube, `hypot`, `fma`, exponent scaling, `frexp`, and
+  integer powers. Reciprocal keeps its bounded kernel after division with
+  numerator one took 623 ns against 260 ns for 256 bounded Double64 inputs.
+  The scalar and batch square roots share normalization. The range grid
+  passed 20,406 assertions on Julia 1.12.0 and 1.13.3, and the affected batch
+  checks passed 1,088 assertions. The 15 affected CUDA signatures kept
+  their status or improved. `cbrt(Double32)` is now native. Re-recorded 61
+  changed subjects out of 259 arithmetic and dependent corpus subjects.
+  In the focused 256-value sweep, `cbrt` was 2.0–8.0× faster. `frexp`
+  took 1.9–4.1× as long, Double16 `sqrt` took 3.5× as long, and Double32
+  `ldexp` took 2.1× as long. All measured paths remained allocation-free.
 
 ## Audit of the source (2026-11-26)
 
@@ -721,7 +733,7 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-20, the remaining total arithmetic operations.
+task is N-21, the arithmetic audit and its error guarantees.
 
 Previous state on 2026-11-27, branch `stage1`:
 

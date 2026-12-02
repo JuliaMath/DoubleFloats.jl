@@ -3,7 +3,6 @@
 const _DOUBLE32_WIDENED = (:expm1, :log, :log2, :log1p, :atan, :tan, :sinh, :cosh, :tanh)
 
 for F in (# :mod2pi, :square, :cube, :sqrt,
-    :cbrt,
     :exp,
     :expm1,
     :log,

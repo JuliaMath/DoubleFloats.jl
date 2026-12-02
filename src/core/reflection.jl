@@ -26,16 +26,6 @@ function frexps(x::DoubleFloat{T}) where {T<:IEEEFloat}
     return (frhi, exphi), (frlo, explo)
 end
 
-function Base.Math.frexp(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    frhi, exphi = frexp(HI(x))
-    frlo, explo = frexp(LO(x))
-    return unsafe_double(T, frhi, ldexp(frlo, explo - exphi)), exphi
-end
-
-function Base.Math.ldexp(x::DoubleFloat{T}, exponent::I) where {T<:IEEEFloat,I<:Integer}
-    return unsafe_double(T, ldexp(HI(x), exponent), ldexp(LO(x), exponent))
-end
-
 function ldexps(dhi::Tuple{T,I}, dlo::Tuple{T,I}) where {T<:IEEEFloat,I<:Integer}
     return DoubleFloat(ldexp(dhi[1], dhi[2]), ldexp(dlo[1], dlo[2]))
 end

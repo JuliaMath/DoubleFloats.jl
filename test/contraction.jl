@@ -49,7 +49,7 @@ function subjects(::Type{F}) where {F}
         (DoubleFloats.dvi_dddd_dd, Tuple{W,W}),
         (DoubleFloats.div_pair_core, Tuple{W,W}),
         (DoubleFloats.unsafe_inv_core, Tuple{F,F}),
-        (DoubleFloats.cube_dd_dd, Tuple{W}),
+        (cube, Tuple{T}),
         (DoubleFloats._horner_step_dd, Tuple{W,W,W}),
         (DoubleFloats._horner_step_dd, Tuple{W,F,W}),
         (hypot, Tuple{T,T}),

@@ -63,12 +63,22 @@ total_result(z, want::Rational{BigInt}, negative_zero::Bool) =
                     end
                 end
             end
+            # A remote opposing word can underflow when scaled into the
+            # mantissa. In that case the rounded mantissa uses the next binade.
+            h = ldexp(one(F), exponent(floatmax(F)) - 1)
+            x = T(h, -nextfloat(zero(F)))
+            m, e = frexp(x)
+            @test 1//2 <= abs(exact(m)) < 1
+            @test total_result(ldexp(m, e), exact(x), false)
         end
         @testset "integer powers/$T" begin
             for x in finite, n in (-5, -2, -1, 0, 1, 2, 3, 5)
                 h = HI(x)
                 if iszero(h)
-                    @test total_result(x^n, h^n)
+                    # The sign of a zero base survives exactly odd powers.
+                    magnitude = n < 0 ? F(Inf) : n == 0 ? one(F) : zero(F)
+                    want = copysign(magnitude, isodd(n) ? h : one(F))
+                    @test total_result(x^n, want)
                 else
                     @test total_result(x^n, exact(x)^n, signbit(h) && isodd(n))
                 end
