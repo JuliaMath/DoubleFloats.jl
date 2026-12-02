@@ -15,6 +15,20 @@ end
 
 Base.show(io::IO, ::MIME"text/plain", x::DoubleFloat) = print(io, x)
 
+Base.print(io::IO, x::GPUDouble32) = print(io, Double32(x))
+Base.show(io::IO, ::MIME"text/plain", x::GPUDouble32) = print(io, x)
+
+function Base.show(io::IO, x::GPUDouble32)
+    if get(io, :compact, false)::Bool
+        _print_compact(io, Double32(x))
+    elseif get(io, :typeinfo, Any) === GPUDouble32
+        print(io, x)
+    else
+        print(io, "gpu32\"", x, '"')
+    end
+    return nothing
+end
+
 function Base.show(io::IO, x::Complex{<:DoubleFloat})
     if get(io, :compact, false)::Bool
         _print_complex(io, x, _print_compact)

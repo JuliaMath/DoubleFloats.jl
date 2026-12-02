@@ -35,6 +35,23 @@ macro df16_str(val::AbstractString)
     parse(DoubleFloat{Float16}, val)
 end
 
+"""
+    gpu32"decimal"
+
+Parse a decimal literal into a `GPUDouble32` pair at macro expansion time.
+"""
+macro gpu32_str(val::AbstractString)
+    return GPUDouble32(parse(Double32, val))
+end
+
+Base.parse(::Type{GPUDouble32}, s::AbstractString; base::Integer = 10) = GPUDouble32(parse(Double32, s; base))
+function Base.tryparse(::Type{GPUDouble32}, s::AbstractString; base::Integer = 10)
+    x = tryparse(Double32, s; base)
+    return isnothing(x) ? nothing : GPUDouble32(x)
+end
+
+GPUDouble32(s::AbstractString) = parse(GPUDouble32, s)
+
 # A complex number: Base splits the text and parses each part with the
 # method above.
 Complex{DoubleFloat{F}}(s::AbstractString) where {F<:IEEEFloat} = parse(Complex{DoubleFloat{F}}, s)

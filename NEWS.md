@@ -185,6 +185,8 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   explicitly declared kernel routes and their accuracy metadata.
 - `DoubleFloats.floatmin_full(T, mode)` reports the full-precision floor
   for gradual or flushed underflow.
+- `GPUDouble32` and `gpu32"…"` provide a device carrier with two Float32
+  words and saturating conversion to fixed-width integers.
 
 ### Performance
 

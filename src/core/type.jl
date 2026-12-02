@@ -44,13 +44,17 @@ A high word that is not finite is the value, whatever `lo` holds, and the
 low word is stored as zero. So is a sum that is not finite.
 """
 @inline function DoubleFloat{T}(hi::T, lo::T) where {T<:IEEEFloat}
+    return unsafe_double(T, _normalize_words(hi, lo)...)
+end
+
+@inline function _normalize_words(hi::T, lo::T) where {T<:IEEEFloat}
     s, e = two_sum(hi, lo)
     # Leave the words as given when the low word is zero: adding it would
     # turn a high word of -0.0 into 0.0 and discard the sign of the low word.
     asgiven = iszero(lo) | !isfinite(hi)
     high = ifelse(asgiven, hi, s)
     low = ifelse(iszero(lo), lo, ifelse(isfinite(high), e, zero(T)))
-    return unsafe_double(T, high, low)
+    return high, low
 end
 DoubleFloat(hi::T, lo::T) where {T<:IEEEFloat} = DoubleFloat{T}(hi, lo)
 

@@ -82,9 +82,12 @@ function check_pair_arithmetic(::Type{F}, cases) where {F}
             @test inaccurate == 0
             if FLUSHED && op === (/) && (F !== Float16 || flushes_half)
                 @testset "flushed_division_accuracy" begin
-                    # N-23 will qualify division on a flushing device.
-                    # The gradual-underflow scaling can lose a residual.
-                    @test_broken low_division_errors == 0
+                    if F === Float32
+                        @test low_division_errors == 0
+                    else
+                        # These widths still use gradual-underflow scaling.
+                        @test_broken low_division_errors == 0
+                    end
                 end
             end
         end

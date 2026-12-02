@@ -41,9 +41,9 @@ end
 
 const ARITHMETIC_OPS = (+, -, *, /, inv, sqrt, fma)
 
-function fixture(f, ::Type{DoubleFloat{F}}) where {F}
+function fixture(f, ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
     arity = f in (inv, sqrt) ? 1 : f === fma ? 3 : 2
-    T = DoubleFloat{F}
+    F = typeof(HI(zero(T)))
     rng = SplitMix64(0xa821 + sizeof(F))
     function operand()
         h = F(0.5 + 1.5 * unitfloat!(rng))
@@ -51,7 +51,7 @@ function fixture(f, ::Type{DoubleFloat{F}}) where {F}
         return T(h, F((unitfloat!(rng) - 0.5) * Float64(eps(h)) / 2))
     end
     inputs = [ntuple(_ -> operand(), arity) for _ in 1:10_000]
-    push!(inputs, ntuple(_ -> T(Inf), arity))
+    push!(inputs, ntuple(_ -> T(F(Inf)), arity))
     push!(inputs, ntuple(i -> T(i == 1 ? 1 : 0), arity))
     reference(args) = f(map(exactbig, Base.front(args))...)
     function error(metric, args...)
@@ -85,7 +85,7 @@ function subjects()
         Base.issingletontype(callable) ||
             error("route tests need a concrete declaration for $method")
         declared_input = only(input.parameters)
-        types = isconcretetype(declared_input) ? (declared_input,) : (Double16, Double32, Double64)
+        types = isconcretetype(declared_input) ? (declared_input,) : (Double16, Double32, Double64, GPUDouble32)
         for T in types
             signature = Tuple{typeof(routes),callable,Type{T},mode...}
             typeintersect(method.sig, signature) === Union{} && continue
@@ -101,7 +101,7 @@ head_in((lo, hi), args) = lo <= HI(first(args)) <= hi
     declared = subjects()
     @test (toy, Double64) in declared
     @test (toy, Double64, Batch()) in declared
-    for f in ARITHMETIC_OPS, T in (Double16, Double32, Double64)
+    for f in ARITHMETIC_OPS, T in (Double16, Double32, Double64, GPUDouble32)
         @test (f, T) in declared
         @test guarantee(f, T).metric === forward
     end

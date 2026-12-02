@@ -231,19 +231,47 @@ exact. A divisor too large to lift belongs to a quotient below the
 full-precision range, and is left as it is.
 """
 @inline function div_w(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    if F === Float32 && _needs_flush_division(xh, yh)
+        return _div_words(xh, xl, yh, yl, Float32(0x1p-78), Float32(0x1p49), _scale_flush_division)
+    end
+    return _div_words(xh, xl, yh, yl, _small(F), _lift(F), *)
+end
+
+@inline function _div_words(xh::F, xl::F, yh::F, yl::F, small::F, scale::F, mul::M) where {F<:IEEEFloat,M}
     h0 = xh / yh
     ax = abs(xh)
     # Lift only where the lifted divisor is finite. Where it is not, the
     # quotient is below the full-precision range and the unlifted core is
     # as good as that range allows.
-    lift = (ax < _small(F)) & (abs(yh) < _big(F) / _lift(F))
-    s = ifelse(ax >= _big(F), F(0.25), ifelse(lift, _lift(F), one(F)))
-    zh, zl = div_pair_core((xh * s, xl * s), (yh * s, yl * s))
+    lift = (ax < small) & (abs(yh) < _big(F) / scale)
+    s = ifelse(ax >= _big(F), F(0.25), ifelse(lift, scale, one(F)))
+    x, y = (mul(xh, s), mul(xl, s)), (mul(yh, s), mul(yl, s))
+    zh, zl = div_pair_core(x, y)
     ok = isfinite(zh) & isfinite(yh)
+    # Under DAZ the hardware word quotient may have lost both operands.
+    mul === _scale_flush_division && lift && (h0 = first(x) / first(y))
     return ifelse(ok & !iszero(zh), zh, h0), ifelse(ok, zl, zero(F))
 end
 
+@inline function _needs_flush_division(xh::Float32, yh::Float32)
+    abs(xh) < Float32(0x1p-78) && abs(yh) < Float32(0x1p76) || return false
+    # Bit transport preserves the seed regardless of the arithmetic mode.
+    # A live mantissa keeps this product from being folded at compilation.
+    seed = reinterpret(Float32, 0x00800000 | (reinterpret(UInt32, xh) & 0x003fffff))
+    return iszero(seed * 0.5f0)
+end
+
+@inline function _scale_flush_division(x::Float32, scale::Float32)
+    bits = reinterpret(UInt32, x)
+    if scale == Float32(0x1p49) && (bits & 0x7f800000) == 0
+        mantissa = Float32(bits & 0x007fffff)
+        return copysign(mantissa * Float32(0x1p-100), x)
+    end
+    return x * scale
+end
+
 @inline function div_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    F === Float32 && _needs_flush_division(xh, yh) && return _div_slow(xh, xl, yh, yl)
     z = div_pair_core((xh, xl), (yh, yl))
     return _ordinary(z[1]) & (abs(xh) >= _small(F)) & (abs(xh) < _big(F)) ? z : _div_slow(xh, xl, yh, yl)
 end
@@ -318,11 +346,23 @@ function cbrt_w(h::F, l::F) where {F<:IEEEFloat}
     isfinite(h) && !iszero(h) || return h, zero(F)
     k = fld(exponent(abs(h)), 3)
     sh, sl = ldexp_w(h, l, -3k)
-    s = cbrt(sh)
+    s = F === Float32 ? copysign(_cbrt32_seed(abs(sh)), sh) : cbrt(sh)
     p, pe = two_prod_(s, s)
     q, qe = two_prod_(p, s)
     residual = ((sh - q) - fma(pe, s, qe)) + sl
     return ldexp_w(two_hilo_sum_(s, residual / (F(3) * p))..., k)
+end
+
+@inline function _cbrt32_seed(x::Float32)
+    # The bit exponent provides an initial approximation for x in [1, 8).
+    # Bias it to return exactly one at x = 1, then apply Newton's iteration
+    # with a fixed Float32 schedule on both the host and device.
+    bias = UInt32(127) << 23
+    seed = reinterpret(Float32, reinterpret(UInt32, x) ÷ UInt32(3) + (bias - bias ÷ UInt32(3)))
+    for _ in 1:4
+        seed = fma(2f0, seed, x / (seed * seed)) * (1f0 / 3f0)
+    end
+    return seed
 end
 
 @inline cbrt_g(h::F, l::F) where {F<:IEEEFloat} = cbrt_w(h, l)

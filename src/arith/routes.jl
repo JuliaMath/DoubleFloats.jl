@@ -22,23 +22,23 @@ function _arithmetic_routes(f, special, tier, bound, source)
     )
 end
 
-function routes(::typeof(+), ::Type{DoubleFloat{F}}) where {F<:IEEEFloat}
-    return _arithmetic_routes(+, _arithmetic_special, bounded, (3 + 13 * ldexp(1.0, -precision(F))) / 4,
+function routes(::typeof(+), ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
+    return _arithmetic_routes(+, _arithmetic_special, bounded, (3 + 13 * ldexp(1.0, -(precision(T) ÷ 2))) / 4,
         _ADDITION_SOURCE)
 end
 
-function routes(::typeof(-), ::Type{DoubleFloat{F}}) where {F<:IEEEFloat}
-    return _arithmetic_routes(-, _arithmetic_special, bounded, (3 + 13 * ldexp(1.0, -precision(F))) / 4,
+function routes(::typeof(-), ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
+    return _arithmetic_routes(-, _arithmetic_special, bounded, (3 + 13 * ldexp(1.0, -(precision(T) ÷ 2))) / 4,
         _SUBTRACTION_SOURCE)
 end
 
-routes(::typeof(*), ::Type{DoubleFloat{F}}) where {F<:IEEEFloat} =
+routes(::typeof(*), ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}} =
     _arithmetic_routes(*, _arithmetic_special, bounded, 1.25, _PRODUCT_SOURCE)
-routes(::typeof(/), ::Type{DoubleFloat{F}}) where {F<:IEEEFloat} =
+routes(::typeof(/), ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}} =
     _arithmetic_routes(/, _div_special, sampled, 4.0, _ARITHMETIC_REPORT)
-routes(::typeof(inv), ::Type{DoubleFloat{F}}) where {F<:IEEEFloat} =
+routes(::typeof(inv), ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}} =
     _arithmetic_routes(inv, _inv_special, sampled, 4.0, _ARITHMETIC_REPORT)
-routes(::typeof(sqrt), ::Type{DoubleFloat{F}}) where {F<:IEEEFloat} =
+routes(::typeof(sqrt), ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}} =
     _arithmetic_routes(sqrt, _arithmetic_special, sampled, 4.0, _ARITHMETIC_REPORT)
-routes(::typeof(fma), ::Type{DoubleFloat{F}}) where {F<:IEEEFloat} =
-    _arithmetic_routes(fma, _arithmetic_special, sampled, F === Float16 ? 64.0 : 8.0, _ARITHMETIC_REPORT)
+routes(::typeof(fma), ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}} =
+    _arithmetic_routes(fma, _arithmetic_special, sampled, T === Double16 ? 64.0 : 8.0, _ARITHMETIC_REPORT)

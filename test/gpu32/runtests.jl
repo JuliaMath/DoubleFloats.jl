@@ -7,4 +7,5 @@ CUDA.functional() || error("The CUDA device probe requires a working NVIDIA devi
 include("checks.jl")
 check_device(CUDA.CUDABackend())
 include("arithmetic.jl")
+include("carrier.jl")
 include("remainders.jl")

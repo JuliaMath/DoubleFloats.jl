@@ -135,3 +135,12 @@ Base.divrem(x::IEEEFloat, y::DoubleFloat, mode::_DivremModes) = divrem(promote(x
 Base.div(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:IEEEFloat} = first(_quotrem(x, y, mode))
 Base.rem(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} = last(_quotrem(x, y, RoundToZero))
 Base.mod(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} = last(_quotrem(x, y, RoundDown))
+
+@inline function Base.divrem(x::GPUDouble32, y::GPUDouble32, mode::_DivremModes = RoundToZero)
+    q, r = _quotrem(Double32(x), Double32(y), mode)
+    return GPUDouble32(q), GPUDouble32(r)
+end
+@inline Base.div(x::GPUDouble32, y::GPUDouble32, mode::_DivremModes) = first(divrem(x, y, mode))
+@inline Base.rem(x::GPUDouble32, y::GPUDouble32) = last(divrem(x, y, RoundToZero))
+@inline Base.mod(x::GPUDouble32, y::GPUDouble32) = last(divrem(x, y, RoundDown))
+@inline Base.fldmod(x::GPUDouble32, y::GPUDouble32) = divrem(x, y, RoundDown)

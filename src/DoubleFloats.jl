@@ -10,6 +10,7 @@ module DoubleFloats
 
 
 export DoubleFloat,
+    GPUDouble32,
     Double64,
     Double32,
     Double16,
@@ -19,6 +20,7 @@ export DoubleFloat,
     @df64_str,
     @df32_str,
     @df16_str,
+    @gpu32_str,
     @via_df64,
     @via_df32,
     MultipartFloat,
@@ -147,6 +149,7 @@ include("core/constructors.jl")
 include("core/predicates.jl")
 include("core/specialvalues.jl")
 include("core/reflection.jl")
+include("core/gpudouble32.jl")
 
 # 3. Routes: the records that describe a kernel
 include("routes/types.jl")
@@ -164,6 +167,7 @@ include("arith/fma.jl")
 include("arith/rounding.jl")
 include("arith/divrem_words.jl")
 include("arith/hypot.jl")
+include("arith/gpudouble32.jl")
 include("arith/routes.jl")
 
 # 5. The Base contract

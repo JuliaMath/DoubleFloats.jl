@@ -244,6 +244,17 @@ passed.
   1.13.3, and the flushed multiplication and division checks preserved
   the two known division exceptions. A dynamic-mode Double32 lookup took
   1.8 ns with zero allocations.
+- N-23 arithmetic carrier complete. `GPUDouble32` uses two Float32 words,
+  supports the arithmetic word layer and saturating integer conversions,
+  and has typed text, hashing, and arithmetic route guarantees. The
+  larger lift cleared the Float32 flushed-division exception. The
+  Float64 exception remains. The host passed 7,694 carrier assertions and
+  140,163 focused route properties. On the RTX 5090, 33 P-F32 signatures
+  passed, along with 20 transport, broadcast, reduction, and arithmetic
+  checks. A shared cube-root seed made the tested CPU and CUDA words
+  agree and changed one Double32 corpus subject. The 64-step Horner sweep
+  over 1,048,576 inputs took 90.2 μs with the carrier and 90.4 μs with raw
+  word tuples. Elementary route coverage is in N-25 and later gates.
 
 ## Audit of the source (2026-11-26)
 
@@ -748,7 +759,7 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-23, the `GPUDouble32` carrier and device arithmetic.
+task is N-24, generated Float32 constants and reduction certificates.
 
 Previous state on 2026-11-27, branch `stage1`:
 
