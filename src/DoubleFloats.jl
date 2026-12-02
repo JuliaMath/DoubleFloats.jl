@@ -198,6 +198,7 @@ include("batch/simdmap.jl")
 include("batch/double32.jl")
 
 # 9. Text
+include("io/digits.jl")
 include("io/string.jl")
 include("io/show.jl")
 include("io/parse.jl")
