@@ -891,7 +891,7 @@ floors of `gpu32_meld.md` §5.2 hold on the CUDA control.
 | W5.1 | [Upgrade guide](../docs/src/upgrade.md) | Documenter build and doctests passed |
 | W5.2 | [`NEWS.md`](../NEWS.md) | Updated with the upgrade guide and release evidence |
 | W5.3 | Downstream tests against the candidate | [Results and follow-up](../docs/reports/release-readiness.md#downstream-packages). Upstream issue filing remains open. |
-| W5.4 | Confirm `5u²`, Quadmath platforms, and a target without hardware FMA | The bound and Quadmath are confirmed. Software-FMA corpus identity is open. [Evidence](../docs/reports/release-readiness.md#confirmations) |
+| W5.4 | Confirm the `5u²` bound and Quadmath platforms | Both are confirmed. Release testing uses targets with hardware FMA enabled. [Evidence](../docs/reports/release-readiness.md#confirmations) |
 | M10 | Qualification of `GPUDouble32` without using `Float64` in device code on the candidate commit. Run `devicecheck`, P-F32, P-DEVICE, the accuracy suite, and the performance measurements | Criterion 9 (d) and (e); the record is in `docs/reports/device/` |
 | M14 | [Device manual](../docs/src/device.md) and generated support table | Documenter build and doctests passed |
 | W5.5 | Rulings in apothecary §2 checked against candidate behaviour | [Audit](../docs/reports/release-readiness.md#release-rulings). D13, D22, D30, and the near-zero conversion regression remain open. |

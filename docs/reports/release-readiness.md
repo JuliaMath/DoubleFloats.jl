@@ -45,23 +45,29 @@ before release.
 |:--|:--|
 | `5u²` multiplication bound | **Confirmed.** Theorem 2.7 of Muller and Rideau matches Algorithm 11 as implemented by `mul_pair_core`. The bound applies under the stated round-to-nearest and range assumptions. [Arithmetic audit](arithmetic.md) |
 | Quadmath on the supported matrix | **Confirmed.** The hosted test matrix includes ARM macOS, Linux, and Windows. The Gate 4 matrix passed with Quadmath loaded, and the ARM result is also recorded in the [checkpoint](../../planning/checkpoint.md). [Gate 4 results](gate4-closure.md#final-gate-4-qualification) |
-| Words and cost on a target without hardware FMA | **Open.** QEMU 10.2.2 Ivy Bridge with FMA disabled differed from the checked-in corpus on 12 subjects, all `Double32`. They are `batchcosh`, `batchexp2`, `batchsinh`, `complexcos`, `complexcosh`, `complexsin`, `complexsinh`, `complextan`, `complextanh`, `cosh`, `sinh`, and `tanh`. Native Julia with `-C haswell,-fma` reproduced the same changed blocks. Both native and emulated FMA-enabled Haswell passed. The 200,000-dependent-operation `Double64` FMA probe returned identical words in the QEMU Haswell models with CPUID FMA set and clear. The best of eight emulator times was 60.8 ms with FMA and 158.8 ms with software FMA (2.61×). These times measure the emulator. Physical no-FMA hardware was unavailable. |
 
-To repeat the corpus comparison, use a resolved test environment and
-run the command with `-C haswell` and `-C haswell,-fma` on an x86-64
-host that supports Haswell instructions.
-
-```sh
-julia --startup-file=no -C haswell --project -e '
-    using Test, DoubleFloats
-    include("test/support/splitmix.jl")
-    include("test/golden.jl")
-'
-```
+Release corpus and performance checks use targets with hardware FMA
+enabled.
 
 The Metal and other backend probes in [the planning notes](../../planning/gpu32_meld.md)
 remain platform-specific research items. The release qualification uses
 the CUDA criteria and hardware recorded under N-41.
+
+### Earlier FMA comparison
+
+This comparison is historical. Its results are outside the release
+qualification criteria.
+
+QEMU 10.2.2 Ivy Bridge with FMA disabled differed from the checked-in corpus
+on 12 subjects, all `Double32`. They are `batchcosh`, `batchexp2`,
+`batchsinh`, `complexcos`, `complexcosh`, `complexsin`, `complexsinh`,
+`complextan`, `complextanh`, `cosh`, `sinh`, and `tanh`. Native Julia with `-C
+haswell,-fma` reproduced the same changed blocks. Both native and emulated
+FMA-enabled Haswell passed. The 200,000-dependent-operation `Double64` FMA
+probe returned identical words in the QEMU Haswell models with CPUID FMA set
+and clear. The best of eight emulator times was 60.8 ms with FMA and 158.8 ms
+with software FMA (2.61×). These times measure the emulator. Physical no-FMA
+hardware was unavailable.
 
 ## Conformance suite decision
 

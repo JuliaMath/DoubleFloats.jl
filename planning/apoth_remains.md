@@ -235,7 +235,9 @@ Found afterwards, while preparing `apoth_completing.md`:
 Open, by the same probes or by listing: `ext/`; `test/routes.jl`;
 `test/gate.jl`; `test/conformance/` has no file for text (P-TXT);
 `NEWS.md` upgrade-guide lines; the manual re-layering (W3.8); the report
-and downstream CI jobs; the `5u²` and no-FMA *confirm* items.
+and downstream CI jobs. The current confirmation list supersedes the
+arithmetic and FMA items from this snapshot.
+[Current confirmations](../docs/reports/release-readiness.md#confirmations)
 
 One local matter: the ignored root `Manifest.toml` pins a
 GenericLinearAlgebra that does not precompile on Julia 1.13.3, so

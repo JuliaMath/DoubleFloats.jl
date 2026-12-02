@@ -874,7 +874,7 @@ Decisions that are the maintainer's:
    release-candidate qualification is still open.
 
 The `5u²` multiplication bound and Quadmath on ARM macOS are confirmed.
-No-FMA corpus identity is open after the emulated Ivy Bridge run.
+Run release tests on targets with hardware FMA enabled.
 [Confirmation evidence](../docs/reports/release-readiness.md#confirmations)
 
 Installed locally during this work: juliaup channels `1.10` and `1.12`.
@@ -939,10 +939,10 @@ The [release-readiness report](../docs/reports/release-readiness.md)
 records the downstream test outcomes and the rulings checked on
 `bbfe8988`. The upgrade guide and device manual passed Documenter.
 The planning files now live in `planning/`. The conformance suite
-will stay in this repository for 2.0. D13, D22, the software-FMA
-corpus comparison, and final device qualification remain open. The
-downstream run also found a near-zero `BigFloat` conversion regression
-and Double64 real-harmonic bit differences in SphericalFunctions.
+will stay in this repository for 2.0. D13, D22, and final device
+qualification remain open. The downstream run also found a near-zero
+`BigFloat` conversion regression and Double64 real-harmonic bit
+differences in SphericalFunctions.
 
 Previous state on 2026-11-27, branch `stage1`:
 

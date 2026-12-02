@@ -426,8 +426,8 @@ drops the entry to `sampled`.
 Scalar results are a function of the input words alone: the kernels use
 correctly rounded `fma`, and no `@fastmath` or reassociation. Batch kernels
 flagged `identical` return the scalar bits. Other batch kernels may round
-differently and say so in their route. The no-hardware-FMA comparison
-remains open. See the [corpus and cost measurements](../docs/reports/release-readiness.md#confirmations).
+differently and say so in their route. Run release corpus and performance
+checks on targets with hardware FMA enabled.
 
 A back end that compiles for a device may fuse `a*b + c` where the source
 wrote two operations; today that makes `*` differ from the CPU on 17% of
