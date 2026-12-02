@@ -5,5 +5,5 @@ include("words/pair_cases.jl")
     script = joinpath(@__DIR__, "support", "flushed.jl")
     file = joinpath(@__DIR__, "words", "pair_cases.jl")
     cmd = `$(Base.julia_cmd()) --project=$(Base.active_project()) --threads=1 $script $file`
-    @test success(pipeline(cmd; stdout = devnull, stderr = stderr))
+    @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
 end

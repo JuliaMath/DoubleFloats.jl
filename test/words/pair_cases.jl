@@ -57,13 +57,18 @@ function check_pair_arithmetic(::Type{F}, cases) where {F}
             low_division_errors = 0
             for (x, y) in cases
                 z = select(x..., y...)
-                different += z !== guard(x..., y...)
+                guarded = guard(x..., y...)
+                if z !== guarded
+                    iszero(different) && @info "word schedules differ" op F x y z guarded
+                    different += 1
+                end
                 check_word_result(op, z, x, y, full, lattice, overflow, unit) && continue
                 if FLUSHED && op === (/) && F !== Float16 && abs(x[1]) < F(full) &&
                     isfinite(z[1]) && !iszero(z[1]) && z[1] + z[2] == z[1] &&
                     signbit(z[1]) == (signbit(x[1]) != signbit(y[1]))
                     low_division_errors += 1
                 else
+                    iszero(inaccurate) && @info "word result differs from the exact oracle" op F x y z
                     inaccurate += 1
                 end
             end
@@ -107,7 +112,11 @@ function check_pair_rounding(::Type{F}, cases) where {F}
                 else
                     z === (x[1], zero(F))
                 end
-                bad += !(z === guard(x...) && (!isfinite(x[1]) || z[1] + z[2] == z[1]) && right)
+                guarded = guard(x...)
+                if !(z === guarded && (!isfinite(x[1]) || z[1] + z[2] == z[1]) && right)
+                    iszero(bad) && @info "word rounding differs from the exact oracle" select F x z guarded
+                    bad += 1
+                end
             end
             @test bad == 0
         end
