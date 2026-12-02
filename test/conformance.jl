@@ -11,6 +11,7 @@ include("conformance/support.jl")
     include("conformance/arith_totals.jl")
     include("conformance/precision_floor.jl")
     include("conformance/carriers.jl")
+    include("conformance/gpu32_explog.jl")
     include("conformance/remainders.jl")
     include("conformance/text.jl")
 end

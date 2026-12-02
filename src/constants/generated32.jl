@@ -97,6 +97,24 @@ const _GPU32_EXP_COEFFS = (
     (reinterpret(Float32, 0x39500d01), reinterpret(Float32, 0xac3fcbfd),),
     (reinterpret(Float32, 0x37d00d01), reinterpret(Float32, 0xaabfcbfd),),
 )
+const _GPU32_EXPM1_COEFFS = (
+    (reinterpret(Float32, 0x3f800000), reinterpret(Float32, 0x00000000),),
+    (reinterpret(Float32, 0x3f000000), reinterpret(Float32, 0x00000000),),
+    (reinterpret(Float32, 0x3e2aaaab), reinterpret(Float32, 0xb1aaaaab),),
+    (reinterpret(Float32, 0x3d2aaaab), reinterpret(Float32, 0xb0aaaaab),),
+    (reinterpret(Float32, 0x3c088889), reinterpret(Float32, 0xafeeeeef),),
+    (reinterpret(Float32, 0x3ab60b61), reinterpret(Float32, 0xae13e93f),),
+    (reinterpret(Float32, 0x39500d01), reinterpret(Float32, 0xac3fcbfd),),
+    (reinterpret(Float32, 0x37d00d01), reinterpret(Float32, 0xaabfcbfd),),
+    (reinterpret(Float32, 0x3638ef1d), reinterpret(Float32, 0x292ad8e6),),
+    (reinterpret(Float32, 0x3493f27e), reinterpret(Float32, 0xa808760a),),
+    (reinterpret(Float32, 0x32d7322b), reinterpret(Float32, 0x25fea89c),),
+    (reinterpret(Float32, 0x310f76c7), reinterpret(Float32, 0x24ff8d89),),
+    (reinterpret(Float32, 0x2f309231), reinterpret(Float32, 0xa2c5792f),),
+    (reinterpret(Float32, 0x2d49cba5), reinterpret(Float32, 0x208c07ca),),
+    (reinterpret(Float32, 0x2b573f9f), reinterpret(Float32, 0x1e667704),),
+    (reinterpret(Float32, 0x29573f9f), reinterpret(Float32, 0x1c667704),),
+)
 const _GPU32_ATANH_COEFFS = (
     (reinterpret(Float32, 0x40000000), reinterpret(Float32, 0x00000000),),
     (reinterpret(Float32, 0x3f2aaaab), reinterpret(Float32, 0xb2aaaaab),),

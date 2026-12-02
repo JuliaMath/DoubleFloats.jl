@@ -42,12 +42,12 @@ end
 const ARITHMETIC_OPS = (+, -, *, /, inv, sqrt, fma)
 
 function fixture(f, ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
-    arity = f in (inv, sqrt) ? 1 : f === fma ? 3 : 2
+    arity = f === fma ? 3 : f in (+, -, *, /) ? 2 : 1
     F = typeof(HI(zero(T)))
     rng = SplitMix64(0xa821 + sizeof(F))
     function operand()
         h = F(0.5 + 1.5 * unitfloat!(rng))
-        f !== sqrt && unitfloat!(rng) < 0.5 && (h = -h)
+        f ∉ (sqrt, log, log2, log10, log1p) && unitfloat!(rng) < 0.5 && (h = -h)
         return T(h, F((unitfloat!(rng) - 0.5) * Float64(eps(h)) / 2))
     end
     inputs = [ntuple(_ -> operand(), arity) for _ in 1:10_000]

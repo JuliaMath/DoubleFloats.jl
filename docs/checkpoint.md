@@ -261,6 +261,13 @@ passed.
   pass. The constants regenerate byte for byte and all 7,485 focused
   checks pass on Julia 1.12.0 and 1.13.3. A warm regeneration, including
   certificates and file output, took 6.0 ms.
+- N-25, native exponentials and logarithms complete. The eight Float32
+  methods select named routes and avoid host precision refinement. All
+  80,078 checks passed in each underflow mode. The worst error was below
+  1.48 units, against 2.2. All eight CUDA signatures passed P-F32 and
+  matched host words on the device fixtures. The
+  [native report](reports/native-explog.md) records per-operation errors
+  and timings. The host family conversions continue in N-25.
 - N-28 complete under the maintainer's Gate 3 ruling. The [RTX 5090
   report](reports/device/rtx5090-gate3.md) records all ten checks passing,
   gradual underflow, and captured LLVM IR free of Float64 or wider

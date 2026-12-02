@@ -192,6 +192,7 @@ include("constants/generated32.jl")
 # 7. Elementary functions
 include("elementary/reduce.jl")
 include("elementary/explog.jl")
+include("elementary/gpu32_explog.jl")
 include("elementary/trig.jl")
 include("elementary/arctrig.jl")
 include("elementary/hyperbolic.jl")

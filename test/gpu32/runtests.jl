@@ -14,4 +14,5 @@ include("checks.jl")
 end
 include("arithmetic.jl")
 include("carrier.jl")
+include("explog.jl")
 include("remainders.jl")
