@@ -71,8 +71,6 @@ export DoubleFloat,
     bessely1,
     bessely,
     gamma,
-    loggamma,
-    lgamma,
     erf,
     erfc,
     matrixfunction
