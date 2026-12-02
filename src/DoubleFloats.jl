@@ -202,6 +202,7 @@ include("io/digits.jl")
 include("io/string.jl")
 include("io/show.jl")
 include("io/parse.jl")
+include("io/printf.jl")
 
 # 10. Random numbers
 include("random/rand.jl")

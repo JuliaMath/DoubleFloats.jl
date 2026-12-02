@@ -24,4 +24,11 @@ end
         @test isequal(parse(typeof(z), string(z)), z)
     end
 
+    for fmt in ("%.30f", "%.22e", "%.18g", "%a")
+        spec = Printf.Format(fmt)
+        @test Printf.format(spec, x) == Printf.format(spec, BigFloat(x))
+    end
+    word = typeof(HI(x))(0.1)
+    full = @sprintf("%.30f", T(word))
+    @test setprecision(() -> @sprintf("%.30f", T(word)), BigFloat, 8) == full
 end

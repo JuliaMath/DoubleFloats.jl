@@ -1,5 +1,3 @@
-import Printf: ini_dec, fix_dec
-
 _macro_prefix(::Type{Float64}) = "df64"
 _macro_prefix(::Type{Float32}) = "df32"
 _macro_prefix(::Type{Float16}) = "df16"
@@ -43,10 +41,3 @@ showtyped(io::IO, x::Union{DoubleFloat,Complex{<:DoubleFloat}}) = print(io, stri
 showtyped(x::Union{DoubleFloat,Complex{<:DoubleFloat}}) = showtyped(Base.stdout, x)
 
 showall(x::Union{DoubleFloat,Complex{<:DoubleFloat}}) = print(Base.stdout, x)
-
-fix_dec(x::Double64, n::Int, digits) = fix_dec(Float64(x), n, digits)
-fix_dec(x::Double32, n::Int, digits) = fix_dec(Float64(x), n, digits)
-fix_dec(x::Double16, n::Int, digits) = fix_dec(Float32(x), n, digits)
-ini_dec(x::Double64, n::Int, digits) = ini_dec(Float64(x), n, digits)
-ini_dec(x::Double32, n::Int, digits) = ini_dec(Float64(x), n, digits)
-ini_dec(x::Double16, n::Int, digits) = ini_dec(Float32(x), n, digits)

@@ -18,16 +18,16 @@ using Aqua, ExplicitImports, JET
 # - Algorithm, QRIteration, RealHermSymComplexHerm, eigsortby: eigen tests
 # - AdjointQ, LQPackedQ, QRPackedQ: matrix function and Sylvester tests
 # - floatmin2: Givens rotations in the eigensolver tests
-# - fix_dec, ini_dec: show and string tests
+# - tofloat: Printf tests for all three widths
 const NONPUBLIC_QUALIFIED_NAMES = (
     :AdjointQ, :Algorithm, :BitInteger64, :CloseOpen01, :Intrinsics, :LQPackedQ,
     :MPFR, :MPFRRoundDown, :MPFRRoundNearest, :MPFRRoundUp, :MPFRRoundingMode,
     :Math, :QRIteration, :QRPackedQ, :RealHermSymComplexHerm, :_cpow,
     :_precision_with_base_2, :decompose, :eigsortby, :exponent_bias, :exponent_mask,
     :floatmin2, :inferencebarrier, :lerpi, :libmpfr, :mightalias, :setindex,
-    :significand_bits, :throw_complex_domainerror,
+    :significand_bits, :throw_complex_domainerror, :tofloat,
 )
-const NONPUBLIC_IMPORTS = (:IEEEFloat, :fix_dec, :ini_dec)
+const NONPUBLIC_IMPORTS = (:IEEEFloat,)
 
 @testset "method ambiguities" begin
     @test isempty(Test.detect_ambiguities(DoubleFloats))
