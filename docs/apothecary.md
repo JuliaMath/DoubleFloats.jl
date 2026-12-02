@@ -327,14 +327,15 @@ both (C10).
 | `show` with `:compact => true` | Tables, matrices | `0.333333` |
 | `showtyped(x)` | Both words, lossless | `Double64(0.3333333333333333, 1.850371707708594e-17)` |
 
-**Digits.** Emit the fewest significant decimal digits `d` for which
-`parse(T, text) === x`. Prototype (*verified*): form the exact value in
+**Digits.** Emit a bounded number of significant decimal digits that
+read back to the same normalized value. Prototype (*verified*): form the exact value in
 `BigFloat`, generate `d` digits with MPFR, test the round trip, increase
 `d` until it holds. Measured on 2,000 random `Double64` values: 29 to 37
 digits, mean 32.9. A sparse low word takes more (`Double64(1.0, 1e-40)`
 takes 41) and is then exact, which today's output is not (C6). `Double32`
-values take about 16 instead of the 35 printed now (C7). The search starts
-at `⌈2p·log₁₀2⌉` digits and a production version should bisect.
+values take about 16 instead of the 35 printed before (C7). The formatter
+tries the high word's decimal and then starts near the precision implied
+by the low word's spacing. An exact terminating decimal is the fallback.
 
 The earlier statement that 33 digits always suffice was wrong: the
 precision of a normalized pair is not fixed at `2p` bits.
@@ -357,15 +358,17 @@ test pins `@sprintf("%.30f", x)` on every supported Julia version.
 
 ### 5.3 Exchange
 
-- **Text:** `parse(T, string(x)) === x` for every finite normalized `x`.
+- **Text:** `parse(T, string(x)) === x` for finite normalized values
+  with canonical low zeros. An explicitly stored negative-zero low word
+  is canonicalized to positive zero. NaN payloads use word exchange.
 - **Words:** `reinterpret(Float64, v)` and
   `reinterpret(reshape, Float64, v)` expose the pairs without copying; the
   inverse reconstructs. This is the documented lossless storage format.
 - **Logs:** `showtyped`.
 
 **Property P-TXT.** Over random, sparse, subnormal, extreme, and special
-values: `parse(T, string(x)) === x`; `eval(Meta.parse(repr(x))) === x`;
-`reinterpret` round trip is bitwise.
+values, decimal and scalar Julia forms preserve the normalized value and
+the sign of zero. The `reinterpret` round trip is bitwise.
 
 ## 6. Guarantees
 

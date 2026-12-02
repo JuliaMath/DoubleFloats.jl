@@ -8,6 +8,13 @@ Requires Julia 1.12.
 
 Each entry is one line of the upgrade guide: what changed, and what to do.
 
+- `string(x)` and `print(x)` emit round-trip decimal text. The formatter
+  uses more digits for a remote low word and fewer for typical Double32
+  values. Decimal exchange preserves signed zero and canonicalizes an
+  explicitly stored negative-zero low word and NaN payloads.
+- `repr(x)` uses the pair's string macro, such as `df64"…"`, and compact
+  display shows up to six significant digits of the value.
+- `Printf` formats both words of the pair at the requested precision.
 - The unused exports `loggamma` and `lgamma` were removed. Neither had a
   binding in DoubleFloats.
 - Use the three-argument `fma(x, y, z)` with pair operands. The four-,

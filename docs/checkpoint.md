@@ -143,6 +143,26 @@ probe excluded because the local depot lacks its LLVM artifact for 1.12.
 Gate 1's correctness and device checks pass. The local release tag is
 `2.0.0-alpha.1`. The stacked branch targets `stage0`.
 
+## Stage 2 — text
+
+- N-13 and N-14. The digit generator checks candidates against the parser
+  and starts near the spacing of the low word. An exact terminating
+  decimal bounds the output when the words are widely separated. A
+  parser fix preserves the least subnormal as a remote low word. Decimal
+  exchange preserves the sign of the value's zero and canonicalizes a
+  negative-zero low word and NaN payloads. The six changed golden
+  subjects are `string` and decimal round trip for each width.
+- N-15 to N-17. Scalar `repr` uses the corresponding string macro, rank-one
+  and rank-two displays use six significant digits in compact contexts,
+  and `Printf` receives the exact value. Typed output writes both words.
+  The manual examples build. There were no doctest blocks to regenerate.
+
+Local digit-generation medians on Julia 1.13.3 were 27 ns for
+`Double64(2)`, 4.4 μs for `Double64(1)/3`, 4.7 μs for
+`Double64(1.0, 2.0^-200)`, and 20.3 μs for a largest finite high word
+with the least subnormal low word. The local suites pass 404 conformance
+properties. There are no keys in `test/conformance/broken.txt`.
+
 ## Audit of the source (2026-11-26)
 
 No source change. Two documents were written.
