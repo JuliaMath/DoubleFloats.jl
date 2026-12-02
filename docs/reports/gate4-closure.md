@@ -85,6 +85,33 @@ The compiled kernel reserved 488 bytes of local memory per thread with
 the fallback linked. The production schedule keeps the checked path
 for exceptional inputs.
 
+## Final Gate 4 qualification
+
+Candidate `d0c287ca52f8424b497af19582df2c7373591440` passed hosted CI,
+then the CUDA control checks on the same commit. All 179 hosted
+benchmark subjects met their limits.
+Batch `Double32` square root took 0.60 μs versus 2.17 μs for 1.13.3.
+The batch implementation checks the ordinary range by block and
+retains scalar evaluation for exceptional inputs. Both words matched
+scalar results in gradual and flushed underflow modes.
+
+[Hosted test matrix](https://github.com/JuliaMath/DoubleFloats.jl/actions/runs/46893085172) ·
+[Documentation build](https://github.com/JuliaMath/DoubleFloats.jl/actions/runs/46893085163) ·
+[Hosted benchmark](https://github.com/JuliaMath/DoubleFloats.jl/actions/runs/46893085164)
+
+The CUDA suite passed all 195 checks on the RTX 5090, including 77
+compiled carrier signatures and host/device identity checks. The
+throughput comparison used 4,194,304 lanes, 64 operations per chain,
+and DoubleFloats 1.13.3 as the baseline.
+
+| Chain | Candidate / 1.13.3 (≥4×) | Zero-lane / ordinary (≥90%) | Candidate / word (≥90%) |
+|:--|--:|--:|--:|
+| Add | 6.86× | 99.9% | 100.4% |
+| Multiply | 8.00× | 100.0% | 100.4% |
+| Fused multiply-add | 5.57× | 100.1% | 99.9% |
+
+The `2.0.0-beta.2` tag identifies the qualified candidate.
+
 ## Reproducing the CUDA checks
 
 Use a Julia environment containing CUDA and a local checkout of
@@ -97,10 +124,8 @@ julia --project=test/gpu32 test/gpu32/runtests.jl
 julia benchmark/studies/gpu32/gate4.jl RELEASE_ENV test/gpu32
 ```
 
-Gate 4 awaits hosted CI on the updated candidate, followed by CUDA
-qualification on that same commit. Publish `2.0.0-beta.2` once both
-pass. The release candidate also requires full device qualification
-without using `Float64` in device code. The RTX 5090 is eligible when
-that code meets P-F32.
+The 2.0 release candidate requires full device qualification without
+using `Float64` in device code. The RTX 5090 is eligible when that
+code meets P-F32.
 
 [Gate 4 measurements](gate4-replacements.md) · [Release criteria](../apothecary.md#13-release-criteria)

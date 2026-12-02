@@ -926,9 +926,13 @@ route run passed 4,305,922 checks. Accuracy and timing data are in
 
 ## Next
 
-`nextpoints.md` lists the sequence and dependencies. Before tagging
-`2.0.0-beta.2`, run hosted CI on the updated candidate, then repeat
-the CUDA control checks on the same commit.
+Gate 4 closed on `d0c287ca`, tagged `2.0.0-beta.2`, with hosted CI and
+the RTX 5090 qualification passing on that commit. All 179 host
+benchmarks and 195 CUDA checks passed. CUDA FMA reached
+5.57× the 1.13.3 throughput.
+[Final Gate 4 results](reports/gate4-closure.md#final-gate-4-qualification)
+
+The release candidate continues with [N-41](nextpoints.md#n-41-device-qualification-without-using-float64-m10).
 
 Previous state on 2026-11-27, branch `stage1`:
 
