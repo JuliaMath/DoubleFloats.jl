@@ -40,6 +40,7 @@ function fixture(::typeof(toy), ::Type{Double64}, mode...)
 end
 
 const ARITHMETIC_OPS = (+, -, *, /, inv, sqrt, fma)
+const EXPLOG_OPS = (exp, exp2, exp10, expm1, log, log2, log10, log1p)
 
 function fixture(f, ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
     arity = f === fma ? 3 : f in (+, -, *, /) ? 2 : 1
@@ -51,6 +52,27 @@ function fixture(f, ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
         return T(h, F((unitfloat!(rng) - 0.5) * Float64(eps(h)) / 2))
     end
     inputs = [ntuple(_ -> operand(), arity) for _ in 1:10_000]
+    if T === Double32 && f in EXPLOG_OPS
+        # A sparse tail defeats exact promotion even inside the head band.
+        push!(inputs, (T(F(0.75), nextfloat(zero(F))),))
+        push!(inputs, (T(F(0.03125)),))
+    end
+    if T === Double64 && f in EXPLOG_OPS
+        edges = if f === exp
+            (-675.0, 0.0, 705.0)
+        elseif f === exp2
+            (-970.0, 0.0, 1023.5)
+        elseif f in (log, log2)
+            (0x1p-600, 0x1p600)
+        elseif f === expm1
+            (-0x1p-105, 0x1p-105, 0.75, 1.0)
+        elseif f === log1p
+            (-0.125, 0.0, 0.125)
+        else
+            ()
+        end
+        append!(inputs, [(T(x),) for x in edges])
+    end
     push!(inputs, ntuple(_ -> T(F(Inf)), arity))
     push!(inputs, ntuple(i -> T(i == 1 ? 1 : 0), arity))
     reference(args) = f(map(exactbig, Base.front(args))...)
@@ -60,8 +82,9 @@ function fixture(f, ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
         expected = reference(args)
         return isequal(exactbig(computed), expected) ? 0.0 : relerr(computed, expected)
     end
-    floor = exactbig(DoubleFloats.floatmin_full(T))
-    delta = BigFloat(nextfloat(zero(F)))
+    mode = Base.get_zero_subnormals() ? :flush : :gradual
+    floor = exactbig(DoubleFloats.floatmin_full(T, mode))
+    delta = BigFloat(mode === :flush ? floatmin(F) : nextfloat(zero(F)))
     unit = BigFloat(ldexp(1.0, 2 - 2 * precision(F)))
     function within_bound(metric, bound, args...)
         expected = reference(args)
@@ -82,14 +105,13 @@ function subjects()
     for method in methods(routes)
         _, callable, input, mode... = Base.unwrap_unionall(method.sig).parameters
         callable === Any && continue # the two empty fallbacks
-        Base.issingletontype(callable) ||
-            error("route tests need a concrete declaration for $method")
         declared_input = only(input.parameters)
         types = isconcretetype(declared_input) ? (declared_input,) : (Double16, Double32, Double64, GPUDouble32)
-        for T in types
-            signature = Tuple{typeof(routes),callable,Type{T},mode...}
+        for op in Base.uniontypes(callable), T in types
+            Base.issingletontype(op) || error("route tests need a concrete declaration for $method")
+            signature = Tuple{typeof(routes),op,Type{T},mode...}
             typeintersect(method.sig, signature) === Union{} && continue
-            push!(declarations, (callable.instance, T, map(T -> T(), mode)...))
+            push!(declarations, (op.instance, T, map(T -> T(), mode)...))
         end
     end
     return unique!(declarations)

@@ -268,6 +268,15 @@ passed.
   matched host words on the device fixtures. The
   [native report](reports/native-explog.md) records per-operation errors
   and timings. The host family conversions continue in N-25.
+- N-25, host exponential and logarithmic entry points. The three
+  widths dispatch through route records for the fine Double64 bands,
+  the widened and exact-promotion paths, and the scaled fallback.
+  The [host report](reports/host-explog.md) records the sampled
+  intervals and the remaining internal branches. The 40 focused
+  corpus subjects retained their words. The route run passed on
+  Julia 1.12.0 and 1.13.3, including flushed mode on 1.13.3.
+  The changed-method benchmarks took 0.81 to 1.03 times their
+  previous median times, with zero allocations.
 - N-28 complete under the maintainer's Gate 3 ruling. The [RTX 5090
   report](reports/device/rtx5090-gate3.md) records all ten checks passing,
   gradual underflow, and captured LLVM IR free of Float64 or wider
@@ -776,7 +785,7 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-25, family routes and native exponential and logarithmic kernels.
+task is N-25, starting with the remaining host power routes.
 
 Previous state on 2026-11-27, branch `stage1`:
 
