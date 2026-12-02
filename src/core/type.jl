@@ -63,9 +63,7 @@ const ComplexDF32 = Complex{DoubleFloat{Float32}}
 const ComplexDF16 = Complex{DoubleFloat{Float16}}
 
 
-ComplexDF64(x::T) where {T<:Real} = ComplexDF64(x, zero(T))
-ComplexDF32(x::T) where {T<:Real} = ComplexDF32(x, zero(T))
-ComplexDF16(x::T) where {T<:Real} = ComplexDF16(x, zero(T))
+Complex{DoubleFloat{F}}(x::T) where {F<:IEEEFloat,T<:Real} = Complex{DoubleFloat{F}}(x, zero(T))
 
 @inline HI(x::T) where {T<:IEEEFloat} = x
 @inline LO(x::T) where {T<:IEEEFloat} = zero(x)
@@ -96,18 +94,6 @@ ComplexDF64(x::ComplexDF64) = x
 ComplexDF32(x::ComplexDF32) = x
 ComplexDF16(x::ComplexDF16) = x
 
-# overload Base._precision_with_base_2 or Base._precision to support the base keyword in Julia 1.8
-let precision =
-        isdefined(Base, :_precision_with_base_2) ? :_precision_with_base_2 :
-        isdefined(Base, :_precision) ? :_precision : :precision
-    @eval Base.$precision(::Type{DoubleFloat{T}}) where {T<:IEEEFloat} = 2*Base.$precision(T)
-end
-
-Base.eltype(::Type{Double64}) = Double64
-Base.eltype(::Type{Double32}) = Double32
-Base.eltype(::Type{Double16}) = Double16
-Base.eltype(x::Double64) = Double64
-Base.eltype(x::Double32) = Double32
-Base.eltype(x::Double16) = Double16
+Base._precision_with_base_2(::Type{DoubleFloat{T}}) where {T<:IEEEFloat} = 2 * precision(T)
 
 Base.precision(::DoubleFloat{T}) where {T<:IEEEFloat} = 2 * precision(T)

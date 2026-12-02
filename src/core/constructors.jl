@@ -154,6 +154,4 @@ end
     return _nearest_pair(F, hi, _round_to(F, a, b))
 end
 
-Complex{Double64}(x::T) where {T<:AbstractIrrational} = Complex(Double64(x))
-Complex{Double32}(x::T) where {T<:AbstractIrrational} = Complex(Double32(x))
-Complex{Double16}(x::T) where {T<:AbstractIrrational} = Complex(Double16(x))
+Complex{DoubleFloat{F}}(x::AbstractIrrational) where {F<:IEEEFloat} = Complex(DoubleFloat{F}(x))

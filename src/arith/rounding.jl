@@ -45,28 +45,17 @@ Spread the result of x/y.
 sld
 sld(x::T, y::T) where {T<:IEEEFloat} = spread(x/y)
 
-for (F, G) in ((:tld, :trunc), (:sld, :spread))
-    @eval begin
-        function $F(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-            z = x / y
-            return $G(z)
-        end
-    end
-end
+tld(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = trunc(x / y)
+sld(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = spread(x / y)
 
-# `fld` and `cld` are Base's; `tld` and `sld` are this package's own.
-for (F, G) in ((:(Base.fld), :floor), (:(Base.cld), :ceil), (:tld, :trunc), (:sld, :spread))
-    @eval begin
-        function $F(x::DoubleFloat{T}, y::T1) where {T<:IEEEFloat,T1<:IEEEFloat}
-            z = x / y
-            return $G(z)
-        end
-        function $F(x::T1, y::DoubleFloat{T}) where {T<:IEEEFloat,T1<:IEEEFloat}
-            z = x / y
-            return $G(z)
-        end
-    end
-end
+Base.fld(x::DoubleFloat, y::IEEEFloat) = floor(x / y)
+Base.fld(x::IEEEFloat, y::DoubleFloat) = floor(x / y)
+Base.cld(x::DoubleFloat, y::IEEEFloat) = ceil(x / y)
+Base.cld(x::IEEEFloat, y::DoubleFloat) = ceil(x / y)
+tld(x::DoubleFloat, y::IEEEFloat) = trunc(x / y)
+tld(x::IEEEFloat, y::DoubleFloat) = trunc(x / y)
+sld(x::DoubleFloat, y::IEEEFloat) = spread(x / y)
+sld(x::IEEEFloat, y::DoubleFloat) = spread(x / y)
 
 Base.floor(::Type{I}, x::DoubleFloat) where {I<:Integer} = _toint(I, floor(x))
 Base.ceil(::Type{I}, x::DoubleFloat) where {I<:Integer} = _toint(I, ceil(x))
