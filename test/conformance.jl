@@ -9,6 +9,7 @@ include("conformance/support.jl")
     include("conformance/misc.jl")
     include("conformance/arith.jl")
     include("conformance/remainders.jl")
+    include("conformance/text.jl")
 end
 
 if CONFORMANCE_RECORD
