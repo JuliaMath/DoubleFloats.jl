@@ -1,0 +1,151 @@
+module RouteTests
+
+using DoubleFloats, Test
+using DoubleFloats: Batch, Route, _BatchKernel, bounded, evaluate, exact, forward,
+    guarantee, isnormalized, route, routes, sampled
+using ..Main: exactbig, relerr
+
+# A scalar chain with a special-value route, a side of a seam, and a fallback.
+# The batch predicate describes a partial domain, as in the production kernels.
+const TOY_ROUTES = (
+    Route("special", x -> !isfinite(HI(x)), abs, (-Inf, Inf), (-Inf, Inf),
+        exact, forward, 0.0, false, "", "absolute value"),
+    Route("negative", x -> signbit(HI(x)), -, (-Inf, 0.0), (-8.0, 0.0),
+        bounded, forward, 0.0, false, "", "exact negation"),
+    Route("nonnegative", Returns(true), identity, (0.0, Inf), (0.0, 8.0),
+        sampled, forward, 1.0, false, "", "toy fixture"; samples = 17),
+)
+const TOY_BATCH = (Route("small", _BatchKernel(x -> abs(HI(x)) <= 1, abs),
+    (-1.0, 1.0), (-1.0, 1.0), exact, forward, 0.0, true, "", "absolute value"),)
+
+toy(x::Double64) = evaluate(routes(toy, Double64), x)
+DoubleFloats.routes(::typeof(toy), ::Type{Double64}) = TOY_ROUTES
+DoubleFloats.routes(::typeof(toy), ::Type{Double64}, ::Batch) = TOY_BATCH
+
+function fixture(::typeof(toy), ::Type{Double64}, mode...)
+    inputs = Double64[-Inf, -8, -2, -1, -0.5, -0.0, 0.0, 0.5, 1, 2, 8, Inf, NaN]
+    append!(inputs, (Double64(0.5, -eps(0.5) / 4), Double64(-0.5, eps(0.5) / 4)))
+    seams = isempty(mode) ? ((2, 3, (Double64(0),)),) : ()
+    function error(metric, x, computed)
+        @assert metric === forward
+        expected = abs(exactbig(x))
+        return isequal(exactbig(computed), expected) ? 0.0 : relerr(computed, expected)
+    end
+    distance(a, b) = isequal(exactbig(a), exactbig(b)) ? 0.0 : relerr(a, exactbig(b))
+    return (; inputs = map(x -> (x,), inputs), seams, error, distance)
+end
+
+# Each concrete declaration must supply a fixture. Reflection keeps the
+# property suite in sync with scalar and batch declarations.
+function subjects()
+    declarations = []
+    for method in methods(routes)
+        _, callable, input, mode... = Base.unwrap_unionall(method.sig).parameters
+        callable === Any && continue # the two empty fallbacks
+        Base.issingletontype(callable) && isconcretetype(only(input.parameters)) ||
+            error("route tests need a concrete declaration for $method")
+        push!(declarations, (callable.instance, only(input.parameters), map(T -> T(), mode)...))
+    end
+    return declarations
+end
+
+head_in((lo, hi), args) = lo <= HI(first(args)) <= hi
+
+@testset "route properties" begin
+    declared = subjects()
+    @test (toy, Double64) in declared
+    @test (toy, Double64, Batch()) in declared
+    for (f, T, mode...) in declared
+        @testset "$f/$T/$mode" begin
+            chain = routes(f, T, mode...)
+            data = fixture(f, T, mode...)
+            @testset "P-TOTAL" begin
+                if isempty(mode)
+                    @test last(chain).admits === Returns(true)
+                    @test all(args -> route(f, args...) isa Route, data.inputs)
+                end
+            end
+            @testset "P-NORM" begin
+                for args in data.inputs, r in chain
+                    admitted = isempty(mode) ? r === route(f, args...) : r.admits(args...)
+                    admitted && @test isnormalized(r.kernel(args...))
+                end
+            end
+            @testset "P-BOUND" begin
+                for r in chain
+                    @test r.valid[1] <= r.measured[1] <= r.measured[2] <= r.valid[2]
+                    @test isfinite(r.bound) && r.bound >= 0
+                    measured = filter(args -> head_in(r.measured, args), data.inputs)
+                    @test !isempty(measured)
+                    @test all(args -> data.error(r.metric, args..., r.kernel(args...)) <= r.bound, measured)
+                end
+            end
+            @testset "P-SEAM" begin
+                for (left, right, args) in data.seams
+                    a, b = chain[left], chain[right]
+                    @test a.metric === b.metric
+                    @test head_in(a.valid, args) && head_in(b.valid, args)
+                    @test data.distance(a.kernel(args...), b.kernel(args...)) <= a.bound + b.bound
+                end
+            end
+            @testset "P-IDENT" begin
+                for r in filter(r -> r.identical, chain), args in filter(args -> r.admits(args...), data.inputs)
+                    @test HILO(r.kernel(args...)) === HILO(f(args...))
+                end
+            end
+            @testset "P-ADMIT" begin
+                for args in data.inputs, r in chain
+                    admitted = isempty(mode) ? r === route(f, args...) : r.admits(args...)
+                    admitted && @test isnan(HI(first(args))) || head_in(r.valid, args)
+                end
+            end
+        end
+    end
+end
+
+allocates(x) = @allocated toy(x)
+
+@testset "route evaluation and queries" begin
+    @test routes(sin, Double64) === ()
+    @test guarantee(sin, Double64) === nothing
+    @test route(sin, Double64(1)) === nothing
+    @test route(toy, Double64(-0.0)) === TOY_ROUTES[2]
+    @test route(toy, Double64(Inf)) === TOY_ROUTES[1]
+    @test route(toy, Double64[0, 1, 2, Inf]) == ("small" => 0.5,)
+    @test route(toy, Double64[]) == ("small" => 0.0,)
+
+    report = guarantee(toy, Double64)
+    @test report.tier === sampled
+    @test report.metric === forward
+    @test report.bound == 1.0
+    @test report.measured == map(r -> r.measured, TOY_ROUTES)
+    @test report.samples == 17
+    @test report.source == ("absolute value", "exact negation", "toy fixture")
+    @test isempty(report.preconditions)
+    @test !occursin('\n', repr(report))
+    @test guarantee(toy, Double64, TOY_ROUTES[3]).samples == 17
+    @test guarantee(toy, Double64, only(TOY_BATCH)).tier === exact
+    @test guarantee(sin, Double64, TOY_ROUTES[3]) === nothing
+
+    x = Double64(-0.5, eps(0.5) / 4)
+    @test toy(x) === -x
+    @test toy(Double64(-0.0)) === Double64(0)
+    @test toy(Double64(-Inf)) === Double64(Inf)
+    allocates(x)
+    @test allocates(x) == 0
+    ir, _ = only(Base.code_typed(toy, Tuple{Double64}))
+    @test all(ir.code) do stmt
+        !(stmt isa Expr && stmt.head in (:call, :invoke) && occursin("evaluate", sprint(show, stmt)))
+    end
+
+    binary = (
+        Route("equal heads", (x, y) -> HI(x) == HI(y), +, (-Inf, Inf), (-1.0, 1.0),
+            exact, forward, 0.0, false, "", "toy fixture"),
+        Route("other heads", Returns(true), -, (-Inf, Inf), (-1.0, 1.0),
+            exact, forward, 0.0, false, "", "toy fixture"),
+    )
+    @test evaluate(binary, Double64(1), Double64(1)) === Double64(2)
+    @test evaluate(binary, Double64(1), Double64(0)) === Double64(1)
+end
+
+end # module
