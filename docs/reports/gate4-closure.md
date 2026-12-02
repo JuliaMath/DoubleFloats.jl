@@ -128,4 +128,4 @@ The 2.0 release candidate requires full device qualification without
 using `Float64` in device code. The RTX 5090 is eligible when that
 code meets P-F32.
 
-[Gate 4 measurements](gate4-replacements.md) · [Release criteria](../apothecary.md#13-release-criteria)
+[Gate 4 measurements](gate4-replacements.md) · [Release criteria](../../planning/apothecary.md#13-release-criteria)

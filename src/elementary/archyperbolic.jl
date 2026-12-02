@@ -186,7 +186,7 @@ for (scalar, kernel, lower, upper) in (
         @inline routes(::typeof($scalar), ::Type{Double64}, ::Batch) = (
             Route($name, x -> _batch_bounded(x, $lower, $upper), $kernel,
                 ($lower, $upper), ($lower, $upper), sampled, forward, _ELEMENTARY_FORWARD_LIMIT,
-                true, "Normalized finite argument", "docs/checkpoint.md"),
+                true, "Normalized finite argument", "planning/checkpoint.md"),
         )
         @inline routes(::typeof($scalar), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
             _BatchKernel(only(routes($scalar, Double64, Batch())))

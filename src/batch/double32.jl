@@ -14,7 +14,7 @@ const _Double32BatchOps = Union{typeof(tan),typeof(tanh),typeof(sinh),typeof(ata
 @inline routes(f::_Double32BatchOps, ::Type{Double32}, ::Batch) = (
     Route("bounded Float32 word kernel", x -> _double32_bounded(f, HILO(x)...), _Double32Batch(f),
         (-8.0, 8.0), (-8.0, 8.0), sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-        "Normalized finite argument", "docs/checkpoint.md"),
+        "Normalized finite argument", "planning/checkpoint.md"),
 )
 
 @inline routes(f::_Double32BatchOps, ::Type{Double32}, ::_BatchCall{Double32,Nothing}) =

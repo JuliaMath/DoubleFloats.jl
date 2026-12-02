@@ -398,7 +398,7 @@ the operation is defined and the tier does not apply.
 | `+`, `−` | `add_pair_core`, `sub_pair_core` | Joldes, Muller, Popescu (2017), Algorithm 6 | bounded | `3u² + 13u³` |
 | `*` | `mul_pair_core` | Same paper, Algorithm 11 | bounded | `5u²` by Muller and Rideau (2022), Theorem 2.7 |
 | Pair times word | `mul_ddfp_dd` | Joldes, Muller, Popescu (2017), Algorithm 9 | bounded | `2u²` |
-| `/`, `sqrt`, `inv`, `fma` | Word totals with guarded callers | See [arithmetic audit](reports/arithmetic.md) | sampled | The named routes publish their sample ranges and ceilings |
+| `/`, `sqrt`, `inv`, `fma` | Word totals with guarded callers | See [arithmetic audit](../docs/reports/arithmetic.md) | sampled | The named routes publish their sample ranges and ceilings |
 
 Each `bounded` entry cites the algorithm and the source line. W3.2 audits
 every arithmetic kernel against the paper and either records the match or
@@ -426,8 +426,8 @@ drops the entry to `sampled`.
 Scalar results are a function of the input words alone: the kernels use
 correctly rounded `fma`, and no `@fastmath` or reassociation. Batch kernels
 flagged `identical` return the scalar bits. Other batch kernels may round
-differently and say so in their route. *Confirm* on a target without
-hardware FMA that results match, and record the cost there.
+differently and say so in their route. The no-hardware-FMA comparison
+remains open. See the [corpus and cost measurements](../docs/reports/release-readiness.md#confirmations).
 
 A back end that compiles for a device may fuse `a*b + c` where the source
 wrote two operations; today that makes `*` differ from the CPU on 17% of
@@ -624,10 +624,8 @@ kernel passes. That move is not breaking: the extension loads whenever
 the client's environment has Quadmath. It is the one stated exception to
 R1.
 
-*Confirm* whether Quadmath is available on every platform the package
-claims (the CI matrix requests `x64` on macOS). If it is not, a retained
-kernel is a portability defect on that platform and the gate cannot be
-used to defer it there.
+The Gate 4 test matrix verified Quadmath on ARM macOS, Linux, and Windows.
+[Platform confirmation](../docs/reports/release-readiness.md#confirmations)
 
 ### 8.2 Extensions (D7)
 

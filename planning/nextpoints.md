@@ -622,3 +622,5 @@ function is, with a route, a bound, and a test that holds it.
 - **Needs:** N-41, N-42. Upgrade guide from `NEWS.md`; dependents tested;
   every *confirm* item closed; rulings checked against behaviour; the
   scaffolding documents, this one among them, leave `docs/`.
+- **Status:** [Release-readiness audit](../docs/reports/release-readiness.md).
+  The guides passed Documenter and the planning move is complete.

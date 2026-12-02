@@ -110,7 +110,7 @@ for (name, kernel) in ((:sinh, _gpu32_sinh), (:cosh, _gpu32_cosh), (:tanh, _gpu3
         routes(::typeof($f), ::Type{GPUDouble32}) = (
             Route("Float32 hyperbolic kernel", Returns(true), $kernel, (-Inf, Inf), (-18.0, 18.0),
                 sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-                "Normalized operands and round to nearest", "docs/checkpoint.md"),
+                "Normalized operands and round to nearest", "planning/checkpoint.md"),
         )
         @inline Base.$name(x::GPUDouble32) = evaluate(routes($f, GPUDouble32), x)
     end
@@ -163,7 +163,7 @@ for (name, kernel) in ((:csch, _gpu32_csch), (:sech, _gpu32_sech), (:coth, _gpu3
         routes(::typeof($f), ::Type{GPUDouble32}) = (
             Route("Float32 reciprocal kernel", Returns(true), $kernel, (-Inf, Inf), (-18.0, 18.0),
                 sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-                "Normalized operands and round to nearest", "docs/checkpoint.md"),
+                "Normalized operands and round to nearest", "planning/checkpoint.md"),
         )
         @inline Base.$name(x::GPUDouble32) = evaluate(routes($f, GPUDouble32), x)
     end

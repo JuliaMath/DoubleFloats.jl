@@ -4,13 +4,18 @@
 
 Requires Julia 1.12.
 
+See the [upgrade guide](docs/src/upgrade.md) for tested migration examples
+and the [device manual](docs/src/device.md) for `GPUDouble32` usage and
+recorded backend support.
+
 ### Changed behaviour
 
-Each entry is one line of the upgrade guide: what changed, and what to do.
-
 - Qualify the Unicode arithmetic operators with `DoubleFloats`, or use
-  `add2`, `sub2`, `mul2`, and `div2`. The legacy special-value helpers
-  and conversion macros emit deprecation warnings.
+  `add2`, `sub2`, `mul2`, and `div2`. For example, write
+  `DoubleFloats.:(⊕)(x, y)`. The legacy special-value helpers and
+  conversion macros emit deprecation warnings. For the deprecated
+  two-argument `normalize(x, y)`, divide each argument by `hypot(x, y)`
+  when the hypotenuse is nonzero.
 - `GPUDouble32` real powers use a scaled three-word logarithm and
   exponential on Float32 words.
 - Load `GenericLinearAlgebra` and `GenericSchur` for Schur-based matrix
@@ -120,9 +125,12 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
   `Double64(1) / 3 == 1 // 3` is `false`, as `1 / 3 == 1 // 3` is;
   `Double32(1) == Double64(1)` is `true` where it was an ambiguity error;
   a `Double32` is compared with a `Float64` without rounding either.
-- `BigFloat(x)` is the exact value of the pair, at a higher precision than
+- `BigFloat(x)` is the exact value of a normalized pair, at a higher precision than
   the current one where the pair needs it. `BigFloat(x; precision = p)`
   rounds once. `BigFloat(Double64(-0.0))` is `-0.0`; the sign was lost.
+  The development candidate can still produce an unnormalized pair from
+  `nextfloat(zero(Double64))`. Normalize it with `Double64(HILO(x)...)`
+  before conversion to `BigFloat`.
 - A pair hashes like any equal number. `Dict` and `Set` find a `Double64`
   under an equal `Float64` key, and `unique` merges equal values of
   different types. A pair that no machine float equals costs about 120 ns
@@ -134,10 +142,9 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
 - `round(x)` rounds a tie to the even integer, as `Base` does:
   `round(Double64(2.5))` is `2` and `round(Double64(0.5))` is `0`.
   `RoundNearestTiesAway` and `RoundNearestTiesUp` are exact too.
-- `mod`, `rem`, `fld`, `cld`, and `rationalize`, which are built on these,
-  change with them. `mod(x, y)` fell outside `[0, y)` on about 4% of
-  ordinary operands and now does on about 0.5%, where the quotient rounds
-  to an integer; `mod(Double64(0.0), y)` was `y` and is `0.0`.
+- A positive divisor gives a `mod` result in `[0, y)`, including when a
+  quotient rounded to the nearest machine float would land on an integer.
+  `mod(Double64(0.0), y)` returns zero for finite nonzero `y`.
 - `+`, `-`, `*`, and `/` of two pairs are defined on the whole range.
   A product or sum that overflows is a signed infinity, and a finite one
   near `floatmax` is finite; before, `*` returned NaN for most overflowing
@@ -214,7 +221,9 @@ Each entry is one line of the upgrade guide: what changed, and what to do.
 
 ### Performance
 
-Two local runs against 1.13.3 on Julia 1.13.3 measured these costs.
+The comparison uses DoubleFloats 1.13.3 as the baseline. The table marks
+measurements from hosted CI. The other entries are from local Julia
+1.13.3 runs.
 
 | Workload | Time relative to 1.13.3 | Change |
 |:--|--:|:--|
@@ -245,3 +254,10 @@ documented rounding, comparison, parsing, and formatting costs.
 Double32 equality also measured 1.38× in CI with the corrected
 special-value handling. The default limit is 1.3×.
 See [the benchmark limits](benchmark/release-1.13-limits.toml).
+
+The Gate 4 host benchmark measured `Double32` batch square root at
+0.60 µs versus 2.17 µs in 1.13.3. On the RTX 5090, chained
+`GPUDouble32` add, multiply, and FMA achieved 6.86×, 8.00×, and 5.57×
+the throughput of `Double32` in 1.13.3. The same CUDA run passed the
+word-kernel and zero-lane throughput floors.
+[Gate 4 results](docs/reports/gate4-closure.md#final-gate-4-qualification)

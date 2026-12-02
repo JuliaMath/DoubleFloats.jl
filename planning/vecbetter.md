@@ -7,8 +7,8 @@ Extend the qualified `DoubleFloats.simdmap!` entry point for dense
 reduction in a separate step. Binary `atan` and its use in complex `log`
 need their own numerical admission tests.
 
-The [User Guide](src/userguide.md) documents the public contract. The
-[Technical Guide](src/technicalguide.md) records the implemented ranges
+The [User Guide](../docs/src/userguide.md) documents the public contract. The
+[Technical Guide](../docs/src/technicalguide.md) records the implemented ranges
 and the existing benchmark procedure. The [original SIMD plan](simdupdate.md)
 describes the initial rollout.
 

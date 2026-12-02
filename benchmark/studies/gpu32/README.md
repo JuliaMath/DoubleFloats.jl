@@ -1,6 +1,6 @@
 # GPU32 study scripts
 
-The prototypes behind `docs/gpu32_meld.md`. They are measurements, not
+The prototypes behind `planning/gpu32_meld.md`. They are measurements, not
 package code or tests: nothing here is loaded by the package or by CI.
 
 | File | What it does | Needs |
@@ -16,6 +16,6 @@ column names, for example:
     julia --project=<env with CUDA> -O2 check_device.jl
 
 Results recorded on 2026-11-27 (Julia 1.13.3, CUDA.jl 6.5.1, RTX 5090,
-i9-14900K) are in `docs/gpu32_meld.md` §5.1 and §9. When step M4a lands,
+i9-14900K) are in `planning/gpu32_meld.md` §5.1 and §9. When step M4a lands,
 `words.jl` is superseded by `src/arith/totals.jl` and these checks by
 `test/pair32.jl`; the throughput scripts stay.

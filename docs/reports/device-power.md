@@ -7,7 +7,7 @@ unit roundoff and `U = 4u² = 2^-46` is one working unit.
 The prior bounded-class ruling admits either adjacent result class
 within 8U of a threshold. The finite plateau ends at the largest
 normalized pair M, which is `2^128 - 2^103 - 2^79`.
-[Device design and class ruling](../gpu32_meld.md#12-disagreements-and-their-resolution)
+[Device design and class ruling](../../planning/gpu32_meld.md#12-disagreements-and-their-resolution)
 
 ## Arithmetic bound
 

@@ -204,7 +204,7 @@ around each reduction or branch switch. The tests use 2.2 report units
 for ordinary nonzero results and nearest rounding on the underlying
 grid for the tested quantized results. These checks and the
 [Accuracy Report](accuracy_report.md) give sampled errors. The
-[implementation plan](https://github.com/JuliaMath/DoubleFloats.jl/blob/HEAD/docs/scalarbetter.md)
+[implementation plan](https://github.com/JuliaMath/DoubleFloats.jl/blob/HEAD/planning/scalarbetter.md)
 describes the review decisions and the basis for the performance
 comparisons.
 
@@ -338,7 +338,7 @@ batches. A prototype using repeated Float32 doubling was slower and
 exceeded the 2.2-unit accuracy target. The
 [Accuracy Report](accuracy_report.md#Double32-vector-kernels) compares
 the six production kernels with high-precision references. The
-[implementation plan](https://github.com/JuliaMath/DoubleFloats.jl/blob/HEAD/docs/double32better.md)
+[implementation plan](https://github.com/JuliaMath/DoubleFloats.jl/blob/HEAD/planning/double32better.md)
 records the validation criteria.
 
 ### Batch benchmarks
@@ -441,7 +441,7 @@ For dense calls, the driver prints lane eligibility counts for the
 installed regimes. Eligible lanes can still use scalar code when a
 whole block fails its checks.
 
-The repository's `docs/vecbetter.md` records the phased rollout and the
+The repository's `planning/vecbetter.md` records the phased rollout and the
 numerical results for binary `atan`.
 
 #### Double32 benchmarks
@@ -680,5 +680,5 @@ MAT_SIZE=64,256 MAT_FILTER='upper/(log|sqrt|exp|cos|halfpower)' \
     julia --project -t1 benchmark/studies/bench_matrix_functions.jl
 ```
 
-The repository's `docs/matbetter.md` records the rollout and the
+The repository's `planning/matbetter.md` records the rollout and the
 admission checks for these algorithms.

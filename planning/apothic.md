@@ -434,8 +434,8 @@ test process and is replaced by a named helper in `support/`.
 | `downstream` | current, scheduled | Reverse-dependency tests |
 | `device` | current; CUDA and Metal runners; scheduled, at Gates 3 and 4, and on release candidates | `devicecheck`, P-F32 on device IR, P-DEVICE, the budgets of `gpu32_meld.md` §5.2. A skipped runner is an untested configuration and fails the gate it was needed for. Where no runner exists the same suite is run by hand and its record committed |
 
-*Confirm* the macOS architecture question of apothecary §8.1 here: hosted
-macOS runners are ARM, and the present matrix asks for `x64`.
+The hosted macOS test jobs use the ARM runner's native architecture.
+[Quadmath confirmation](../docs/reports/release-readiness.md#confirmations)
 
 ## 4. Low-level design
 
@@ -888,15 +888,15 @@ floors of `gpu32_meld.md` §5.2 hold on the CUDA control.
 
 | Item | Work | Done when |
 |:--|:--|:--|
-| W5.1 | Upgrade guide assembled from the upgrade-guide lines above, each with a before-and-after example run as a doctest | Every `fix` item has its line |
-| W5.2 | `NEWS.md` | |
-| W5.3 | Downstream job run against the candidate; an issue opened on each dependent that fails, with the upgrade-guide line that explains it | No unexplained failure |
-| W5.4 | Every *confirm* item closed: the `5u²` bound, Quadmath platforms, a target without hardware FMA | |
+| W5.1 | [Upgrade guide](../docs/src/upgrade.md) | Documenter build and doctests passed |
+| W5.2 | [`NEWS.md`](../NEWS.md) | Updated with the upgrade guide and release evidence |
+| W5.3 | Downstream tests against the candidate | [Results and follow-up](../docs/reports/release-readiness.md#downstream-packages). Upstream issue filing remains open. |
+| W5.4 | Confirm `5u²`, Quadmath platforms, and a target without hardware FMA | The bound and Quadmath are confirmed. Software-FMA corpus identity is open. [Evidence](../docs/reports/release-readiness.md#confirmations) |
 | M10 | Qualification of `GPUDouble32` without using `Float64` in device code on the candidate commit. Run `devicecheck`, P-F32, P-DEVICE, the accuracy suite, and the performance measurements | Criterion 9 (d) and (e); the record is in `docs/reports/device/` |
-| M14 | Manual page for devices; the support table generated from routes and qualification records | Docs build |
-| W5.5 | Rulings in apothecary §2 checked against the released behaviour | No difference |
-| W5.6 | The conformance suite reviewed for extraction as a separate package usable by other number types | A decision, recorded |
-| W5.7 | Scratch documents (`apotheosis*.md`, this file, the `*better.md` notes) moved out of `docs/` or removed, so the repository holds no record of a transition | The goal of §0.1 |
+| M14 | [Device manual](../docs/src/device.md) and generated support table | Documenter build and doctests passed |
+| W5.5 | Rulings in apothecary §2 checked against candidate behaviour | [Audit](../docs/reports/release-readiness.md#release-rulings). D13, D22, D30, and the near-zero conversion regression remain open. |
+| W5.6 | Conformance suite reviewed for extraction | [Keep it in this repository for 2.0](../docs/reports/release-readiness.md#conformance-suite-decision). |
+| W5.7 | Scratch documents moved out of `docs/` | Planning documents now live in `planning/`. |
 
 W5.7 is deliberate. This plan is scaffolding. When 2.0 is released the
 design lives in the manual and the docstrings, the history lives in

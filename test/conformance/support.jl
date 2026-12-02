@@ -1,4 +1,4 @@
-# Properties of the Base contract (docs/apothecary.md §3 to §5, §9).
+# Properties of the Base contract (planning/apothecary.md §3 to §5, §9).
 #
 # Each property has a key. A key listed in broken.txt names a property the
 # package does not yet satisfy: its test is recorded as broken, not failed. A

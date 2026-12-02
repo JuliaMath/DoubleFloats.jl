@@ -8,7 +8,7 @@ _batch_kernels(k::Tuple) = k
 function _describe_batch(plan, names, valid, measured)
     return map(names, _batch_kernels(plan)) do name, kernel
         Route(name, kernel, valid, measured, sampled, forward, _ELEMENTARY_FORWARD_LIMIT,
-            false, "Normalized finite operands in the admitted band", "docs/checkpoint.md")
+            false, "Normalized finite operands in the admitted band", "planning/checkpoint.md")
     end
 end
 

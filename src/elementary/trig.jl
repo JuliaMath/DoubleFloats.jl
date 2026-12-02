@@ -357,7 +357,7 @@ end
 @inline function _host_elementary_route(name, admits, kernel, valid, measured;
         precondition = "Normalized finite argument")
     return Route(name, admits, kernel, valid, measured, sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-        precondition, "docs/checkpoint.md")
+        precondition, "planning/checkpoint.md")
 end
 
 @inline function _sincos_routes(taylor, circular, wide)
@@ -385,7 +385,7 @@ end
 )
 @inline routes(::typeof(cot), ::Type{Double64}) = (
     Route("pole convention", _cot_pole_admits, _cot_pole, (-Inf, Inf), (0.0, 0.0),
-        exact, forward, 0.0, false, "Existing cotangent pole convention", "docs/checkpoint.md"),
+        exact, forward, 0.0, false, "Existing cotangent pole convention", "planning/checkpoint.md"),
     _host_elementary_route("reciprocal of tangent", Returns(true), _cot_reciprocal, (-Inf, Inf), (-64.0, 64.0)),
 )
 

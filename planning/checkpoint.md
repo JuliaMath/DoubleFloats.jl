@@ -232,7 +232,7 @@ passed.
 - N-21 complete. Registered scalar arithmetic guarantees and removed the
   unused tuple kernels. The live multiplication is Algorithm 11, and the
   `5u²` bound follows from Muller and Rideau's Theorem 2.7. The
-  [arithmetic audit](reports/arithmetic.md) records the schedule, proof
+  [arithmetic audit](../docs/reports/arithmetic.md) records the schedule, proof
   conditions, and sampled maxima, including the wider FMA ceilings.
   The route suite passed 420,465 focused checks on Julia 1.12.0 and 1.13.3.
   All 48 direct arithmetic corpus subjects matched. The focused Double64
@@ -266,14 +266,14 @@ passed.
   80,078 checks passed in each underflow mode. The worst error was below
   1.48 units, against 2.2. All eight CUDA signatures passed P-F32 and
   matched host words on the device fixtures. The
-  [native report](reports/native-explog.md) records per-operation errors
+  [native report](../docs/reports/native-explog.md) records per-operation errors
   and timings. The host family conversions continue in N-25.
 - N-25, host exponential, logarithmic and power changes reverted at
   the maintainer's request. Their implementations are back to
   `9fce42b3`. The earlier native Float32 exponential and logarithmic
   kernels remain in use. All 52 focused corpus digests match.
 - N-25, host hyperbolic functions. The six Double64 entry points use
-  the [hyperbolic routes](reports/host-hyperbolic.md), including the
+  the [hyperbolic routes](../docs/reports/host-hyperbolic.md), including the
   Float128 overflow shoulder and the reciprocal limits. All 30
   focused corpus subjects retained their words. The focused suite
   passed 120,339 checks in each underflow mode on Julia 1.13.3 and
@@ -337,7 +337,7 @@ passed.
   after the fix. The subnormal-offset cases took 52 ns per input
   with zero allocations.
 - N-28 complete under the maintainer's Gate 3 ruling. The [RTX 5090
-  report](reports/device/rtx5090-gate3.md) records all ten checks passing,
+  report](../docs/reports/device/rtx5090-gate3.md) records all ten checks passing,
   gradual underflow, and captured LLVM IR free of Float64 or wider
   floating-point operations. The host oracle also avoids Float64, using
   exact rationals and MPFR. The release-candidate hardware criterion is
@@ -873,8 +873,9 @@ Decisions that are the maintainer's:
    device code meets P-F32. The Gate 3 probe passed there. The full
    release-candidate qualification is still open.
 
-Still to confirm: the `5u²` multiplication bound; a target without
-hardware FMA.
+The `5u²` multiplication bound and Quadmath on ARM macOS are confirmed.
+No-FMA corpus identity is open after the emulated Ivy Bridge run.
+[Confirmation evidence](../docs/reports/release-readiness.md#confirmations)
 
 Installed locally during this work: juliaup channels `1.10` and `1.12`.
 
@@ -911,18 +912,18 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
   hyperbolic functions differed in the low word. CUDA fused
   multiply-add reached 0.97× release throughput against a 4× floor
   on both runs. Add met its word-kernel floor on the second run.
-  [Closure checks](reports/gate4-closure.md)
+  [Closure checks](../docs/reports/gate4-closure.md)
 - The local CUDA follow-up fixed reciprocal word identity and preserved
   the shared `Double32` FMA results. All 195 CUDA checks passed. FMA
   reached 5.65× and 5.72× release throughput, with both runs clearing
   the add, multiply, zero-lane and word-kernel floors.
-  [Follow-up measurements](reports/gate4-closure.md#local-follow-up)
+  [Follow-up measurements](../docs/reports/gate4-closure.md#local-follow-up)
 
 The full Julia 1.13.3 suite passed, including the golden corpus and
 the POCL device probe with an isolated cache. All 179 shared host
 benchmarks met their limits against 1.13.3. The independent flushed
 route run passed 4,305,922 checks. Accuracy and timing data are in
-[the Gate 4 report](reports/gate4-replacements.md).
+[the Gate 4 report](../docs/reports/gate4-replacements.md).
 
 ## Next
 
@@ -930,9 +931,18 @@ Gate 4 closed on `d0c287ca`, tagged `2.0.0-beta.2`, with hosted CI and
 the RTX 5090 qualification passing on that commit. All 179 host
 benchmarks and 195 CUDA checks passed. CUDA FMA reached
 5.57× the 1.13.3 throughput.
-[Final Gate 4 results](reports/gate4-closure.md#final-gate-4-qualification)
+[Final Gate 4 results](../docs/reports/gate4-closure.md#final-gate-4-qualification)
 
 The release candidate continues with [N-41](nextpoints.md#n-41-device-qualification-without-using-float64-m10).
+
+The [release-readiness report](../docs/reports/release-readiness.md)
+records the downstream test outcomes and the rulings checked on
+`bbfe8988`. The upgrade guide and device manual passed Documenter.
+The planning files now live in `planning/`. The conformance suite
+will stay in this repository for 2.0. D13, D22, the software-FMA
+corpus comparison, and final device qualification remain open. The
+downstream run also found a near-zero `BigFloat` conversion regression
+and Double64 real-harmonic bit differences in SphericalFunctions.
 
 Previous state on 2026-11-27, branch `stage1`:
 

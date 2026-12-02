@@ -12,7 +12,7 @@ structure. Keep the public entry points in
 [matfun.jl](../src/math/linearalgebra/matfun.jl) and
 [matrixfunction.jl](../src/math/linearalgebra/matrixfunction.jl).
 Check which methods Julia selects for structured wrappers separately.
-The [Technical Guide](src/technicalguide.md) describes the current
+The [Technical Guide](../docs/src/technicalguide.md) describes the current
 matrix algorithms.
 
 ## Implementation record
@@ -36,7 +36,7 @@ matrix algorithms.
   are described as follow-on candidates.
 
 The [benchmark driver](../benchmark/studies/bench_matrix_functions.jl) reproduces
-the fixtures. The [Technical Guide](src/technicalguide.md) records
+the fixtures. The [Technical Guide](../docs/src/technicalguide.md) records
 the public-path timings and size thresholds.
 
 ## Evidence and rollout order
@@ -137,7 +137,7 @@ entries in the original order in public triangular and Schur callers.
    inputs near the norm cutoff. Reuse the final shifted matrix
    for the right solve when that saves a pass. The logarithm literature motivates
    preserving the inverse scaling and approximation as a unit.
-   [Al-Mohy and Higham (2012)](src/references.md#al-mohy-and-higham-2012).
+   [Al-Mohy and Higham (2012)](../docs/src/references.md#al-mohy-and-higham-2012).
 3. Benchmark Schur reconstruction as a separate change in
    `_matlog_schur` and `_matsqrt_schur`. Compare the existing
    lazy `Z'` with a single materialized `Matrix(adjoint(Z))`,
@@ -169,7 +169,7 @@ The right-hand update can be one rectangular product over the
 intervening block indices. Use the packed dense kernel for that
 product. This ordering makes both dependencies available when
 solving each block.
-[Deadman, Higham, and Ralha (2013)](src/references.md#deadman-higham-and-ralha-2013).
+[Deadman, Higham, and Ralha (2013)](../docs/src/references.md#deadman-higham-and-ralha-2013).
 
 - Start with finite triangular inputs close to identity, for example
   a safely verified `opnorm(T - I, 1) <= 0.625`, with finite
@@ -322,7 +322,7 @@ pairs, separation from the closed negative real axis, and cases
 that need complex results. Use the existing complex Schur path when
 block or branch admission fails. Measure the entire public call
 before enabling real Schur.
-[Al-Mohy, Higham, and Relton (2013), §6](src/references.md#al-mohy-higham-and-relton-2013).
+[Al-Mohy, Higham, and Relton (2013), §6](../docs/src/references.md#al-mohy-higham-and-relton-2013).
 
 ## Correctness and performance acceptance
 
@@ -380,7 +380,7 @@ revision, Julia version, CPU and target, seed, input shape, and Julia
 and BLAS thread counts. Admit each route only where its full public
 call improves repeatably and passes the numerical checks. Retain a
 measured size or norm threshold where the existing route is faster.
-After each admitted change, update the [User Guide](src/userguide.md),
-[Technical Guide](src/technicalguide.md), and
-[Linear Algebra guide](src/linearalgebra.md) with the actual coverage
+After each admitted change, update the [User Guide](../docs/src/userguide.md),
+[Technical Guide](../docs/src/technicalguide.md), and
+[Linear Algebra guide](../docs/src/linearalgebra.md) with the actual coverage
 and checked performance.

@@ -195,7 +195,7 @@ for (f, kernel) in ((sin, _gpu32_sin), (cos, _gpu32_cos), (sincos, _gpu32_sincos
     @eval routes(::typeof($f), ::Type{GPUDouble32}) = (
         Route("Float32 circular kernel", Returns(true), $kernel, (-Inf, Inf), (-2048.0, 2048.0),
             sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-            "Normalized operands and round to nearest", "docs/checkpoint.md"),
+            "Normalized operands and round to nearest", "planning/checkpoint.md"),
     )
 end
 
@@ -292,7 +292,7 @@ for (f, kernel) in ((sinpi, _gpu32_sinpi), (cospi, _gpu32_cospi),
     @eval routes(::typeof($f), ::Type{GPUDouble32}) = (
         Route("Float32 half-integer reduction", Returns(true), $kernel, (-Inf, Inf), (-64.0, 64.0),
             sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-            "Normalized operands and round to nearest", "docs/checkpoint.md"),
+            "Normalized operands and round to nearest", "planning/checkpoint.md"),
     )
 end
 

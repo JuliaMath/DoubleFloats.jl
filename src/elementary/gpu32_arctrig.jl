@@ -96,7 +96,7 @@ for (name, kernel) in ((:atan, _gpu32_atan), (:asin, _gpu32_asin), (:acos, _gpu3
         routes(::typeof($f), ::Type{GPUDouble32}) = (
             Route("Float32 angle from a ratio", Returns(true), $kernel, (-Inf, Inf), $measured,
                 sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-                "Normalized operands and round to nearest", "docs/checkpoint.md"),
+                "Normalized operands and round to nearest", "planning/checkpoint.md"),
         )
         @inline Base.$name(x::GPUDouble32) = evaluate(routes($f, GPUDouble32), x)
     end
@@ -105,7 +105,7 @@ end
 routes(::typeof(atan), ::Type{GPUDouble32}, ::Type{GPUDouble32}) = (
     Route("Float32 angle and quadrant", Returns(true), _gpu32_atan2, (-Inf, Inf), (-1.0, 1.0),
         sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-        "Normalized operands and round to nearest", "docs/checkpoint.md"),
+        "Normalized operands and round to nearest", "planning/checkpoint.md"),
 )
 @inline Base.atan(y::GPUDouble32, x::GPUDouble32) =
     evaluate(routes(atan, GPUDouble32, GPUDouble32), y, x)

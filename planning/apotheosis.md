@@ -24,7 +24,7 @@ precision without changing the structure of a calculation.
 The component format sets the exponent scale, and spacing
 changes near underflow. Precision selection therefore involves
 both the significant digits the calculation needs and the range
-of its intermediate values. [Representation](src/technicalguide.md#Representation-as-an-unevaluated-sum)
+of its intermediate values. [Representation](../docs/src/technicalguide.md#Representation-as-an-unevaluated-sum)
 
 | Level | Current realization | Strongest realization |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ relative working-precision units. With scattered replacements,
 the speedup fell from 2.70× to 1.70×. These results describe the
 tested distributions and machine. A workload with a different
 mix of inputs can reach a different balance, and a sampled
-maximum supplies evidence for the tested inputs. [Matched comparison](src/multifulcrum.md)
+maximum supplies evidence for the tested inputs. [Matched comparison](../docs/src/multifulcrum.md)
 
 ## A correction that changes the problem
 
@@ -79,7 +79,7 @@ matrix is ill-conditioned. This system is deliberately sensitive
 to perturbations, so the example shows the importance of
 retaining the input perturbation. If the coefficient is already
 rounded to `1.0` when it reaches the package, widening it
-preserves that rounded value. [Choosing and checking precision](src/appropriate.md)
+preserves that rounded value. [Choosing and checking precision](../docs/src/appropriate.md)
 
 ## What would make the difference visible
 
@@ -107,17 +107,17 @@ independently.
   separately from function evaluation. Near a zero, choose an error
   measure meaningful for the application's output. At underflow,
   compare absolute error and zero or nearest-grid agreement.
-  [Accuracy Report](src/accuracy_report.md)
+  [Accuracy Report](../docs/src/accuracy_report.md)
 - **For a batch,** compare scalar and vector routes on the same
   data and include representative outliers and layouts. Report
   elapsed time alongside error and output agreement. Include
   allocation or copying when the application pays for it.
-  [Vector API](src/userguide.md#Elementwise-operations-on-vectors)
+  [Vector API](../docs/src/userguide.md#Elementwise-operations-on-vectors)
 - **For a matrix,** preserve known structure and check the intended
   branch. For instance, a small residual for `X * X = A` alone
   cannot identify the principal square root. Use a trusted
   reference when the forward error or branch is in question.
-  [Matrix domains and branches](src/linearalgebra.md#Supported-domains-and-branches)
+  [Matrix domains and branches](../docs/src/linearalgebra.md#Supported-domains-and-branches)
 
 For a given task, the decisive comparison is elapsed time among
 routes that meet its numerical requirements. Count conversion,
