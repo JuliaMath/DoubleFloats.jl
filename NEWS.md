@@ -196,3 +196,8 @@ For small quotients, exact `mod` took 47–48 ns for Double64, 63–72 ns
 for Double32, and 54–56 ns for Double16 on the same CPU. The Double64
 fallback for operands with a wide exponent span took 1.45 μs in one
 deliberately extreme case.
+
+Round-trip formatting takes more work than the previous text path.
+Against `2.0.0-alpha.1`, the local 64-value `string` benchmark rose from
+12 to 241 μs for Double32 and from 12 to 284 μs for Double64. Double64
+parsing fell from 76 to 26 μs.

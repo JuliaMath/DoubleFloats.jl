@@ -98,6 +98,10 @@ closed their keys in `test/conformance/broken.txt`.
   suite found directed ties with low words larger than one half and
   Float16 rounding past the overflow threshold. Both are corrected and
   the existing golden corpus is unchanged.
+  The ARM macOS diagnostic also found Float16 division accuracy losses
+  in the flushed child process. In the reported case, downscaling a
+  top-binade numerator made the divisor's low word subnormal. This
+  scaling case is keyed when the backend flushes native Float16.
 - N-44. The maintainer chose to preserve native CUDA compilation. The
   exact algorithm divides integers on the representable lattice. Float32
   and Float16 use nine and two UInt32 limbs respectively. Float64 uses
@@ -162,6 +166,13 @@ Local digit-generation medians on Julia 1.13.3 were 27 ns for
 `Double64(1.0, 2.0^-200)`, and 20.3 μs for a largest finite high word
 with the least subnormal low word. The local suites pass 404 conformance
 properties. There are no keys in `test/conformance/broken.txt`.
+
+Against `2.0.0-alpha.1`, the two-round benchmark found two ratios
+above 1.2. Printing the 64-value text sample rose from 12.26 to
+240.95 μs for Double32 and from 11.88 to 283.97 μs for Double64.
+Double64 parsing fell from 76.39 to 26.23 μs. The longer print times
+include the round-trip verification and decimal generation for both
+words.
 
 ## Audit of the source (2026-11-26)
 
