@@ -4,8 +4,8 @@ The work that remains before 2.0, one task after another, from the state
 recorded in `checkpoint.md` on 2026-11-27 (branch `stage1`, head
 `d5d961a7` plus the checkpoint commit).
 
-As of 2026-12-02, the Gate 1 checks and local Gate 2 text verification
-are recorded in the checkpoint.
+As of 2026-12-02, Gates 1 and 2 hold. The checkpoint records the checks
+and published tags. Continue with N-18, route records and their suite.
 
 **Ids.** `[N-01]` to `[N-45]` are labels. The order of work is the order
 of the table below; `[N-44]` and `[N-45]` were added after the others and

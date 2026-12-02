@@ -11,9 +11,9 @@ Updated at the end of each work item.
 
 ## State
 
-- Date: 2026-11-27
+- Date: 2026-12-02
 - Branches: `stage0` (draft pull request #328 against `main`, all checks
-  green) and `stage1`, stacked on it
+  green) and `stage1` (draft pull request #329), stacked on it
 - `main`: 1.13.3 (pull request #327 merged as `9c61406a`)
 - `release-1.13`: `b186e440`, the 1.13.3 baseline
 - Registration of 1.13.3: JuliaRegistries/General#177768 is open and
@@ -145,7 +145,7 @@ Julia 1.13.3 passes the full suite. Julia 1.12.7 passes the host
 suite, including all 392 conformance properties, with the CPU device
 probe excluded because the local depot lacks its LLVM artifact for 1.12.
 
-Gate 1's correctness and device checks pass. The local release tag is
+Gate 1's correctness and device checks pass. The published tag is
 `2.0.0-alpha.1`. The stacked branch targets `stage0`.
 
 ## Stage 2 — text
@@ -174,6 +174,16 @@ above 1.2. Printing the 64-value text sample rose from 12.26 to
 Double64 parsing fell from 76.39 to 26.23 μs. The longer print times
 include the round-trip verification and decimal generation for both
 words.
+
+The hosted comparison against 1.13.3 passed with the approved per-workload
+limits. Other workloads use the 1.3× limit. Documentation and all nine
+platform jobs passed on `bfeb1a20`. The Linux Julia 1.12.0 job initially
+failed the mixed-width `Double16` ordering property and passed on retry
+at the same commit. All 404 properties also passed locally on Julia
+1.12.0 with the CI version of JET. The RTX 5090 survey and runtime checks
+passed.
+
+**Gate 2 holds.** Published `2.0.0-alpha.2` at `bfeb1a20`.
 
 ## Audit of the source (2026-11-26)
 
@@ -678,7 +688,7 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-13, shortest round-trip text.
+task is N-18, route records and their suite.
 
 Previous state on 2026-11-27, branch `stage1`:
 
