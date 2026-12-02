@@ -36,10 +36,10 @@ function subjects(::Type{F}) where {F}
     T = DoubleFloat{F}
     return (
         (DoubleFloats.mul_dddd_dd, Tuple{W,W}),
-        (DoubleFloats.mul_dddd_dd_, Tuple{W,W}),
+        (DoubleFloats.mul_pair_core, Tuple{W,W}),
         (DoubleFloats.dvi_dddd_dd, Tuple{W,W}),
-        (DoubleFloats.dvi_dddd_dd_, Tuple{W,W}),
-        (DoubleFloats.unsafe_inv_dd_dd_, Tuple{F,F}),
+        (DoubleFloats.div_pair_core, Tuple{W,W}),
+        (DoubleFloats.unsafe_inv_core, Tuple{F,F}),
         (DoubleFloats.cube_dd_dd, Tuple{W}),
         (DoubleFloats._horner_step_dd, Tuple{W,W,W}),
         (DoubleFloats._horner_step_dd, Tuple{W,F,W}),

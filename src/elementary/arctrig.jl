@@ -21,12 +21,12 @@ end
     k = unsafe_trunc(Int, round(16 * h))
     c = k * T(0.0625)
     numerator = two_hilo_sum_(h - c, l)
-    denominator = add_dddd_dd_((one(T), zero(T)), mul_dddd_dd_((c, zero(T)), (h, l)))
-    p = dvi_dddd_dd_(numerator, denominator)
-    z = square_dd_dd_(p)
-    correction = mul_dddd_dd_(mul_dddd_dd_(p, z), _tapered_poly(z, coefficients, taper))
-    angle = add_dddd_dd_(p, correction)
-    return add_dddd_dd_(angle, @inbounds(anchors[k + 1]))
+    denominator = add_pair_core((one(T), zero(T)), mul_pair_core((c, zero(T)), (h, l)))
+    p = div_pair_core(numerator, denominator)
+    z = square_core(p)
+    correction = mul_pair_core(mul_pair_core(p, z), _tapered_poly(z, coefficients, taper))
+    angle = add_pair_core(p, correction)
+    return add_pair_core(angle, @inbounds(anchors[k + 1]))
 end
 
 function Base.atan(x::Double64)

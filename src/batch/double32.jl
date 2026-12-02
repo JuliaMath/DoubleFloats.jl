@@ -28,9 +28,9 @@ const _SINH32_COEFFS, _ATAN32_ANCHORS, _ATAN32_COEFFS, _LOG1P32_COEFFS, _TAN32_C
 
 @inline function _double32_batch(::typeof(sinh), x)
     p = HILO(x)
-    z = square_dd_dd_(p)
-    correction = mul_dddd_dd_(mul_dddd_dd_(p, z), _tapered_poly(z, _SINH32_COEFFS, Val(5)))
-    return unsafe_double(Float32, add_dddd_dd_(p, correction)...)
+    z = square_core(p)
+    correction = mul_pair_core(mul_pair_core(p, z), _tapered_poly(z, _SINH32_COEFFS, Val(5)))
+    return unsafe_double(Float32, add_pair_core(p, correction)...)
 end
 
 @inline function _double32_batch(f::Union{typeof(tan),typeof(tanh)}, x)

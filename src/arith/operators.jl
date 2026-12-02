@@ -6,17 +6,17 @@
 @inline function inv_db_db(x::DoubleFloat{T}) where {T<:IEEEFloat}
     yhi, ylo = x.hi, x.lo
     thi = inv(yhi)
-    # NB: ylo == 0 does NOT make the reciprocal exact; unsafe_inv_dd_dd_
+    # NB: ylo == 0 does NOT make the reciprocal exact; unsafe_inv_core
     #     handles it properly and must not be skipped
     (!isfinite(thi) || !isfinite(yhi) || !isfinite(ylo)) && return unsafe_double(T, zero_error_result(thi)...)
-    zhi, zlo = unsafe_inv_dd_dd_(yhi, ylo)
+    zhi, zlo = unsafe_inv_core(yhi, ylo)
     isfinite(zhi) || return unsafe_double(T, unsafe_inv_dd_dd(yhi, ylo)...)
     return unsafe_double(T, zhi, zlo)
 end
 
 @inline function square_db_db(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnotfinite(x) && return unsafe_double(T, square_dd_dd((x.hi, x.lo))...)
-    zhi, zlo = square_dd_dd_((x.hi, x.lo))
+    zhi, zlo = square_core((x.hi, x.lo))
     isfinite(zhi) || return unsafe_double(T, square_dd_dd((x.hi, x.lo))...)
     return unsafe_double(T, zhi, zlo)
 end

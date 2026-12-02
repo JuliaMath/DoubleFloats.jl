@@ -34,13 +34,13 @@ end
 @inline function _sinh_local(x::Double64)
     abs(HI(x)) <= 0x1p-53 && return x
     p = HILO(x)
-    z = square_dd_dd_(p)
-    correction = mul_dddd_dd_(mul_dddd_dd_(p, z), _tapered_poly(z, _SINH_LOCAL, Val(8)))
-    return unsafe_double(Float64, add_dddd_dd_(p, correction)...)
+    z = square_core(p)
+    correction = mul_pair_core(mul_pair_core(p, z), _tapered_poly(z, _SINH_LOCAL, Val(8)))
+    return unsafe_double(Float64, add_pair_core(p, correction)...)
 end
 
 @inline function _cosh_local(x::Double64)
-    z = square_dd_dd_(HILO(x))
+    z = square_core(HILO(x))
     return unsafe_double(Float64, _horner_step_dd((1.0, 0.0), _tapered_poly(z, _COSH_LOCAL, Val(9)), z)...)
 end
 
@@ -50,12 +50,12 @@ end
 end
 
 @inline function _tan_local_words(p, ::Val{C}, numer, denom) where {C}
-    zz = square_dd_dd_(p)
+    zz = square_core(p)
     z = C ? (-zz[1], -zz[2]) : zz
     q = _local_poly(z, denom)
-    n = mul_dddd_dd_(z, _local_poly(z, numer))
-    correction = dvi_dddd_dd_(n, q)
-    return sub_dddd_dd_(p, mul_dddd_dd_(p, correction))
+    n = mul_pair_core(z, _local_poly(z, numer))
+    correction = div_pair_core(n, q)
+    return sub_pair_core(p, mul_pair_core(p, correction))
 end
 
 @inline _tanh_local(x::Double64) = _tan_local(x, Val(false))

@@ -76,13 +76,13 @@ end
 end
 
 # branch-free hot-path variant; bit-identical for finite results.
-@inline function unsafe_inv_dd_dd_(yₕᵢ::T, yₗₒ::T) where {T<:IEEEFloat}
+@inline function unsafe_inv_core(yₕᵢ::T, yₗₒ::T) where {T<:IEEEFloat}
     tₕᵢ = inv(yₕᵢ)
     rₕᵢ = fma(yₕᵢ, -tₕᵢ, one(T))
     rₗₒ = -(yₗₒ * tₕᵢ)
     eₕᵢ, eₗₒ = two_hilo_sum_(rₕᵢ, rₗₒ)
-    dₕᵢ, dₗₒ = mul_ddfp_dd_((eₕᵢ, eₗₒ), tₕᵢ)
-    zₕᵢ, zₗₒ = add_ddfp_dd_((dₕᵢ, dₗₒ), tₕᵢ)
+    dₕᵢ, dₗₒ = mul_pair_word_core((eₕᵢ, eₗₒ), tₕᵢ)
+    zₕᵢ, zₗₒ = add_pair_word_core((dₕᵢ, dₗₒ), tₕᵢ)
     return zₕᵢ, zₗₒ
 end
 
@@ -94,7 +94,7 @@ end
 end
 
 # branch-free hot-path variant; bit-identical for finite results.
-@inline function square_dd_dd_(x::Tuple{T,T}) where {T<:IEEEFloat}
+@inline function square_core(x::Tuple{T,T}) where {T<:IEEEFloat}
     p00, e00 = two_prod_(x[1], x[1])
     e00 = fma(x[1], 2x[2], e00)
     p00, e00 = two_hilo_sum_(p00, e00)
@@ -239,13 +239,13 @@ end
 end
 
 # branch-free hot-path variants; bit-identical for finite results.
-@inline function add_ddfp_dd_(x::Tuple{T,T}, y::T) where {T<:IEEEFloat}
+@inline function add_pair_word_core(x::Tuple{T,T}, y::T) where {T<:IEEEFloat}
     hi, lo = x
     hi, lo = two_sum3_(hi, y, lo)
     return hi, lo
 end
 
-@inline function mul_ddfp_dd_(x::Tuple{T,T}, y::T) where {T<:IEEEFloat}
+@inline function mul_pair_word_core(x::Tuple{T,T}, y::T) where {T<:IEEEFloat}
     xhi, xlo = x
     hi, lo = two_prod_(xhi, y)
     t = fma(xlo, y, lo)
@@ -310,7 +310,7 @@ end
 # Branch-free hot-path variants of the kernels above. Bit-identical to the
 # guarded versions for finite results; callers must re-check the result and
 # fall back to the guarded kernel on non-finite output (see op_dbdb_db.jl).
-@inline function add_dddd_dd_(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
+@inline function add_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
     xhi, xlo = x
     yhi, ylo = y
     hi, lo = two_sum_(xhi, yhi)
@@ -322,7 +322,7 @@ end
     return hi, lo
 end
 
-@inline function sub_dddd_dd_(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
+@inline function sub_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
     xhi, xlo = x
     yhi, ylo = y
     hi, lo = two_diff_(xhi, yhi)
@@ -334,7 +334,7 @@ end
     return hi, lo
 end
 
-@inline function mul_dddd_dd_(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
+@inline function mul_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
     xhi, xlo = x
     yhi, ylo = y
     hi, lo = two_prod_(xhi, yhi)
@@ -360,7 +360,7 @@ end
 end
 
 # branch-free hot-path variant; bit-identical for finite results.
-@inline function dvi_dddd_dd_(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
+@inline function div_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
     xhi, xlo = x
     yhi, ylo = y
     hi = xhi / yhi

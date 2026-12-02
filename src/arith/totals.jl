@@ -186,7 +186,7 @@ end
     # taken; where it does not, it is the ordered sum bit for bit. And an
     # ordinary result means the high words did not overflow, which is when
     # `add_w` leaves the operands unscaled. So the two forms agree in every bit.
-    z = add_dddd_dd_((xh, xl), (yh, yl))
+    z = add_pair_core((xh, xl), (yh, yl))
     return _ordinary(z[1]) ? z : _add_slow(xh, xl, yh, yl)
 end
 
@@ -203,7 +203,7 @@ larger operand is the one scaled, so the other keeps all its bits.
     sx = ifelse(big & xlarger, F(0.25), one(F))
     sy = ifelse(big & !xlarger, F(0.25), one(F))
     u = ifelse(big, F(4), one(F))
-    zh, zl = mul_dddd_dd_((xh * sx, xl * sx), (yh * sy, yl * sy))
+    zh, zl = mul_pair_core((xh * sx, xl * sx), (yh * sy, yl * sy))
     rh = zh * u
     rl = zl * u
     ok = isfinite(rh)
@@ -213,7 +213,7 @@ larger operand is the one scaled, so the other keeps all its bits.
 end
 
 @inline function mul_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    z = mul_dddd_dd_((xh, xl), (yh, yl))
+    z = mul_pair_core((xh, xl), (yh, yl))
     return _ordinary(z[1]) ? z : _mul_slow(xh, xl, yh, yl)
 end
 
@@ -238,12 +238,12 @@ full-precision range, and is left as it is.
     # as good as that range allows.
     lift = (ax < _small(F)) & (abs(yh) < _big(F) / _lift(F))
     s = ifelse(ax >= _big(F), F(0.25), ifelse(lift, _lift(F), one(F)))
-    zh, zl = dvi_dddd_dd_((xh * s, xl * s), (yh * s, yl * s))
+    zh, zl = div_pair_core((xh * s, xl * s), (yh * s, yl * s))
     ok = isfinite(zh) & isfinite(yh)
     return ifelse(ok & !iszero(zh), zh, h0), ifelse(ok, zl, zero(F))
 end
 
 @inline function div_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    z = dvi_dddd_dd_((xh, xl), (yh, yl))
+    z = div_pair_core((xh, xl), (yh, yl))
     return _ordinary(z[1]) & (abs(xh) >= _small(F)) & (abs(xh) < _big(F)) ? z : _div_slow(xh, xl, yh, yl)
 end
