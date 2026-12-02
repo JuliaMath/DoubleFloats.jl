@@ -1,0 +1,137 @@
+const _DivremModes = Union{typeof(RoundToZero),typeof(RoundDown),typeof(RoundUp)}
+
+# The Float64 lattice spans more than two thousand bits. Most operands
+# share a much narrower window, which fits in a machine unsigned integer.
+@inline function _compact_word(x::Float64)
+    a, e, s = Base.decompose(x)
+    shift = trailing_zeros(a)
+    return UInt64(a) >> shift, iszero(a) ? typemax(Int) : e + shift, s
+end
+
+@inline _compact_fits(a, e, scale) = iszero(a) || e - scale + 64 - leading_zeros(a) <= 126
+@inline _compact_scale(a, e, scale) = iszero(a) ? UInt128(0) : UInt128(a) << (e - scale)
+
+@inline function _exact_divrem(x::Double64, y::Double64)
+    ah, ae, as = _compact_word(HI(x))
+    al, le, ls = _compact_word(LO(x))
+    bh, be, bs = _compact_word(HI(y))
+    bl, me, ms = _compact_word(LO(y))
+    scale = min(ae, le, be, me)
+    if _compact_fits(ah, ae, scale) && _compact_fits(al, le, scale) &&
+        _compact_fits(bh, be, scale) && _compact_fits(bl, me, scale)
+        a = _compact_scale(ah, ae, scale)
+        lo = _compact_scale(al, le, scale)
+        a = as == ls ? a + lo : a - lo
+        b = _compact_scale(bh, be, scale)
+        lo = _compact_scale(bl, me, scale)
+        b = bs == ms ? b + lo : b - lo
+        q, r = divrem(a, b)
+        return q, r, b, scale
+    end
+    return _wide_divrem(x, y)
+end
+
+@noinline function _wide_divrem(x::Double64, y::Double64)
+    xn, xe, _ = Base.decompose(x)
+    yn, ye, _ = Base.decompose(y)
+    scale = min(xe, ye)
+    a = BigInt(xn) << (xe - scale)
+    b = BigInt(yn) << (ye - scale)
+    q, r = divrem(a, b)
+    return q, r, b, scale
+end
+
+_divrem_zero(a::BigInt) = iszero(a)
+_divrem_inc(a::BigInt) = a + 1
+_divrem_sub(a::BigInt, b::BigInt) = a - b
+_divrem_zero(a::UInt128) = iszero(a)
+_divrem_inc(a::UInt128) = a + one(a)
+_divrem_sub(a::UInt128, b::UInt128) = a - b
+
+@inline function _round_compact(a::UInt128, scale)
+    shift = max(0, 128 - leading_zeros(a) - precision(Float64))
+    m = a >> shift
+    if shift > 0
+        tail = a - (m << shift)
+        half = UInt128(1) << (shift - 1)
+        m += UInt128(tail > half || (tail == half && isodd(m)))
+    end
+    return ldexp(Float64(UInt64(m)), scale + shift), m << shift
+end
+
+@inline function _divrem_pack(::Type{Float64}, a::UInt128, scale, neg)
+    hi, rounded = _round_compact(a, scale)
+    sign = neg ? -1.0 : 1.0
+    !isfinite(hi) && return Double64(copysign(hi, sign))
+    overshot = a < rounded
+    lo, _ = _round_compact(overshot ? rounded - a : a - rounded, scale)
+    return _nearest_pair(Float64, copysign(hi, sign), overshot == neg ? lo : -lo)
+end
+
+function _divrem_pack(::Type{Float64}, a::BigInt, scale, neg)
+    iszero(a) && return Double64(neg ? -0.0 : 0.0)
+    n = neg ? -a : a
+    return scale >= 0 ? Double64(n << scale) : Double64(n // (BigInt(1) << -scale))
+end
+
+# The closest allowed remainder is strictly below the divisor. With a
+# normalized positive pair the next smaller low word gives that pair.
+# If the high word is subnormal, the lattice has only one word there.
+function _bounded_remainder(z::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat}
+    mag = abs(y)
+    abs(z) < mag && return z
+    h, l = HILO(mag)
+    lower = DoubleFloat{F}(h, prevfloat(l))
+    lower < mag || (lower = DoubleFloat{F}(prevfloat(h)))
+    return copysign(lower, z)
+end
+
+function _quotrem(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:IEEEFloat}
+    xh, yh = HI(x), HI(y)
+    T = DoubleFloat{F}
+    if !isfinite(xh) || isnan(yh) || iszero(yh)
+        invalid = T(F(NaN))
+        return invalid, invalid
+    elseif isinf(yh)
+        # Match the Float64 convention from Julia 1.13 at either infinity.
+        return T(zero(F) / yh), x
+    end
+
+    xneg, yneg = signbit(xh), signbit(yh)
+    quotient_negative = xneg != yneg
+    remainder_negative = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
+    if iszero(xh)
+        rz = copysign(zero(F), remainder_negative ? -one(F) : one(F))
+        return T((xh - rz) / yh), T(rz)
+    end
+
+    return _finish_quotrem(mode, y, quotient_negative, remainder_negative, _exact_divrem(x, y))
+end
+
+@inline function _finish_quotrem(mode, y::DoubleFloat{F}, quotient_negative, remainder_negative,
+        (q, r, divisor, scale)::Tuple{I,I,I,Int}) where {F,I}
+    if !_divrem_zero(r) && ((mode === RoundDown && quotient_negative) || (mode === RoundUp && !quotient_negative))
+        q = _divrem_inc(q)
+        r = _divrem_sub(divisor, r)
+    end
+    quotient = _divrem_pack(F, q, 0, quotient_negative)
+    remainder = _bounded_remainder(_divrem_pack(F, r, scale, remainder_negative), y)
+    return quotient, remainder
+end
+
+"""
+    divrem(x::DoubleFloat, y::DoubleFloat)
+
+Return the integer quotient and the remainder formed from the exact values
+of both pairs. Each result rounds to a pair, and a nonzero remainder has
+magnitude strictly below that of the divisor. The Float64-word fallback
+allocates BigInts; the Float32- and Float16-word kernels use fixed storage.
+"""
+Base.divrem(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} = _quotrem(x, y, RoundToZero)
+Base.divrem(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:IEEEFloat} = _quotrem(x, y, mode)
+Base.divrem(x::DoubleFloat, y::DoubleFloat, mode::_DivremModes) = divrem(promote(x, y)..., mode)
+Base.divrem(x::DoubleFloat, y::IEEEFloat, mode::_DivremModes) = divrem(promote(x, y)..., mode)
+Base.divrem(x::IEEEFloat, y::DoubleFloat, mode::_DivremModes) = divrem(promote(x, y)..., mode)
+Base.div(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:IEEEFloat} = first(_quotrem(x, y, mode))
+Base.rem(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} = last(_quotrem(x, y, RoundToZero))
+Base.mod(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} = last(_quotrem(x, y, RoundDown))

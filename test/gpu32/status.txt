@@ -90,7 +90,7 @@ div(Double32,Float32)	native
 div(Double32,Int32)	native
 div(Float32,Double32)	native
 div(Int32,Double32)	native
-divrem(Double32,Double32)	does not compile
+divrem(Double32,Double32)	native
 eps(Double32)	native
 evalpoly(Double32,NTuple{3,Double32})	native
 exp(Complex{Double32})	does not compile
@@ -104,7 +104,7 @@ fld(Double32,Float32)	native
 fld(Double32,Int32)	native
 fld(Float32,Double32)	native
 fld(Int32,Double32)	native
-fldmod(Double32,Double32)	does not compile
+fldmod(Double32,Double32)	native
 floor(Double32)	native
 floor(Int32,Double32)	uses Float64
 fma(Double32,Double32,Double32)	native

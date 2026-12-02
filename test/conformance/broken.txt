@@ -1,9 +1,0 @@
-arith/div, fld, cld are exact/Double16
-arith/div, fld, cld are exact/Double32
-arith/div, fld, cld are exact/Double64
-arith/mod and rem are exact/Double16
-arith/mod and rem are exact/Double32
-arith/mod and rem are exact/Double64
-arith/quotient and remainder special values/Double16
-arith/quotient and remainder special values/Double32
-arith/quotient and remainder special values/Double64
