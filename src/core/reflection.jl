@@ -41,7 +41,7 @@ function ldexps(dhi::Tuple{T,I}, dlo::Tuple{T,I}) where {T<:IEEEFloat,I<:Integer
 end
 
 function ldexps(dhilo::Tuple{Tuple{T,I},Tuple{T,I}}) where {T<:IEEEFloat,I<:Integer}
-    return ldexp(dhilo[1], dhilo[2])
+    return ldexps(dhilo...)
 end
 
 # Base contract: exponent returns the Int e with 2^e <= |x| < 2^(e+1),
@@ -86,7 +86,7 @@ function ulp(x::DoubleFloat{T}) where {T<:IEEEFloat}
 end
 
 Base.eps(::Type{D}) where {T<:AbstractFloat,D<:DoubleFloat{T}} = D(eps(posulp(one(T))))
-ulp(::Type{D}) where {T<:AbstractFloat,D<:DoubleFloat{T}} = D(posulp(poslulp(one(T))))
+ulp(::Type{D}) where {T<:AbstractFloat,D<:DoubleFloat{T}} = D(ulp(one(D)))
 
 function Base.nextfloat(x::DoubleFloat{T}) where {T<:IEEEFloat}
     if !isfinite(x)

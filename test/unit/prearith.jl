@@ -22,6 +22,8 @@
     @test iszero(frexp(T(0))[1])
 
     @test DoubleFloats.ldexps(DoubleFloats.frexps(val)...) == val
+    @test DoubleFloats.ldexps(DoubleFloats.frexps(val)) == val
+    @test ulp(T) === T(ulp(one(T)))
     # @test ldexp(significand(val), exponent(val)) == val
 
     @test signs(val) == (sign(HI(val)), sign(LO(val)))
