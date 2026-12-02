@@ -417,7 +417,7 @@ drops the entry to `sampled`.
 4. Sizes (D13): 10⁶ random points per scalar route in the scheduled report
    job; 10⁴ in CI.
 5. The ceiling for scalar elementary routes in the `forward` metric is
-   `2.2 ε_D`, the threshold the tests already apply. A route that exceeds it
+   `2.225 ε_D`, the threshold the tests already apply. A route that exceeds it
    is not admitted.
 6. A composite operation takes the weakest tier of its parts.
 
@@ -595,7 +595,7 @@ at the report-job sample size of D13:
 
 1. On inputs representable in `Float128`, maximum relative error is at
    most `1 ε_D`.
-2. On wide inputs, maximum relative error is within the `2.2 ε_D` ceiling.
+2. On wide inputs, maximum relative error is within the `2.225 ε_D` ceiling.
    The sample includes inputs placed next to each zero, pole, and domain
    endpoint of the function, and the constructed cases above as named
    regression tests.

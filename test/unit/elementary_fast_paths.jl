@@ -8,7 +8,7 @@
             if abs(expected) * unit < step
                 @test actual == round(expected / step) * step
             else
-                @test abs(actual - expected) <= BigFloat(2.2) * unit * abs(expected)
+                @test abs(actual - expected) <= BigFloat(DoubleFloats._ELEMENTARY_FORWARD_LIMIT) * unit * abs(expected)
             end
         end
         for (f, a, b) in (

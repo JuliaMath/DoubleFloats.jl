@@ -48,7 +48,7 @@ end
                     error = abs(bigwords(got) - want)
                     if abs(want) >= limit
                         worst = max(worst, Float64(error / (abs(want) * unit)))
-                        @test error <= 2.2 * abs(want) * unit
+                        @test error <= DoubleFloats._ELEMENTARY_FORWARD_LIMIT * abs(want) * unit
                     else
                         @test error <= 4 * lattice
                     end

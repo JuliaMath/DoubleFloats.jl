@@ -37,7 +37,7 @@ end
 @inline _coth_ordinary(x) = cosh(x) / sinh(x)
 
 @inline function _hyperbolic_route(name, admits, kernel, band, measured = band; precondition = "Normalized input")
-    return Route(name, admits, kernel, band, measured, sampled, forward, 2.2, false,
+    return Route(name, admits, kernel, band, measured, sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
         precondition, "docs/reports/host-hyperbolic.md"; samples = 10_000)
 end
 

@@ -468,7 +468,7 @@ Design: `apoth_completing.md` §6. No doctest is written before this gate.
   evaluator (it measures 1.97 units today).
 - **Write first:** `test/gpu32/specials.toml`, the special-value table.
 - **Done when:** no entry point holds a range literal; every route within
-  2.2 units under both underflow modes.
+  2.225 units under both underflow modes.
 
 ### [N-45] `acoth` held to its bound
 
@@ -476,10 +476,12 @@ Ruled 2026-11-27: `acoth` is supported as every other elementary
 function is, with a route, a bound, and a test that holds it.
 
 - **Needs:** the `archyperbolic` sub-step of N-25.
-- **State:** `acoth(x) = log1p(2 / (x - 1)) / 2`. Sampled maximum for
-  `Double64` on `[1, 101]`: 1.95 units of `2^-104` (1.78 before the
-  division was corrected), against a ceiling of 2.2. `Double32` and
-  `Double16` compute it in `Double64`.
+- **State:** `acoth(x) = log1p(2 / (x - 1)) / 2`. The 2026-12-02 sweep
+  observed a maximum of 2.220671 units of `2^-104` on Double64 in both
+  underflow modes, against a ceiling of 2.225. The structured inputs
+  `1 + 2^-k` for `1023 <= k <= 1074` overflow the intermediate
+  quotient in gradual Double64 arithmetic. Their exact results are
+  finite. Double32 and Double16 compute the function in Double64.
 - **Do:**
   1. Measure at 10⁶ points per band (`x` near 1, moderate, large), and
      each stage against `BigFloat`: the difference `x - 1`, the quotient,
@@ -493,7 +495,7 @@ function is, with a route, a bound, and a test that holds it.
      points (`x = 1 + 2^-k`, both sides of each route boundary), and
      bring the batch kernel `_batch_acoth` with it: it mirrors the
      scalar expression and must return the scalar's bits.
-- **Done when:** the route's bound is at most 2.2 units and the report
+- **Done when:** the route's bound is at most 2.225 units and the report
   shows the sampled maximum under it with margin, for the three types.
 
 ### [N-26] Batch kernels as routes (S25, M13)
@@ -566,7 +568,7 @@ function is, with a route, a bound, and a test that holds it.
 - **Needs:** N-25, N-34.
 - **Do:** derive the bound first and write it into the route; then the
   three-word `log2`, the product, `exp2`.
-- **If the proved bound exceeds 2.2 near the range limits:** that needs
+- **If the proved bound exceeds 2.225 near the range limits:** that needs
   the maintainer's acceptance, not a narrower test.
 
 ### [N-36] Extensions (S35)

@@ -271,7 +271,7 @@ passed.
 - N-25, host exponential, logarithmic and power changes reverted at
   the maintainer's request. Their implementations are back to
   `9fce42b3`. The earlier native Float32 exponential and logarithmic
-  kernels remain in use.
+  kernels remain in use. All 52 focused corpus digests match.
 - N-25, host hyperbolic functions. The six Double64 entry points use
   the [hyperbolic routes](reports/host-hyperbolic.md), including the
   Float128 overflow shoulder and the reciprocal limits. All 30
@@ -280,6 +280,19 @@ passed.
   in gradual mode on 1.12.0. The 18 benchmark sweeps across the
   three widths used no allocations and took 0.98 to 1.07 times
   their previous median times.
+- The maintainer reset the elementary forward-error ceiling to 2.225
+  working units. The focused host fast-path tests passed 6,344 checks.
+  In each underflow mode the declared host hyperbolic routes passed
+  120,339 checks and the native exponential and logarithmic suite
+  passed 80,078. Its largest sampled error was 1.473718 units.
+- N-45 recheck on Julia 1.13.3. One million inputs in each of three
+  bands per width and underflow mode put the largest observed
+  `acoth` error at 2.220671 units on Double64 in both modes. The
+  margin to 2.225 is 0.004329 units. The separate structured
+  `1 + 2^-k` sweep exposed 52 Double64 overflows for
+  `1023 <= k <= 1074` in gradual mode. The quotient
+  `2 / (x - 1)` overflows despite a finite exact result. N-45
+  remains open for those inputs and the route and batch work.
 - N-28 complete under the maintainer's Gate 3 ruling. The [RTX 5090
   report](reports/device/rtx5090-gate3.md) records all ten checks passing,
   gradual underflow, and captured LLVM IR free of Float64 or wider
@@ -788,7 +801,8 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-25, starting with the host trigonometric routes.
+task is N-25, with the host trigonometric routes in progress. N-45
+also needs a finite near-pole path for `acoth`.
 
 Previous state on 2026-11-27, branch `stage1`:
 

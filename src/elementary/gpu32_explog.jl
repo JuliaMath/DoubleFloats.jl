@@ -121,7 +121,7 @@ end
 
 function _gpu32_explog_route(kernel, measured)
     return (Route("Float32 word kernel", Returns(true), kernel, (-Inf, Inf), measured, sampled,
-        forward, 2.2, false, "Normalized arguments and round to nearest", "docs/reports/native-explog.md";
+        forward, _ELEMENTARY_FORWARD_LIMIT, false, "Normalized arguments and round to nearest", "docs/reports/native-explog.md";
         samples = 10_000),)
 end
 

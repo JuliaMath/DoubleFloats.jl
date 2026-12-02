@@ -190,6 +190,8 @@ include("constants/tables.jl")
 include("constants/generated32.jl")
 
 # 7. Elementary functions
+const _ELEMENTARY_FORWARD_LIMIT = 2.225
+
 include("elementary/reduce.jl")
 include("elementary/explog.jl")
 include("elementary/gpu32_explog.jl")

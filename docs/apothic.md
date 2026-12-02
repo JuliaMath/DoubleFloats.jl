@@ -858,7 +858,7 @@ stage, not at the release candidate.
 | Item | Kind | Work | Needs | Done when |
 |:--|:--|:--|:--|:--|
 | W4.0 | add | `test/gate.jl`: the four R3 conditions, both input classes, endpoint-biased sampling, the constructed cases, timing | Gate 3 | Runs against the present `Float128` routes and reproduces apothecary §8.1's table |
-| W4.2 | fix | `sinpi`, `cospi`, and with them `tanpi`, `sincospi`, `cispi` (§4.6) | W4.0 | Error within `2.2 ε_D` on all four input classes; exact zeros and signs tested |
+| W4.2 | fix | `sinpi`, `cospi`, and with them `tanpi`, `sincospi`, `cispi` (§4.6) | W4.0 | Error within `2.225 ε_D` on all four input classes; exact zeros and signs tested |
 | W4.1 | fix, gated | `sinh`, `cosh` top band | W4.0 | Gate passes, or the route is labelled per R3 |
 | W4.3 | fix, gated | `asin`, `acos`, `acsc`, `asec`, `acot` | W4.0 | Same |
 | W4.4 | fix, gated | `atan(y, x)` | W4.0 | Same |
@@ -871,7 +871,7 @@ stage, not at the release candidate.
 | W4.7 | drop | Reduced exports; `deprecated.jl` with `depwarn` | W3.6 | Each deprecated name warns once and still works |
 | W4.8 | add | Transparent broadcast path | W3.3 | P-IDENT on every platform and no new invalidations; otherwise not merged |
 | M9 | add | Trigonometric reducer and `sin`, `cos`, `sincos`, `tan` on words, to the sizes M7's search fixed; a `BigFloat` reducer in the tests as reference | W4.0, M7 | Quadrant and remainder each agree with the reference on the worst cases and 10⁶ points per band; every route within its bound |
-| M11 | add | π forms, inverse trigonometric, hyperbolic and inverse hyperbolic functions, reciprocal forms, on words; one pull request per family | M9, W4.2 | Each route within 2.2 under both underflow modes; P-F32; P-DEVICE on the CUDA control |
+| M11 | add | π forms, inverse trigonometric, hyperbolic and inverse hyperbolic functions, reciprocal forms, on words; one pull request per family | M9, W4.2 | Each route within 2.225 under both underflow modes; P-F32; P-DEVICE on the CUDA control |
 | M12 | add | Powers with a real exponent, three-word `log2`, bound derived first | M8, M11 | The derived bound met near both range limits; the special-value table for `^` |
 
 Each gated item is one pull request containing the candidate kernel, its
