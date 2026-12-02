@@ -1,6 +1,6 @@
 # Compare the speed of two versions of DoubleFloats on this machine.
 #
-#     julia benchmark/compare.jl A B [THRESHOLD] [ROUNDS]
+#     julia benchmark/compare.jl A B [THRESHOLD] [ROUNDS] [LIMITS]
 #
 # A and B each name a version: a registered version number, `rev:NAME` for a
 # branch, tag, or commit of the GitHub repository, or `path:DIR` for a local
@@ -9,10 +9,13 @@
 # benchmark is kept. A stored baseline is not used: timings from another
 # machine are not comparable.
 #
-# Prints a table of B/A ratios and exits with status 1 if any ratio exceeds
-# THRESHOLD (default 1.2).
+# Prints B/A ratios and exits with status 1 if any ratio exceeds its limit.
+# THRESHOLD defaults to 1.2. An optional LIMITS TOML file supplies ratios
+# for individual benchmark names under [limits].
 #
 #     julia benchmark/compare.jl rev:release-1.13 path:.
+
+using TOML
 
 const REPOSITORY = "https://github.com/JuliaMath/DoubleFloats.jl"
 
@@ -64,7 +67,17 @@ function measure!(best, env)
     return best
 end
 
-function driver(a, b, threshold, rounds)
+function read_limits(path)
+    limits = Dict{String,Float64}()
+    for (name, limit) in TOML.parsefile(path)["limits"]
+        limit isa Union{Integer,AbstractFloat} && !(limit isa Bool) && isfinite(limit) && limit >= 1 ||
+            throw(ArgumentError("invalid benchmark limit for $(repr(name)): $limit"))
+        limits[name] = limit
+    end
+    return limits
+end
+
+function driver(a, b, threshold, rounds, limits)
     enva, envb = environment(a), environment(b)
     besta, bestb = Dict{String,Float64}(), Dict{String,Float64}()
     for _ in 1:rounds
@@ -84,14 +97,24 @@ function driver(a, b, threshold, rounds)
         rounds,
         " rounds; times are for one pass over each benchmark's inputs.\n",
     )
-    println("| Benchmark | A (μs) | B (μs) | B/A | |")
-    println("|:--|--:|--:|--:|:--|")
+    slower = report(stdout, besta, bestb, threshold, limits)
+    isempty(slower) || exit(1)
+end
+
+function report(io, besta, bestb, threshold, limits)
+    shared = intersect(keys(besta), keys(bestb))
+    unknown = setdiff(keys(limits), shared)
+    isempty(unknown) || throw(ArgumentError("limits without a matching benchmark: " * join(sort!(collect(unknown)), ", ")))
+    println(io, "| Benchmark | A (μs) | B (μs) | B/A | Limit | Result |")
+    println(io, "|:--|--:|--:|--:|--:|:--|")
     slower = String[]
-    for key in sort!(collect(intersect(keys(besta), keys(bestb))))
+    for key in sort!(collect(shared))
         ratio = bestb[key] / besta[key]
-        mark = ratio > threshold ? "slower" : ratio < 1 / threshold ? "faster" : ""
-        ratio > threshold && push!(slower, key)
+        limit = get(limits, key, threshold)
+        mark = ratio > limit ? "over limit" : ratio > threshold ? "within individual limit" : ratio < 1 / threshold ? "faster" : ""
+        ratio > limit && push!(slower, key)
         println(
+            io,
             "| ",
             key,
             " | ",
@@ -101,34 +124,41 @@ function driver(a, b, threshold, rounds)
             " | ",
             round(ratio; digits = 2),
             " | ",
+            limit,
+            " | ",
             mark,
             " |",
         )
     end
     for key in sort!(collect(symdiff(keys(besta), keys(bestb))))
         println(
+            io,
             "| ",
             key,
             " | ",
             haskey(besta, key) ? "present" : "absent",
             " | ",
             haskey(bestb, key) ? "present" : "absent",
-            " | | |",
+            " | | | |",
         )
     end
-    println("\n", length(slower), " benchmarks slower than ", threshold, " times A.")
-    isempty(slower) || exit(1)
+    println(io, "\n", length(slower), " benchmarks exceeded their limit. Default limit: ", threshold, " times A.")
+    return slower
 end
 
-if length(ARGS) == 2 && ARGS[1] == "--worker"
-    worker(ARGS[2])
-elseif length(ARGS) >= 2
-    driver(
-        ARGS[1],
-        ARGS[2],
-        length(ARGS) >= 3 ? parse(Float64, ARGS[3]) : 1.2,
-        length(ARGS) >= 4 ? parse(Int, ARGS[4]) : 2,
-    )
-else
-    println("usage: julia benchmark/compare.jl A B [THRESHOLD] [ROUNDS]")
+if abspath(PROGRAM_FILE) == @__FILE__
+    if length(ARGS) == 2 && ARGS[1] == "--worker"
+        worker(ARGS[2])
+    elseif 2 <= length(ARGS) <= 5
+        driver(
+            ARGS[1],
+            ARGS[2],
+            length(ARGS) >= 3 ? parse(Float64, ARGS[3]) : 1.2,
+            length(ARGS) >= 4 ? parse(Int, ARGS[4]) : 2,
+            length(ARGS) == 5 ? read_limits(ARGS[5]) : Dict{String,Float64}(),
+        )
+    else
+        println(stderr, "usage: julia benchmark/compare.jl A B [THRESHOLD] [ROUNDS] [LIMITS]")
+        exit(1)
+    end
 end

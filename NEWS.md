@@ -201,3 +201,9 @@ Round-trip formatting takes more work than the previous text path.
 Against `2.0.0-alpha.1`, the local 64-value `string` benchmark rose from
 12 to 241 μs for Double32 and from 12 to 284 μs for Double64. Double64
 parsing fell from 76 to 26 μs.
+
+The CI comparison against 1.13.3 uses individual limits for the
+documented rounding, comparison, parsing, and formatting costs.
+Double32 equality also measured 1.38× in CI with the corrected
+special-value handling. The default limit is 1.3×.
+See [the benchmark limits](benchmark/release-1.13-limits.toml).
