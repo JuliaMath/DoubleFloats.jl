@@ -207,6 +207,16 @@ passed.
   convention. The 256-pair core benchmark measured 1.03×, 0.95×, and
   0.95× the former time for Float16, Float32, and Float64 respectively.
   The focused corpus changed 104 arithmetic and dependent subjects.
+- N-19 complete. The quotient correction uses one explicit `fma`, clearing
+  the remaining failures in division and batched `hypot`. Both Horner
+  overloads and reciprocal already passed the lint. All 32 P-CONTRACT
+  checks pass on Julia 1.12.0 and 1.13.3, including the exact widened-half
+  product used by Julia 1.12 to lower Float16 `fma`. The RTX 5090 and CPU
+  agreed on 4,950 pairs per operation. The focused scalar-to-batch tests
+  passed 1,088 assertions and the 256-pair division core ran at 1.01× the
+  former time for all three widths. Division re-recorded 43 dependent
+  corpus subjects. The two known flushed-division exceptions remain keyed
+  for N-23.
 
 ## Audit of the source (2026-11-26)
 
@@ -711,7 +721,7 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-19, the contraction lint and arithmetic cores.
+task is N-20, the remaining total arithmetic operations.
 
 Previous state on 2026-11-27, branch `stage1`:
 

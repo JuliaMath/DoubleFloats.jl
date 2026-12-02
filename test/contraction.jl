@@ -10,16 +10,25 @@ const LLVM_RESULT = r"^\s*(%(?:\"[^\"]*\"|[-a-zA-Z$._0-9]+))\s*=\s*(.*)$"
 function contractible_products(ir)
     products = Pair{String,String}[]
     uses = Dict{String,Vector{String}}()
+    half_extensions = Set{String}()
     for line in eachline(IOBuffer(ir))
         instruction = strip(line)
         (isempty(instruction) || startswith(instruction, ';') || startswith(instruction, "define ")) && continue
         assignment = match(LLVM_RESULT, instruction)
         rhs = isnothing(assignment) ? instruction : assignment.captures[2]
         opcode = first(split(rhs; limit = 2))
-        if opcode == "fmul" && !isnothing(assignment)
-            push!(products, assignment.captures[1] => instruction)
-        end
         operands = unique(m.match for m in eachmatch(LLVM_VALUE, rhs))
+        if startswith(rhs, "fpext half ") && endswith(rhs, " to float") && !isnothing(assignment)
+            push!(half_extensions, assignment.captures[1])
+        end
+        if opcode == "fmul" && !isnothing(assignment)
+            # Julia 1.12 lowers Float16 fma without native half FMA to
+            # contract-marked Float32 arithmetic. A product of two promoted
+            # half words is exact in Float32, so fusing it discards no bit.
+            exact_half_product = startswith(rhs, "fmul contract float %") &&
+                occursin(", %", rhs) && all(in(half_extensions), operands)
+            exact_half_product || push!(products, assignment.captures[1] => instruction)
+        end
         for operand in operands
             push!(get!(() -> String[], uses, operand), opcode)
         end
@@ -63,6 +72,7 @@ end
         @test contractible_products(ir) == ["%1 = fmul float %x, %y", "%10 = fmul float %x, %z"]
         @test !isempty(contractible_products(optimized_ir((x, y, z) -> x * y + z, Tuple{Float32,Float32,Float32})))
         @test isempty(contractible_products(optimized_ir(fma, Tuple{Float32,Float32,Float32})))
+        @test isempty(contractible_products(optimized_ir(fma, Tuple{Float16,Float16,Float16})))
     end
     scalar = (subject for F in (Float16, Float32, Float64) for subject in subjects(F))
     batch = ((DoubleFloats._batch_hypot, Tuple{Double64,Double64}),)

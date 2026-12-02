@@ -344,19 +344,18 @@ end
     if !isfinite(hi)
         return zero_error_result(hi)
     end
-    uh, ul = two_prod(hi, yhi)
-    lo = ((((xhi - uh) - ul) + xlo) - hi*ylo)/yhi
-    hi, lo = two_hilo_sum(hi, lo)
-    return hi, lo
+    return _div_pair(two_prod, two_hilo_sum, xhi, xlo, yhi, ylo, hi)
 end
 
 # branch-free hot-path variant; bit-identical for finite results.
 @inline function div_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
     xhi, xlo = x
     yhi, ylo = y
-    hi = xhi / yhi
-    uh, ul = two_prod_(hi, yhi)
-    lo = ((((xhi - uh) - ul) + xlo) - hi*ylo)/yhi
-    hi, lo = two_hilo_sum_(hi, lo)
-    return hi, lo
+    return _div_pair(two_prod_, two_hilo_sum_, xhi, xlo, yhi, ylo, xhi / yhi)
+end
+
+@inline function _div_pair(prod::P, sum::S, xhi, xlo, yhi, ylo, q) where {P,S}
+    p, e = prod(q, yhi)
+    residual = ((xhi - p) - e) + xlo
+    return sum(q, fma(-q, ylo, residual) / yhi)
 end
