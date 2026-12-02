@@ -22,7 +22,7 @@
 # avoids the "GenericSchur does not currently provide alg=..." warning that
 # LinearAlgebra's default algorithm choice triggers on recent Julia versions.
 
-const DoubleFloatHermSym{T} = LinearAlgebra.RealHermSymComplexHerm{DoubleFloat{T},<:AbstractMatrix}
+const DoubleFloatHermSym{T,S} = LinearAlgebra.RealHermSymComplexHerm{DoubleFloat{T},S}
 
 # a matrix with an all-real spectrum has eigenvectors that GenericSchur
 # phase-normalizes to be real up to roundoff; drop the imaginary dust so the
@@ -62,8 +62,9 @@ function LinearAlgebra.eigen(
     return LinearAlgebra.eigen!(Matrix(A); permute = permute, scale = scale, sortby = sortby)
 end
 
+# GenericSchur takes strided storage. StaticArrays owns eigen for its wrappers.
 function LinearAlgebra.eigen(
-    A::DoubleFloatHermSym{T};
+    A::DoubleFloatHermSym{T,<:StridedMatrix};
     alg::LinearAlgebra.Algorithm = LinearAlgebra.QRIteration(),
     sortby = LinearAlgebra.eigsortby,
 ) where {T<:IEEEFloat}
@@ -118,7 +119,7 @@ function LinearAlgebra.eigvals(A::StridedMatrix{Complex{Double16}}; kwargs...)
 end
 
 function LinearAlgebra.eigvals(
-    A::DoubleFloatHermSym{T};
+    A::DoubleFloatHermSym{T,<:AbstractMatrix};
     alg::LinearAlgebra.Algorithm = LinearAlgebra.QRIteration(),
     sortby = LinearAlgebra.eigsortby,
 ) where {T<:IEEEFloat}
@@ -128,7 +129,7 @@ end
 # symmetric QR at Double16 precision is also unreliable; the dense Matrix
 # methods above already promote, so route the wrappers through them
 function LinearAlgebra.eigen(
-    A::DoubleFloatHermSym{Float16};
+    A::DoubleFloatHermSym{Float16,<:StridedMatrix};
     alg::LinearAlgebra.Algorithm = LinearAlgebra.QRIteration(),
     sortby = LinearAlgebra.eigsortby,
 )
@@ -136,7 +137,7 @@ function LinearAlgebra.eigen(
     return eigen(M; sortby = sortby)      # hermitian shortcut in Double64
 end
 function LinearAlgebra.eigvals(
-    A::DoubleFloatHermSym{Float16};
+    A::DoubleFloatHermSym{Float16,<:AbstractMatrix};
     alg::LinearAlgebra.Algorithm = LinearAlgebra.QRIteration(),
     sortby = LinearAlgebra.eigsortby,
 )

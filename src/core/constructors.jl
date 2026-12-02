@@ -114,7 +114,8 @@ function DoubleFloat{F}(x::BigFloat) where {F<:IEEEFloat}
     return _nearest_pair(F, hi, lo)
 end
 
-function DoubleFloat{F}(x::Rational) where {F<:IEEEFloat}
+# Use the same Rational{I} signature as Base's AbstractFloat constructor.
+function DoubleFloat{F}(x::Rational{I}) where {F<:IEEEFloat,I}
     r = Rational{BigInt}(x)
     hi = F(r)
     isfinite(hi) || return unsafe_double(F, hi, zero(F))
