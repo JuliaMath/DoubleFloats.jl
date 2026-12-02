@@ -33,13 +33,10 @@ rounding step dominates the [relative working-precision score](glossary.md#gloss
 See the [Technical Guide](technicalguide.md#Elementary-function-algorithms)
 for details and the [Benchmark Report](benchmark_report.md) for timings.
 
-The faster Double64 and Double32 paths apply automatically in their
-input ranges. Small Double64 `sinh` and `tanh` arguments use direct
-approximations. Ordinary Double32 arguments can use a single Float64
-evaluation when it retains the input's low component. See the
-technical sections on [Double64](technicalguide.md#Faster-Double64-elementary-kernels)
-and [Double32](technicalguide.md#Faster-Double32-elementary-kernels)
-for the ranges and how these paths handle sensitive inputs.
+For supported operations, `DoubleFloats.route(f, x)` identifies the
+declared scalar path for a particular input. `DoubleFloats.guarantee(f, T)`
+reports the scalar accuracy contract. See the
+[Technical Guide](technicalguide.md#Inspect-a-route) for how to read it.
 
 ## Elementwise operations on vectors
 
@@ -91,15 +88,12 @@ other = reverse(angles)
 DoubleFloats.simdmap!(^, values, angles, 5)
 DoubleFloats.simdmap!(atan, values, angles, other)
 DoubleFloats.simdmap!(hypot, values, angles, other)
-DoubleFloats.simdmap!(DoubleFloats.normalize, pairs, angles, other)
 nothing
 ```
 
 Every vector must have the same [axes](glossary.md#glossary-axes) (valid indices) as the destination.
 A mismatch throws `DimensionMismatch` before any writes. The operation
-uses elementwise indexing without broadcast expansion. [Paired normalization](glossary.md#glossary-paired-normalization) stores one
-[`(x/h, z/h)`](glossary.md#glossary-paired-normalization) tuple per element for ordinary finite inputs, using the
-pair's hypotenuse [`h`](glossary.md#glossary-paired-normalization). Assignment uses the destination's
+uses elementwise indexing without broadcast expansion. Assignment uses the destination's
 usual conversion rules. For example, a [`cis`](glossary.md#glossary-paired-trig) call on a real [NaN](glossary.md#glossary-nan) produces
 a real NaN, which is then converted if the destination holds complex values.
 [Overlapping inputs](glossary.md#glossary-aliasing), including exact in-place and shifted overlaps, are
@@ -136,8 +130,10 @@ and measured performance.
 
 ## Work with matrices
 
-Load `LinearAlgebra` for standard operations such as `norm`, `eigen`,
-and [matrix factorizations](glossary.md#glossary-factorization). Use [`A \ b`](glossary.md#glossary-linear-system) to solve a system and `A * B`
+Load `LinearAlgebra` for standard operations such as `norm` and
+[matrix factorizations](glossary.md#glossary-factorization). Load
+`GenericLinearAlgebra` and `GenericSchur` for the extension-backed
+eigenvalue and Schur methods. Use [`A \ b`](glossary.md#glossary-linear-system) to solve a system and `A * B`
 for matrix multiplication.
 
 A dot changes the operation. [`exp.(A)`](glossary.md#glossary-broadcast) applies the scalar exponential

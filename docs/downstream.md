@@ -12,7 +12,9 @@ in its test manifest.
 
 ## Already passing
 
-These packages passed after widening DoubleFloats compat. Use the
+All eight packages below passed on `58442f75` with Julia 1.13.3 after
+widening their DoubleFloats compat. TextParse retained its two expected
+broken checks. Use the
 [shared verification procedure](#verifying-a-change) before publishing.
 The setup column lists any extra test prerequisites.
 

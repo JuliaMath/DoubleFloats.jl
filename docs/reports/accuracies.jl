@@ -1,15 +1,14 @@
 # Generates accuracy_report.md (in this directory).
 #
-# Run from anywhere:  julia docs/reports/accuracies.jl
+# From the repository root: julia --project=docs docs/reports/accuracies.jl
+# The active environment must point its DoubleFloats dependency at this checkout.
 # Every function is compared against a 512-bit BigFloat reference over
 # random in-domain samples.  Errors are reported in units of the tested type's
 # working precision ("ulps" below). The report covers a subset of the API.
 
-import Pkg
-Pkg.activate(joinpath(@__DIR__, "..", ".."))
-
 using DoubleFloats, LinearAlgebra, Random, Printf
-using SpecialFunctions: erf, erfc, gamma
+using GenericLinearAlgebra, GenericSchur
+using SpecialFunctions: erf, erfc, gamma, ellipk
 
 setprecision(BigFloat, 512)
 Random.seed!(20260718)
@@ -310,8 +309,8 @@ end
 # -------------------------------------------------------------- assemble --
 
 vinfo = string(VERSION)
-hdr = "| function | domain | samples | median (ulps) | worst (ulps) |\n|:---------|:-------|--------:|--------------:|-------------:|"
-mhdr = "| identity | size | samples | median (ulps) | worst (ulps) |\n|:---------|:-----|--------:|--------------:|-------------:|"
+hdr = "| function | domain | samples | median (units) | worst (units) |\n|:---------|:-------|--------:|--------------:|-------------:|"
+mhdr = "| identity | size | samples | median (units) | worst (units) |\n|:---------|:-----|--------:|--------------:|-------------:|"
 explog64, trig64, arctrig64, hyp64, special64, rounding64 = scalar_rows(Double64)
 matrix64 = matrix_rows(Double64)
 explog32, trig32, arctrig32, hyp32, special32, rounding32 = scalar_rows(Double32)
@@ -324,7 +323,7 @@ function accuracy_section(name, ulptext, explog, trig, arctrig, hyp, special, ro
 Scalar errors use a 512-bit [`BigFloat`](../src/glossary.md#glossary-bigfloat)
 [reference](../src/glossary.md#glossary-reference-result).
 For nonzero references, divide [relative error](../src/glossary.md#glossary-relative-error)
-by the [working-precision unit](../src/glossary.md#glossary-working-unit), **1 ulp = $ulptext relative**. Each worst value is the
+by the [working-precision unit](../src/glossary.md#glossary-working-unit), **one working unit = $ulptext relative**. Each worst value is the
 maximum over the listed samples.
 
 ### Exponentials and Logarithms
@@ -412,7 +411,7 @@ These rows use dense, disjoint vectors passed to `DoubleFloats.simdmap!`.
 The inputs are sampled by high word, with a low word of magnitude
 `2^-90` on every eighth element. The comparison includes both words
 of each input in the 512-bit reference. The
-[Technical Guide](technicalguide.md#Faster-Double32-elementary-kernels)
+[Technical Guide](../src/technicalguide.md#faster-double32-elementary-kernels)
 describes the scalar and batch ranges.
 
 $hdr

@@ -2,8 +2,9 @@
     GPUDouble32
 
 A normalized pair of `Float32` words with arithmetic that uses only
-`Float32` and fixed-width integers. Use `GPUDouble32(x::Double32)` or
-`gpu32"…"` to transfer a pair to a device without widening either word.
+`Float32` and fixed-width integers. Construct values on the host with
+`GPUDouble32(x::Double32)` or `gpu32"…"`, then upload them with
+`GPUDouble32` as the device array element type.
 
 ```jldoctest
 julia> HILO(gpu32"0.5")

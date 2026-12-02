@@ -6,11 +6,13 @@
 
 DoubleFloats provides extended-precision real and complex types for Julia.
 `Double64` uses two `Float64` components to provide about 32 decimal digits
-of working precision in ordinary ranges, with the exponent range of
-`Float64`. The package also provides `Double32`, `Double16`, and their
-complex counterparts.
+of working precision in ordinary ranges, on the exponent scale of
+`Float64`. The package also provides `Double32`, `Double16`, their
+complex counterparts, and the Float32-only device type `GPUDouble32`.
 
 ## Installation
+
+DoubleFloats 2.0 requires Julia 1.12 or later.
 
 ```julia
 using Pkg

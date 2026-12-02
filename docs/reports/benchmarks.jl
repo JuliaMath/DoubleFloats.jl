@@ -1,14 +1,13 @@
 # Generates benchmark_report.md (in this directory).
 #
-# Run from anywhere:  julia docs/reports/benchmarks.jl
-# No dependencies beyond the package itself; timings use best-of-trials
+# From the repository root: julia --project=docs docs/reports/benchmarks.jl
+# The active environment must point its DoubleFloats dependency at this checkout.
+# Timings use best-of-trials
 # amortized loops rather than BenchmarkTools, so the numbers are indicative
 # rather than rigorous.  Not every exported function is measured.
 
-import Pkg
-Pkg.activate(joinpath(@__DIR__, "..", ".."))
-
 using DoubleFloats, LinearAlgebra, Random, Printf
+using GenericLinearAlgebra, GenericSchur
 
 Random.seed!(20260718)
 

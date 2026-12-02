@@ -3,7 +3,8 @@
 `GPUDouble32` is an eight-byte scalar made of two `Float32` words. Use it
 for kernels that need more precision than a single `Float32` word. The
 same type also runs on the host, where you can compare results using
-`HILO`.
+`HILO`. Its device arithmetic uses Float32 words. Use `Double32` for
+host calculations that should use the host scalar routes.
 
 ## Typed upload and download
 
@@ -53,9 +54,11 @@ at which the pair retains its full precision in each mode.
 | Gradual underflow | `2^-102` | `DoubleFloats.floatmin_full(GPUDouble32, :gradual)` |
 | Flush subnormals to zero | `2^-78` | `DoubleFloats.floatmin_full(GPUDouble32, :flush)` |
 
-Below the floor, fewer low-word bits are available. The floor measures
-where full pair precision begins. The backend's `devicecheck` result
-identifies which mode to use.
+Below the floor, fewer low-word bits are available. Load
+`KernelAbstractions` and use `DoubleFloats.devicecheck(backend)` to probe
+the backend. The report distinguishes flushing subnormal operands from
+flushing subnormal results. Use the flush floor if the backend flushes
+either.
 
 ```jldoctest
 julia> using DoubleFloats
@@ -75,13 +78,24 @@ largest bound in the shared metric. Forward error bounds use working
 units. Query `DoubleFloats.guarantee(f, GPUDouble32)` for measured ranges
 and preconditions.
 
+The device square root returns NaN for a negative argument.
+
+```jldoctest
+julia> using DoubleFloats
+
+julia> isnan(sqrt(GPUDouble32(-1)))
+true
+```
+
 ```@eval
 Main.DeviceSupport.support_table()
 ```
 
 The device records below list the backend, underflow mode and scope
-verified on the tested revision. Complex and special functions have no
-declared device routes. Full release-candidate qualification is pending.
+verified on the listed revisions. Arithmetic, conversions and comparisons
+also include methods outside the route table. The device contract covers
+the declared real operations. Complex functions, special functions,
+random sampling and matrix operations are outside that contract.
 
 ```@eval
 Main.DeviceSupport.qualification_table()

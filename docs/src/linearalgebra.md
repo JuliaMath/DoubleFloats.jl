@@ -86,8 +86,7 @@ function's domain.
 
 - `exp`, `expm1`, `log`, `log1p`, `log2`, `log10`, and `sqrt`
 - Fractional powers `A^p` for supported floating-point exponents
-- `sin`, `cos`, `sincos`, `tan`, `cot`, `DoubleFloats.csc`, and
-  `DoubleFloats.sec`
+- `sin`, `cos`, `sincos`, `tan`, `cot`, `csc`, and `sec`
 - `sinh`, `cosh`, `tanh`, `csch`, `sech`, and `coth`
 
 The [matrix exponential](glossary.md#glossary-matrix-function) of a real matrix is real. `sqrt`, `log`, and
@@ -99,7 +98,8 @@ are computed as `exp(A) - I` and `log(A + I)`. Use the dotted forms
 if you need the corresponding scalar algorithms applied to entries.
 
 `cbrt`, `sinpi`, `cospi`, and the inverse circular and hyperbolic
-families use an internal eigenvalue-based evaluator. It applies `f` to the
+families use the optional linear algebra extension's eigenvalue-based
+evaluator. It applies `f` to the
 eigenvalues and transforms back using the eigenvectors. It requires a
 square, [diagonalizable](glossary.md#glossary-jordan) matrix. Here the [conditioning](glossary.md#glossary-conditioning) of the eigenvector
 basis also affects accuracy.
@@ -111,5 +111,5 @@ routes. Triangular `sqrt` and `log` can skip Schur factorization.
 Eligible larger triangles also use packed products for exponentials
 and the circular and hyperbolic families. Eligible real diagonals use
 direct scalar diagonal evaluations. See the
-[Technical Guide](@ref matrix-function-kernels) for the ranges,
-the exact half-power shortcut, and measured crossovers.
+[Technical Guide](@ref matrix-function-kernels) for the ranges and
+the exact half-power shortcut.

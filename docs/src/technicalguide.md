@@ -9,13 +9,14 @@ guidance on extending the package.
 
 ### Representation as an unevaluated sum
 
-A [`DoubleFloat{T}`](glossary.md#glossary-underlying-type) holds two floats, [`hi`](glossary.md#glossary-components) and [`lo`](glossary.md#glossary-components), whose *unevaluated
-sum* is the represented value. In a [normalized pair](glossary.md#glossary-normalized-pair), the low word
-is bounded by half the high word's [`ulp(hi)`](glossary.md#glossary-ulp).
+A [`DoubleFloat{T}`](glossary.md#glossary-underlying-type) holds two
+floats, [`hi`](glossary.md#glossary-components) and `lo`. Their exact sum
+is the represented value. A [normalized pair](glossary.md#glossary-normalized-pair)
+has the nearest underlying word as its high component.
 
 ```math
 \mathrm{value} = \mathrm{hi} + \mathrm{lo},
-\qquad |\mathrm{lo}| \le \frac{\operatorname{ulp}(\mathrm{hi})}{2}.
+\qquad \mathrm{hi} = \operatorname{RN}_{T}(\mathrm{value}).
 ```
 
 `hi` is the value rounded to `T`; `lo` is the leading part of the
@@ -26,14 +27,10 @@ relative working-precision unit. See
 
 Two structural consequences matter throughout the package:
 
-- **The [exponent range](glossary.md#glossary-exponent) is that of `T`.**  [Overflow](glossary.md#glossary-overflow) and [underflow](glossary.md#glossary-underflow) happen
-  on the scale of the underlying type.
-- **Precision degrades near the bottom of the range.**  When
-  `|value| < ~4e-292`, the `lo` word is [subnormal](glossary.md#glossary-subnormal) and the effective
-  precision tapers below 106 bits; below `~1e-308` only `Float64`
-  precision remains.  This is a *representation* limit — visible, for
-  example, in `exp(x)` for `x < -670` — and no algorithm returning a
-  `Double64` can beat it.
+- The underlying word sets the scale of the exponent range.
+- The storage lattice limits precision near underflow. The
+  [precision floors](characteristics.md#Precision-near-underflow) give
+  the limits for gradual and flushed underflow.
 
 ### Error-free transformations
 
@@ -49,6 +46,10 @@ intermediate results and residuals.
 
 A zero low word describes the input pair. The output can still need a
 low word, as happens when taking the [reciprocal](glossary.md#glossary-reciprocal) of `Double64(3.0)`.
+Finite `Double64` multiplication orders operands by magnitude before it
+rounds the cross products. This preserves the result words when callers
+swap operands. Batch kernels that mirror those products use the same
+ordering.
 
 ## Scalar functions
 
@@ -58,7 +59,7 @@ low word, as happens when taking the [reciprocal](glossary.md#glossary-reciproca
 
 The [guarded](glossary.md#glossary-kernel) Double64 paths
 are described [below](#Faster-Double64-elementary-kernels). The wider
-exponential paths use either the 16-entry base-2 table or the original
+exponential paths use either the 16-entry base-2 table or a
 reduction with three squarings near the exponent limits. Arguments
 safely past the zero-rounding threshold skip the polynomial. In the
 underflow band, both components determine the nearest point on the
@@ -101,7 +102,7 @@ kernels switch to a [`Float128`](glossary.md#glossary-float128) route above 709.
 finite through `ln(2·floatmax) ≈ 710.476`, beyond the overflow
 threshold of the intermediate `exp`.
 
-The inverse hyperbolic kernels in `archyptrig.jl` preserve relative
+The inverse hyperbolic kernels in `src/elementary/archyperbolic.jl` preserve relative
 precision near sensitive points and avoid squaring large arguments.
 
 | function | small/near-1 form | large-argument form (`≥ 4/eps`) |
@@ -142,10 +143,7 @@ an exact [dyadic center](glossary.md#glossary-dyadic) and a polynomial in base-2
 Both evaluate a degree-nine polynomial and reconstruct with one
 double-word multiplication and one exact power-of-two scale.
 The fast input-head ranges are `[-670, 700]` for `exp` and
-`[-966, 1023]` for `exp2`. The wider and low-range paths retain their
-original reduction and subnormal rounding. The 128-entry table
-leaves more accuracy margin and uses half the storage of the
-evaluated 256-entry alternative.
+`[-966, 1023]` for `exp2`. The wider and low-range paths use a separate reduction and subnormal rounding.
 
 **`expm1`** carries the exponential offset from one for Double64 heads
 with magnitude through one. A tiny argument returns directly before
@@ -169,8 +167,7 @@ correction.
 **`log1p`** shares the [compensated quotient](glossary.md#glossary-compensated) with numerator `x` and
 denominator `2 + x` for Double64 heads with magnitude through 0.125.
 The outer part of this interval retains more terms and more
-double-word coefficients. Evaluating the larger interval with the
-[narrower taper](glossary.md#glossary-minimax) gave measurable errors. Forming `x` or `x - 1` directly
+double-word coefficients. Forming `x` or `x - 1` directly
 also lets the natural logarithm return the first-order term when it is
 too small to halve without losing representable bits.
 
@@ -198,37 +195,32 @@ are safely away from zero. The wider path uses Float128 when it
 can store both input components exactly. Otherwise a local MPFR
 calculation includes the low component in the [argument reduction](glossary.md#glossary-range-reduction).
 
-Compensated arithmetic and retained low components were chosen before
-relaxing the error target. [Boundary tests](glossary.md#glossary-domain) vary the low component
-around each reduction or branch switch. The tests use 2.2 report units
-for ordinary nonzero results and nearest rounding on the underlying
-grid for the tested quantized results. These checks and the
-[Accuracy Report](accuracy_report.md) give sampled errors. The
-[implementation plan](https://github.com/JuliaMath/DoubleFloats.jl/blob/HEAD/planning/scalarbetter.md)
-describes the review decisions and the basis for the performance
-comparisons.
+### Inspect a route
+
+`DoubleFloats.route(f, x)` returns the declared scalar route selected for
+an input. For several scalar arguments, the query accepts arguments of
+the same type. `DoubleFloats.guarantee(f, T)` summarizes the declared
+scalar chain. An absent declaration returns `nothing`.
+
+A combined guarantee uses the weakest tier and the largest bound when
+the approximate routes share an error metric. The measured intervals
+and preconditions describe the scope of that evidence.
+
+```jldoctest
+julia> using DoubleFloats
+
+julia> DoubleFloats.guarantee(acoth, Double64).bound
+2.225
+```
+
+The declared host elementary routes with sampled forward-error bounds
+use 2.225 working units. The [Accuracy Report](accuracy_report.md) also
+reports grid-based errors for quantization-limited results.
 
 #### Double64 scalar benchmarks
 
-On an i9-14900K with Julia 1.10.10, warmed scalar-call loops processed
-20,000 seeded inputs per operation. The Double64 inputs included a
-populated low component. The Float64 baseline used the corresponding
-heads. The before column uses revision `bbe7832c`. Timings apply to
-the listed intervals and are [throughput](glossary.md#glossary-throughput) measurements.
-
-| Operation | Input heads | Double64 time, before → after | D64/F64, before → after |
-|:---|:---|---:|---:|
-| `atan` | −1 to 1 | 145 → 41 ns | 23.5× → 7.1× |
-| `tan` | −0.5 to 0.5 | 64 → 31 ns | 26.6× → 12.4× |
-| `sinh` | −1 to 1 | 97 → 25 ns | 37.0× → 9.3× |
-| `cosh` | −1 to 1 | 51 → 24 ns | 29.0× → 15.9× |
-| `tanh` | −1 to 1 | 75 → 31 ns | 12.7× → 5.5× |
-| `exp` | 0.25 to 2.25 | 27 → 16 ns | 11.9× → 7.0× |
-| `exp2` | 0.25 to 2.25 | 25 → 16 ns | 12.4× → 7.8× |
-| `expm1` | −0.5 to 0.5 | 103 → 31 ns | 22.1× → 7.0× |
-| `log` | 0.25 to 2.25 | 27 → 19 ns | 5.9× → 4.2× |
-| `log2` | 0.25 to 2.25 | 25 → 19 ns | 5.7× → 4.2× |
-| `log1p` | −0.0625 to 0.0625 | 22 → 19 ns | 4.5× → 3.9× |
+See the [Benchmark Report](benchmark_report.md) for measured workloads,
+input fixtures, and timings.
 
 ### Faster Double32 elementary kernels
 
@@ -251,8 +243,8 @@ residual, rounded to Float32.
 
 A sparse low word can determine the whole answer near a root. For
 example, converting `Double32(1.0f0, Float32(2^-60))` to Float64
-rounds it to one. The logarithm keeps the prior two-word path for that
-input. Exponential underflow and overflow use the existing format-limit
+rounds it to one. The logarithm uses the two-word path for that
+input. Exponential underflow and overflow use dedicated format-limit
 paths. Exact zero arguments to the odd functions and `log1p` keep their
 stored sign. The [native Double32 batches](#Native-Double32-batches)
 use the same head ranges and work directly on both Float32 words.
@@ -286,7 +278,7 @@ Vectors shorter than 64 elements take the scalar path.
 | `Double64` `sin`, `cos`, `sincos` | Absolute head from 0.005 up to 6.28125 radians, exclusive of the upper bound. `sincos` writes a tuple. |
 | `Double64` `tan` | Rational kernel for absolute heads on 0.005–0.5. Above 0.5 through the wider circular range, it excludes 0.11 radians around pole heads and a small window around π. |
 | `Double64` `cis` | Absolute heads on 0.005–0.09 and strictly between the direct Taylor cutoff (approximately 0.09817) and 6.28125. Writes a complex result. |
-| `Double64` `hypot`, `DoubleFloats.normalize` | Both absolute heads on 0.25–8. `normalize` writes a tuple in input order. |
+| `Double64` `hypot` | Both absolute heads on 0.25–8. |
 | `Double64` `inv` | Absolute head from `2^-256` through `2^256`. |
 | `Double64` `cot`, unary `atan` | Positive heads on 0.005–0.09 for `cot` and from 0.005 up to one, exclusive, for `atan`. |
 | `Double64` hyperbolic functions | `sinh`, `cosh`, `tanh`, `csch`, `sech`, and `coth` on positive heads on 1.1–5. `sinh`, `cosh`, and `tanh` also have a direct path for absolute heads on 0.005–1. |
@@ -312,10 +304,10 @@ and the inverse circular functions other than unary `Double64` and `Double32` `a
 use the existing scalar algorithms inside the batch. The same applies
 to complex `sqrt`, `log`, and the inverse complex functions. This preserves
 special values, signed zeros, argument quadrants, and complex branch cuts.
-[Threaded](glossary.md#glossary-threading) calls use contiguous chunks. Most supported operations are
-eligible from 4,096 elements. For `Double64`, `hypot` and paired
-`normalize` are eligible from 16,384 elements. Reciprocal and integer
-power use a 65,536-element threshold.
+[Threaded](glossary.md#glossary-threading) calls use contiguous chunks.
+Supported unary functions generally start at 4,096 elements.
+`Double64` hypotenuse uses a 16,384-element threshold. Reciprocal and
+the supported integer-power calls use a 65,536-element threshold.
 
 ### Native Double32 batches
 
@@ -334,235 +326,40 @@ single Float32 words.
 
 The shared driver uses a native loop on eligible dense blocks and scalar
 calls elsewhere. `expm1` benefits from the guarded scalar route in
-batches. A prototype using repeated Float32 doubling was slower and
-exceeded the 2.2-unit accuracy target. The
-[Accuracy Report](accuracy_report.md#Double32-vector-kernels) compares
-the six production kernels with high-precision references. The
-[implementation plan](https://github.com/JuliaMath/DoubleFloats.jl/blob/HEAD/planning/double32better.md)
-records the validation criteria.
+batches. See the [Accuracy Report](accuracy_report.md#Double32-vector-kernels)
+for sampled errors.
 
 ### Batch benchmarks
 
-#### Double64 and complex benchmarks
-
-The table reports median microseconds per 4,096 elements from 11 interleaved
-measurements. It uses the bounded fixtures in `benchmark/studies/bench_simd_elementary.jl`,
-seed `0x5eed`, Julia 1.13.3, and native AVX2/FMA targeting on an Intel Core
-i9-14900K. The baseline is [preallocated](glossary.md#glossary-destination) scalar broadcast from revision
-`d68a1c0c`. The batch column includes dispatch and [lane](glossary.md#glossary-batch) checks.
-
-| Operation | Baseline broadcast (µs) | Serial batch (µs) | Speedup |
-|:---|---:|---:|---:|
-| `sin` | 135.0 | 34.5 | 3.9× |
-| `sincos` | 149.7 | 41.4 | 3.6× |
-| Unary `atan` | 375.4 | 79.5 | 4.7× |
-| `exp2` | 112.9 | 34.7 | 3.3× |
-| Fixed-binade `expm1` | 360.0 | 93.9 | 3.8× |
-| Table `log` | 110.9 | 33.1 | 3.3× |
-| Power with scalar exponent `5` | 41.9 | 5.9 | 7.1× |
-| `ComplexDF64` `exp` | 430.6 | 71.2 | 6.0× |
-
-These batch runs used zero [heap allocations](glossary.md#glossary-allocation) after compilation. [LLVM](glossary.md#glossary-compiler-target)'s
-native-target output showed loop vectorization across elements in the
-admitted kernels. Julia 1.10.10 with the Haswell target used scalar loops
-for some of the same compositions, including tuple-output `sincos` and
-vector-exponent power. Performance depends on the compiler and target.
-With 1% shuffled out-of-window inputs, sparse repair gave 2.2–2.7×
-over scalar broadcast for `sin`, `cos`, `tan`, and `exp2`. The same
-fixtures gave 1.4–1.6× when entire mixed blocks used the scalar loop.
-Clustered exclusions leave more eligible blocks intact. Fully excluded
-fixtures ran near scalar speed. In the separate Julia 1.10.10 exponential
-tests, zero-only `exp2` was about 0.9× and MPFR midpoint repair took
-about 9.7 ms for 4,096 elements in both the scalar and serial batch runs.
-On a general-range run with 65,536 elements per case, the median across
-the original 71 cases was 1.0× for serial batching and 2.0× with four workers
-relative to scalar broadcast. A caller-managed threaded scalar loop
-also gave 2.0× on that run.
-
-The expanded paths were measured against the public serial batch API
-at revision `9b4a13cf` on the same CPU and Julia 1.13.3. These are
-medians from 13 interleaved timings of 65,536 elements with one Julia
-thread and no warmed heap allocations.
-
-| Operations and input heads | Speedup over the previous batch API |
-|:---|---:|
-| `exp`, `exp10` on −100–100 | 3.2× |
-| `expm1` on −100–100 | 2.6× |
-| `hypot` and paired `normalize` on independent positive pairs from 0.25–8 | 4.2× and 2.0× |
-| `inv` on −128–128 | 2.1× |
-| `sin`, `cos`, `sincos` on −6.25–6.25 | 1.2× |
-| `tan`, `cis` on −6.25–6.25 | 1.9× and 2.1× |
-
-The compiler emitted vector loops for the converted exponentials,
-positive-pair `hypot`, reciprocal, and the masked wide `tan` kernel on
-this target. The wider circular pair and [paired normalization](glossary.md#glossary-paired-normalization) also
-benefited from the checked arithmetic when LLVM emitted scalar loops.
-The `sin`, `cos`, and `sincos` fixtures on −100–100 ran near their
-previous throughput because few lanes fell within one circle.
-
-On the i9-14900K with Julia 1.10.10 and one Julia thread, five warmed
-timings of 65,536 eligible `Double64` inputs in 0.55–16 gave these
-serial batch medians for the earlier transition to the 16-entry table. All three
-revised paths allocated zero bytes in the warmed calls.
-
-| Operation | Previous batch | Table reduction |
-|:---|---:|---:|
-| `exp2` | 574 μs | 514 μs |
-| `exp` | 628 μs | 582 μs |
-| `exp10` | 637 μs | 592 μs |
-
-On the same setup, nine warmed timings for 65,536 `expm1` inputs in
-0.5–1 gave medians of 2488 and 2161 μs for broadcast before and after
-direct reconstruction. The serial batch medians were 677 and 689 μs,
-with overlapping timing ranges. On −100–100, sparse repair for the
-ordinary branch brought the serial batch median from 982 to 710 μs
-against the previous implementation. The warmed calls allocated zero bytes.
-
-Run the driver from the package root. Its output includes the measured
-range, storage, seed, Julia and CPU versions, CPU target, thread count,
-revision, median and spread, allocations, and first-use time. For a
-pre-change comparison, run the same driver with `--baseline` and the
-older checkout as the active project.
-
-```sh
-julia --project -t4 benchmark/studies/bench_simd_elementary.jl
-SIMD_RANGE=general SIMD_SIZE=65536 julia --project -t4 benchmark/studies/bench_simd_elementary.jl
-SIMD_MIXTURE=0,0.01,0.1,0.5,1 SIMD_FILTER='^(sin|exp2|log)$' \
-    julia --project benchmark/studies/bench_simd_elementary.jl
-```
-
-Set `SIMD_CLUSTERED=1` for clustered mixtures, `SIMD_LOG_REGIMES=1` for
-repeated table indices and direct/table mixtures, or `SIMD_RANGE=special`
-for poles, exponential underflow, and MPFR midpoint repair. The driver
-also supports comma-separated sizes, `SIMD_STORAGE=strided`, `narrow`, or
-`alias`, alternative whole-block widths via `SIMD_BLOCK_SIZES`, and native
-IR dumps into the directory given by `SIMD_LLVM`.
-For dense calls, the driver prints lane eligibility counts for the
-installed regimes. Eligible lanes can still use scalar code when a
-whole block fails its checks.
-
-The repository's `planning/vecbetter.md` records the phased rollout and the
-numerical results for binary `atan`.
+The [Benchmark Report](benchmark_report.md) compares scalar and batch
+calls on specified inputs. When measuring your own workload, include
+admission and fallback costs. Input types, vector length, storage and
+the distribution of eligible inputs across blocks affect the result.
 
 #### Double32 benchmarks
 
-Times are median nanoseconds per element from warmed, preallocated
-loops on 65,536 seeded inputs with nonzero low words, using Julia 1.10.10
-on one i9-14900K thread. The baseline is revision `cfeee67e`.
-All batch calls used zero heap allocations after compilation. LLVM
-generated eight-lane Float32 arithmetic for the six native kernels.
-The gains apply to the input intervals and compiler target tested.
-
-| Operation | Sampled heads | Scalar before → after | Batch before → after |
-|:---|:---|---:|---:|
-| `exp` | 0.25 to 2.25 | 21.1 → 4.2 | 21.1 → 4.3 |
-| `exp2` | 0.25 to 2.25 | 12.8 → 4.3 | 12.6 → 4.4 |
-| `expm1` | −0.5 to 0.5 | 36.8 → 8.2 | 37.1 → 8.1 |
-| `log` | 1.125 to 2.25 | 21.7 → 5.6 | 21.6 → 5.7 |
-| `log2` | 1.125 to 2.25 | 21.4 → 5.7 | 21.5 → 5.5 |
-| `log1p` | −0.0625 to 0.0625 | 23.5 → 7.7 | 23.8 → 2.0 |
-| `atan` | −1 to 1 | 47.3 → 9.6 | 47.6 → 5.9 |
-| `tan` | −0.5 to 0.5 | 36.5 → 5.2 | 36.9 → 3.1 |
-| `sinh` | −1 to 1 | 30.2 → 5.6 | 30.3 → 2.8 |
-| `cosh` | −1 to 1 | 29.0 → 3.0 | 29.2 → 3.1 |
-| `tanh` | −1 to 1 | 36.3 → 8.1 | 36.7 → 3.0 |
-
-Replacing the low words of 1% of the inputs with much smaller values
-still admitted those inputs to the six native kernels. Their batch
-times stayed within 5% of the eligible-only runs or improved. The
-batch driver in `benchmark/studies/bench_simd_elementary.jl` includes these intervals.
-Use `SIMD_FILTER=/Double32 SIMD_SIZE=65536 SIMD_MIXTURE=0,0.01` to
-measure dense inputs and inputs with sparse low words.
+The Double32 batch benchmarks reuse an allocated destination. Compare
+their results with the [Accuracy Report](accuracy_report.md) for the
+sampled native routes and input ranges.
 
 ### To be well-balanced
 
-Choose the error measure for the part of the domain you care about.
-For ordinary finite results away from zero, the
-[Accuracy Report](accuracy_report.md) gives relative error in
-working-precision units. The 99th percentile describes the upper
-tail of a sample, and the maximum checks the worst case encountered
-in that sample. Near exponential underflow, compare against the
-underlying format's rounding grid. Test signed zeros, domain errors,
-and values near poles separately.
-
-For scalar calls, the main question is whether the fast evaluation
-preserves the part of the input that matters. Ordinary Double32
-calls can use Float64 when it retains both words exactly. Near one,
-a low word can determine the entire logarithm, so the two-word path
-is important. The Double64 results show two ways to gain speed.
-On the sampled intervals, the shorter `sinh` evaluation lowered
-both time and maximum error. The finer `exp2` reduction lowered
-time while raising the sampled maximum from 0.837 to 1.009 report
-units. A 1.0-unit target and a 2.2-unit target give different
-assessments of that change.
-
-For vector calls, compare the batch with **current scalar evaluation
-on the same inputs**. In a matched run with 32,768 elements on one
-i9-14900K thread using Julia 1.10.10, the eleven Double64 operations
-listed in the scalar benchmarks above gained 2.96–3.59× on dense
-eligible inputs and produced identical output words. The six native
-Double32 kernels used two-Float32 arithmetic with higher sampled
-errors than their scalar paths.
-
-| Double32 operation | Dense speedup | Speedup with 1% outside the batch range | Dense maximum, scalar → batch |
-|:---|---:|---:|---:|
-| `log2` | 1.44× | 1.25× | 0.131 → 0.443 |
-| `log1p` | 2.59× | 1.61× | 0.130 → 1.151 |
-| `atan` | 1.75× | 1.44× | 0.131 → 0.826 |
-| `tan` | 1.93× | 1.42× | 0.132 → 0.403 |
-| `sinh` | 2.28× | 1.54× | 0.132 → 0.396 |
-| `tanh` | 2.70× | 1.70× | 0.139 → 0.518 |
-
-An occasional out-of-range input can send a whole block to scalar
-evaluation. With independent inputs, a whole-block kernel of width
-`m` stays eligible with probability `p^m`, where `p` is the
-per-element eligibility rate. With 1% scattered misses, about
-72.5% of 32-element blocks are expected to remain eligible. The
-matched run measured 72.3%. Grouping inputs in compatible regimes
-changes that fraction. The repair path for Double64 `exp2` kept
-all blocks on a native route in its mixed fixture and retained a
-2.86× speedup. Storage, [overlap](glossary.md#glossary-aliasing), and threaded exception order
-also affect which routes are available.
-
-A practical balance starts by screening for required semantics and
-hard error limits. In this fixture, doubling throughput with a
-sampled maximum below 2.2 units favored dense Double32 `log1p`,
-`sinh`, and `tanh`. Their mixed runs fell below 2×. A 1.0-unit
-limit already excludes the dense `log1p` batch on the sampled data.
-
-For candidates that pass the screen, take the larger of
-the [𝐏₉₉](glossary.md#glossary-percentile) error divided by its
-target and the maximum error divided by its target
-as a normalized error score. If the batch is faster and has a
-higher score, let [$s$](glossary.md#glossary-model-ratios) be its speedup and [$r$](glossary.md#glossary-model-ratios) its score divided
-by the scalar score. The [crossover weight](glossary.md#glossary-model-weight) on accuracy is
-
-```math
-w^* = \frac{\log s}{\log s + \log r}.
-```
-
-With 𝐏₉₉ and maximum targets of 1 and 2.2 units, the switch for
-Double32 `tanh` occurs at 0.51 for the dense fixture and at 0.38
-for the mixed fixture. Below the crossover the model favors the
-batch. Above it the model favors the scalar loop. This weight
-expresses a workload preference.
-
-Use input ranges, storage, and sizes representative of your own
-work. The [matched comparison and crossover model](multifulcrum.md)
-gives the function-by-function data, fixture details, and algebra
-for choosing different speed and accuracy targets.
+Choose the time and error bounds that matter to the workload. Measure
+both the scalar and batch calls on the same inputs, including cases
+near admission boundaries. Use the available lattice spacing for
+quantization-limited results near underflow.
 
 ## Linear algebra
 
 ### Factorizations and matrix equations
 
 [LAPACK](glossary.md#glossary-blas-lapack) covers only `Float32/64` and their complexes, so DoubleFloats
-routes dense [factorizations](glossary.md#glossary-factorization) through pure-Julia generic implementations:
+uses generic Julia [factorizations](glossary.md#glossary-factorization). Load both GenericLinearAlgebra and GenericSchur for the extension-backed methods.
 
 - `lu`, `qr`, `\`: LinearAlgebra's generic kernels.
 - [`eigen`](glossary.md#glossary-eigen), `eigvals`, [`schur`](glossary.md#glossary-schur), `hessenberg`: [GenericSchur](glossary.md#glossary-schur) (QR iteration).
   DoubleFloats owns explicit `eigen`/`eigvals` methods
-  (`src/linalg/eigen.jl`) that pin this routing, detect
+  (in the GenericLinearAlgebra extension) that pin this routing, detect
   hermitian input (tridiagonalization + symmetric QR: real eigenvalues,
   orthonormal vectors), and normalize output conventions to match the
   LAPACK route (real `Eigen` for a real spectrum, `(real, imag)` sorting,
@@ -645,40 +442,6 @@ matrix inverse circular and hyperbolic functions still use
 
 #### Matrix benchmarks
 
-The table compares public calls against revision `58f7869c`. Timings
-are medians of seven warmed runs on Julia 1.10.10 on an Intel Core
-i9-14900K with native targeting, one Julia thread, and one BLAS
-thread. Timings include structure checks, packing, and allocation.
-
-| Operation and fixture | Before (ms) | After (ms) | Speedup |
-|:---|---:|---:|---:|
-| Real triangular `log`, 64×64 | 16.24 | 4.29 | 3.8× |
-| Complex triangular `log`, 64×64 | 36.94 | 8.66 | 4.3× |
-| General real `log`, 64×64 | 124.33 | 91.27 | 1.36× |
-| Real triangular `sqrt`, 256×256 | 29.44 | 6.97 | 4.2× |
-| Complex triangular `sqrt`, 256×256 | 65.33 | 18.29 | 3.6× |
-| Real triangular `exp`, 256×256 | 91.09 | 38.88 | 2.3× |
-| Real triangular `cos`, 256×256 | 66.07 | 22.30 | 3.0× |
-| Real triangular `A^0.25`, 256×256 | 1,038.49 | 169.49 | 6.1× |
-| Real triangular `A^0.5`, 256×256 | 1,039.39 | 7.83 | 133× |
-| Real symmetric `exp`, 64×64 | 10.30 | 2.47 | 4.2× |
-| Real symmetric `cos`, 64×64 | 10.24 | 1.46 | 7.0× |
-| Real diagonal `exp`, 64×64 | 4.276 | 0.0096 | 445× |
-
-Blocking uses additional temporary storage. The 256×256 complex root
-allocated 5.6 MB in the blocked path versus 2.1 MB in the point path.
-Packing directly from the block views reduced allocations from 52 MB
-in the first blocked implementation. On the general logarithm fixture,
-the complex Schur factorization still dominates the call.
-
-Run the reproducible driver from the package root. It also reports
-allocations and first-call time. Set `MAT_STAGES=1` for separate
-factorization, product, solve, and reconstruction timings.
-
-```sh
-MAT_SIZE=64,256 MAT_FILTER='upper/(log|sqrt|exp|cos|halfpower)' \
-    julia --project -t1 benchmark/studies/bench_matrix_functions.jl
-```
-
-The repository's `planning/matbetter.md` records the rollout and the
-admission checks for these algorithms.
+See the [Benchmark Report](benchmark_report.md) for the matrix fixtures
+and timings. Size, structure, and element type determine which
+specialized paths are eligible.

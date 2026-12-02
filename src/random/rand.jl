@@ -38,8 +38,8 @@ end
     randpm([rng], T)
     randpm([rng], T, n)
 
-A value of `rand` with a random sign, uniform on `(-1, 1)`; for a complex
-type, in each part. With `n`, a vector of them.
+Apply an independent random sign to a `rand` sample. For a complex type,
+draw both components independently. With `n`, return a vector of samples.
 
 ```jldoctest
 julia> length(randpm(Double64, 4)) == 4

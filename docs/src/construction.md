@@ -23,10 +23,11 @@ Julia rounds an ordinary decimal literal to [`Float64`](glossary.md#glossary-bin
 constructor. [Widening](glossary.md#glossary-widening) is appropriate for data that already consists of
 `Float64` values. For smaller types, use `df32"…"` or `df16"…"`.
 
-Small integers such as `Double64(2)` convert exactly. The integer
-constructor converts through the underlying float, so large integers can
-round before the [low component](glossary.md#glossary-components) is formed. Use a rational or a decimal
-string when the integer has more bits than the underlying float can hold.
+The integer constructor computes the low component from the original
+integer. It preserves integers the pair can represent exactly, including
+`Double64(2^62 + 1)`. Use `Integer(x)` to convert an integer-valued pair
+back to `Int` or `BigInt`. A fractional or nonfinite pair raises
+`InexactError`.
 
 Create a [complex number](glossary.md#glossary-complex) from two values of the same precision, for
 example `ComplexDF64(df64"0.2", df64"0.3")`. Julia's exact constants also
@@ -36,9 +37,9 @@ work directly, for example `Double64(pi)`.
 
 Use [`DoubleFloat(hi, lo)`](glossary.md#glossary-components) to represent the sum of two floats of the same
 type in [normalized form](glossary.md#glossary-normalized-pair). [`HILO(x)`](glossary.md#glossary-components) retrieves the stored pair. The
-two-component constructor `Double64(hi, lo)` with two `Float64` arguments
-stores the components as supplied. It is useful when restoring an existing
-pair whose components are already normalized.
+two-component constructor `Double64(hi, lo)` also normalizes its input.
+Already normalized finite components keep their words. A nonfinite head
+or sum is stored with a zero low word.
 
 ```@example construct_pair
 using DoubleFloats
@@ -46,6 +47,8 @@ using DoubleFloats
 x = DoubleFloat(1.0, 2.0^-60)
 hi, lo = HILO(x)
 @assert Double64(hi, lo) === x
+@assert HILO(Double64(1.0, 0.75)) == (1.75, 0.0)
+@assert Integer(Double64(2^62 + 1)) == 2^62 + 1
 nothing
 ```
 

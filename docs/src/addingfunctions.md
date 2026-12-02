@@ -31,15 +31,20 @@ depends on, including input corrections near [roots](glossary.md#glossary-sensit
 
 - Implementation files live under `src/elementary/` (or
   `src/special/`), included from `src/DoubleFloats.jl`.
-- When extending a `Base` or `SpecialFunctions` operation, import it
-  in `src/DoubleFloats.jl` or qualify the method definition. Export a
-  new package-specific function if callers should be able to use it
-  unqualified after `using DoubleFloats`.
+- Qualify `Base` methods or import the function in the module that
+  defines the method. Define SpecialFunctions methods in
+  `ext/DoubleFloatsSpecialFunctionsExt/`. Use `public` for a qualified
+  package API and `export` for names users should receive from
+  `using DoubleFloats`.
 - Write for the generic signature
   `fn(x::DoubleFloat{T}) where {T<:IEEEFloat}`.  `Double32`/`Double16`
   variants of many functions are forwarded through `Double64` by
-  `src/elementary/widened.jl`; add your function to its list if
+  `src/elementary/widened.jl`. Use that file if
   that treatment fits.
+- For a routed scalar operation, declare `routes(f, T)` in evaluation
+  order and give each route its admission test, metric, and preconditions.
+  The final route acts as the fallback. Include tests on both sides of
+  each admission boundary.
 
 ### Preserve relative accuracy at sensitive points
 
@@ -53,7 +58,7 @@ degenerate — that is where naïve formulas collapse:
   [`x ∈ [0.5, 2]`](glossary.md#glossary-relations) ([Sterbenz](glossary.md#glossary-sterbenz)); `(1-x)/x` has an exact numerator; algebraic
   rearrangement (`1 + 2/(x-1) == (x+1)/(x-1)`) can turn a [cancelling](glossary.md#glossary-cancellation)
   formulation into an exact one.  The inverse hyperbolics in
-  `archyptrig.jl` are worked examples.
+  `archyperbolic.jl` are worked examples.
 - **Beware `inv` and squaring as information destroyers**: `1/x - 1`
   computed from `inv(x)` has already lost the digits that matter near
   `x = 1`; `square(x)` overflows for `|x| > ~1e154` even when the final
@@ -138,8 +143,9 @@ the public calling and mutation rules.
 ### Register a bounded kernel
 
 Put the specialized code beside the scalar implementation. Register
-it with `_batch_kernel`, dispatching on the function, the destination
-element type, and the element type of each input vector. The scalar
+it with `routes(f, T, call::_BatchCall)`, dispatching on the function,
+first input element type, destination element type, and optional second
+argument. The scalar
 exponent accepted by `^` is passed by value, so its registration can
 select a kernel for one exponent. The generic registration returns
 `nothing`, which selects the scalar loop. Use the natural result type
@@ -153,7 +159,7 @@ evaluator. Shared helpers and the loop are in `src/batch/simdmap.jl`.
 ```julia
 @inline _batch_inv_range(x) = _batch_abs_bounded(x, 0x1p-256, 0x1p256)
 
-_batch_kernel(::typeof(inv), ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(inv), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
     _BatchKernel(_batch_inv_range, _batch_inv)
 ```
 
@@ -229,8 +235,9 @@ SIMD_FILTER=inv SIMD_SIZE=4096,65536 SIMD_MIXTURE=0,0.01 \
     julia --project -t4 benchmark/studies/bench_simd_elementary.jl
 ```
 
-Record published eligibility ranges and measured crossovers in the
-[Technical Guide](@ref elementary-vector-kernels).
+Record the guarantee and its scope in the route declaration. Use
+`routes(f, T, Batch())` for batch records that should be visible to route
+queries. Keep the execution predicate and declared scope consistent.
 
 ## Matrix functions
 
@@ -294,7 +301,6 @@ Random-matrix [identity residuals](glossary.md#glossary-residual) alone are not 
 ### Wiring
 
 Dedicated implementations go in `src/linalg/matfun.jl` (or a
-sibling file included from `matrixfunction.jl`).  If a function moves
-from the eigen route to a dedicated one, *remove it from the `@eval`
-loop* in `matrixfunction.jl` — otherwise the loop's definition silently
-overwrites yours (include order) or vice versa.
+sibling included by the package). The eigenvalue-based method list lives
+in `ext/DoubleFloatsGenericLinearAlgebraExt/matrixfunction.jl`. Remove a
+function from that list when a dedicated core method replaces it.

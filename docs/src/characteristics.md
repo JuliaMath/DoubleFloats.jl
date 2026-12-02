@@ -25,12 +25,31 @@ digits and the low component carries a correction. Arithmetic uses both
 components. Adding them in the underlying type ordinarily rounds away
 the correction.
 
-Each type retains the exponent range of its underlying float. As a result
-approaches the smallest representable magnitude, the low component can
-become [subnormal](glossary.md#glossary-subnormal) or round to zero, reducing the effective precision.
+The underlying float sets the exponent scale. As a result approaches the
+smallest representable magnitude, the low component can become
+[subnormal](glossary.md#glossary-subnormal) or round to zero, reducing
+the effective precision.
 The [Technical Guide](technicalguide.md) explains how the representation
 affects the algorithms.
 
 The [Accuracy Report](accuracy_report.md) uses a [relative working-precision
 unit](glossary.md#glossary-working-unit) of `2^-104` for `Double64`. This is a scale for comparing measured
 errors. The [spacing](glossary.md#glossary-eps) of a particular stored pair depends on its components.
+
+## Precision near underflow
+
+`DoubleFloats.floatmin_full(T, mode)` returns the smallest positive
+power of two with full pair precision for that underflow mode.
+`:gradual` allows subnormal words. `:flush` uses normal words for
+the precision floor. Omitting the mode selects `:gradual`.
+
+| Type | Gradual floor | Flush floor |
+|:--|--:|--:|
+| `Double64` | `2^-969` | `2^-916` |
+| `Double32` | `2^-102` | `2^-78` |
+| `Double16` | `2^-3` | `2^8` |
+
+These floors describe the available representation. Use the
+[route guarantee](technicalguide.md#Inspect-a-route) to check the
+accuracy contract of a particular operation. The
+[device guide](device.md) explains how to check a backend's underflow mode.

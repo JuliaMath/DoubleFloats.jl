@@ -8,7 +8,7 @@ digits of [working precision](glossary.md#glossary-precision) in ordinary ranges
 
 ## Install and try it
 
-Use Julia 1.10 or later. Run this once in your Julia project.
+DoubleFloats 2.0 requires Julia 1.12 or later. Run this in your Julia project.
 
 ```julia
 using Pkg
@@ -35,7 +35,8 @@ string(sqrt(x))
 - [Choose a precision and check your results](appropriate.md) explains how to
   measure error and includes a reference calculation with [`BigFloat`](glossary.md#glossary-bigfloat).
 - [Read the implementation and performance details](technicalguide.md) for
-  algorithm choices, [SIMD](glossary.md#glossary-simd) and matrix eligibility, and measured timings.
+  algorithm choices, [SIMD](glossary.md#glossary-simd), and matrix eligibility.
+- [Compute on devices](device.md) with the two-`Float32` type `GPUDouble32`.
 
 ## Questions and contributions
 
@@ -45,6 +46,4 @@ See [Adding New Functions](addingfunctions.md) for contributor guidance.
 
 ## Acknowledgements
 
-Many contributors have helped develop DoubleFloats. Claude Fable (High) was
-applied for specific purposes with guidance, checking, and re-validation.
-The logic for `exp` and `log` is adapted from MultiFloats.jl.
+Some exponential and logarithmic kernels are adapted from MultiFloats.jl.

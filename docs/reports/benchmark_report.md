@@ -16,32 +16,32 @@ native baseline. [`BigFloat`](../src/glossary.md#glossary-bigfloat) timings use 
 
 | operation | Double64 | Float64 | BigFloat | D64/F64 | Big/D64 |
 |:----------|---------:|--------:|---------:|--------:|--------:|
-| `+` | 2 ns | 0 ns | 31 ns | 7.1x | 12.9x |
-| `*` | 2 ns | 0 ns | 42 ns | 5.0x | 25.5x |
-| `/` | 2 ns | 1 ns | 63 ns | 3.1x | 29.3x |
-| `sqrt` | 1 ns | 1 ns | 123 ns | 1.0x | 116.7x |
-| `abs` | 0 ns | 0 ns | 17 ns | 1.0x | 51.5x |
-| `fma` | 6 ns | 0 ns | 57 ns | 16.5x | 10.3x |
+| `+` | 2 ns | 0 ns | 31 ns | 5.7x | 16.4x |
+| `*` | 3 ns | 0 ns | 41 ns | 7.5x | 16.5x |
+| `/` | 3 ns | 1 ns | 64 ns | 4.2x | 21.6x |
+| `sqrt` | 2 ns | 1 ns | 124 ns | 1.7x | 70.2x |
+| `abs` | 0 ns | 0 ns | 17 ns | 1.0x | 51.3x |
+| `fma` | 6 ns | 0 ns | 58 ns | 16.7x | 10.4x |
 
 ### Elementary Functions
 
 | function | Double64 | Float64 | BigFloat | D64/F64 | Big/D64 |
 |:---------|---------:|--------:|---------:|--------:|--------:|
-| `exp` | 17 ns | 2 ns | 1.39 µs | 9.7x | 83.4x |
-| `exp2` | 16 ns | 2 ns | 1.65 µs | 9.7x | 100.5x |
-| `expm1` | 28 ns | 2 ns | 1.53 µs | 12.6x | 54.4x |
-| `log` | 19 ns | 3 ns | 2.51 µs | 6.0x | 132.5x |
-| `log2` | 19 ns | 3 ns | 2.57 µs | 6.1x | 136.3x |
-| `log1p` | 23 ns | 5 ns | 2.54 µs | 4.7x | 109.5x |
-| `sin` | 63 ns | 3 ns | 1.32 µs | 22.8x | 20.9x |
-| `cos` | 64 ns | 2 ns | 953 ns | 26.0x | 14.9x |
-| `tan` | 119 ns | 4 ns | 1.49 µs | 28.4x | 12.5x |
-| `atan` | 59 ns | 3 ns | 6.23 µs | 18.1x | 105.0x |
-| `sinh` | 30 ns | 3 ns | 1.60 µs | 11.6x | 53.1x |
-| `cosh` | 29 ns | 2 ns | 1.61 µs | 11.8x | 54.9x |
-| `tanh` | 38 ns | 3 ns | 1.64 µs | 12.9x | 43.5x |
-| `asinh` | 63 ns | 7 ns | 2.83 µs | 8.7x | 45.1x |
-| `x^y` | 53 ns | 14 ns | 4.25 µs | 3.9x | 80.1x |
+| `exp` | 16 ns | 2 ns | 1.41 µs | 9.4x | 85.7x |
+| `exp2` | 16 ns | 2 ns | 1.66 µs | 9.6x | 101.6x |
+| `expm1` | 28 ns | 2 ns | 1.56 µs | 12.4x | 55.5x |
+| `log` | 18 ns | 3 ns | 2.49 µs | 6.0x | 135.0x |
+| `log2` | 24 ns | 5 ns | 2.59 µs | 4.9x | 109.7x |
+| `log1p` | 23 ns | 5 ns | 2.56 µs | 4.6x | 110.2x |
+| `sin` | 68 ns | 3 ns | 1.33 µs | 26.4x | 19.6x |
+| `cos` | 68 ns | 2 ns | 946 ns | 31.5x | 14.0x |
+| `tan` | 118 ns | 4 ns | 1.49 µs | 29.5x | 12.6x |
+| `atan` | 60 ns | 3 ns | 6.18 µs | 17.9x | 103.8x |
+| `sinh` | 33 ns | 3 ns | 1.58 µs | 12.6x | 47.8x |
+| `cosh` | 30 ns | 2 ns | 1.61 µs | 13.2x | 52.9x |
+| `tanh` | 41 ns | 3 ns | 1.65 µs | 14.2x | 40.1x |
+| `asinh` | 66 ns | 7 ns | 2.81 µs | 9.2x | 42.8x |
+| `x^y` | 54 ns | 14 ns | 4.22 µs | 3.9x | 77.8x |
 
 ### Linear Algebra
 
@@ -53,29 +53,29 @@ is measured at several square sizes; the remaining operations use [n = 32](../sr
 
 | operation | Double64 | Float64 | BigFloat | D64/F64 | Big/D64 |
 |:----------|---------:|--------:|---------:|--------:|--------:|
-| `A * B  (n=4)` | 386 ns | 107 ns | 5.18 µs | 3.6x | 13.4x |
-| `A * B  (n=8)` | 4.04 µs | 151 ns | 34.76 µs | 26.7x | 8.6x |
-| `A * B  (n=16)` | 5.19 µs | 482 ns | 257.85 µs | 10.8x | 49.6x |
-| `A * B  (n=32)` | 24.81 µs | 1.88 µs | 1.95 ms | 13.2x | 78.7x |
-| `A * B  (n=64)` | 149.85 µs | 10.27 µs | 16.93 ms | 14.6x | 113.0x |
-| `lu(A)` | 61.10 µs | 4.92 µs | 778.57 µs | 12.4x | 12.7x |
-| `qr(A)` | 143.73 µs | 17.06 µs | 1.65 ms | 8.4x | 11.5x |
-| `A \ b` | 59.01 µs | 5.48 µs | 861.51 µs | 10.8x | 14.6x |
-| `eigen(S)  symmetric` | 845.86 µs | 50.26 µs | missing | 16.8x | — |
-| `eigen(A)  general` | 4.20 ms | 133.94 µs | missing | 31.4x | — |
-| `svd(A)` | 433.08 µs | 27.28 µs | missing | 15.9x | — |
+| `A * B  (n=4)` | 416 ns | 105 ns | 5.13 µs | 4.0x | 12.3x |
+| `A * B  (n=8)` | 4.02 µs | 133 ns | 34.01 µs | 30.2x | 8.5x |
+| `A * B  (n=16)` | 3.62 µs | 303 ns | 258.52 µs | 11.9x | 71.5x |
+| `A * B  (n=32)` | 22.26 µs | 1.82 µs | 1.90 ms | 12.2x | 85.5x |
+| `A * B  (n=64)` | 128.61 µs | 10.51 µs | 15.42 ms | 12.2x | 119.9x |
+| `lu(A)` | 80.67 µs | 5.08 µs | 787.18 µs | 15.9x | 9.8x |
+| `qr(A)` | 184.64 µs | 17.66 µs | 2.76 ms | 10.5x | 14.9x |
+| `A \ b` | 83.81 µs | 5.89 µs | 854.60 µs | 14.2x | 10.2x |
+| `eigen(S)  symmetric` | 1.32 ms | 52.02 µs | missing | 25.4x | — |
+| `eigen(A)  general` | 5.80 ms | 130.73 µs | missing | 44.4x | — |
+| `svd(A)` | 545.05 µs | 29.26 µs | missing | 18.6x | — |
 
 #### Matrix Functions (n = 8)
 
 | operation | Double64 | Float64 | BigFloat | D64/F64 | Big/D64 |
 |:----------|---------:|--------:|---------:|--------:|--------:|
-| `exp(A)` | 47.28 µs | 2.65 µs | missing | 17.9x | — |
-| `exp(P)   spd` | 23.32 µs | 6.84 µs | missing | 3.4x | — |
-| `sqrt(P)  spd` | 22.37 µs | 6.84 µs | missing | 3.3x | — |
-| `log(P)   spd` | 23.07 µs | 5.37 µs | missing | 4.3x | — |
-| `cosh(A)` | 35.45 µs | 4.73 µs | missing | 7.5x | — |
-| `cosh(P)  spd` | 23.58 µs | 5.99 µs | missing | 3.9x | — |
-| `sylvester(A, B, S)` | 578.88 µs | 15.24 µs | missing | 38.0x | — |
+| `exp(A)` | 52.98 µs | 2.37 µs | missing | 22.4x | — |
+| `exp(P)   spd` | 28.63 µs | 6.85 µs | missing | 4.2x | — |
+| `sqrt(P)  spd` | 31.07 µs | 6.81 µs | missing | 4.6x | — |
+| `log(P)   spd` | 27.75 µs | 5.64 µs | missing | 4.9x | — |
+| `cosh(A)` | 37.91 µs | 4.97 µs | missing | 7.6x | — |
+| `cosh(P)  spd` | 28.69 µs | 6.79 µs | missing | 4.2x | — |
+| `sylvester(A, B, S)` | 975.22 µs | 15.85 µs | missing | 61.5x | — |
 
 <p align="center"><em>spd = symmetric positive definite</em></p>
 
@@ -83,13 +83,13 @@ is measured at several square sizes; the remaining operations use [n = 32](../sr
 
 | operation | Double64 | Float64 | BigFloat | D64/F64 | Big/D64 |
 |:----------|---------:|--------:|---------:|--------:|--------:|
-| `exp(A)` | 96.92 µs | 5.86 µs | missing | 16.5x | — |
-| `exp(P)   spd` | 143.10 µs | 16.13 µs | missing | 8.9x | — |
-| `sqrt(P)  spd` | 142.78 µs | 15.67 µs | missing | 9.1x | — |
-| `log(P)   spd` | 139.14 µs | 15.57 µs | missing | 8.9x | — |
-| `cosh(A)` | 62.41 µs | 12.03 µs | missing | 5.2x | — |
-| `cosh(P)  spd` | 142.84 µs | 16.00 µs | missing | 8.9x | — |
-| `sylvester(A, B, S)` | 3.26 ms | 59.04 µs | missing | 55.3x | — |
+| `exp(A)` | 105.51 µs | 6.45 µs | missing | 16.3x | — |
+| `exp(P)   spd` | 195.04 µs | 17.50 µs | missing | 11.1x | — |
+| `sqrt(P)  spd` | 216.55 µs | 16.79 µs | missing | 12.9x | — |
+| `log(P)   spd` | 187.64 µs | 16.98 µs | missing | 11.0x | — |
+| `cosh(A)` | 67.42 µs | 12.49 µs | missing | 5.4x | — |
+| `cosh(P)  spd` | 191.28 µs | 16.07 µs | missing | 11.9x | — |
+| `sylvester(A, B, S)` | 5.54 ms | 60.68 µs | missing | 91.3x | — |
 
 <p align="center"><em>spd = symmetric positive definite</em></p>
 
@@ -97,13 +97,13 @@ is measured at several square sizes; the remaining operations use [n = 32](../sr
 
 | operation | Double64 | Float64 | BigFloat | D64/F64 | Big/D64 |
 |:----------|---------:|--------:|---------:|--------:|--------:|
-| `exp(A)` | 2.44 ms | 127.93 µs | missing | 19.1x | — |
-| `exp(P)   spd` | 7.37 ms | 231.71 µs | missing | 31.8x | — |
-| `sqrt(P)  spd` | 7.32 ms | 230.07 µs | missing | 31.8x | — |
-| `log(P)   spd` | 7.20 ms | 229.22 µs | missing | 31.4x | — |
-| `cosh(A)` | 1.87 ms | 251.28 µs | missing | 7.4x | — |
-| `cosh(P)  spd` | 7.36 ms | 223.36 µs | missing | 33.0x | — |
-| `sylvester(A, B, S)` | 159.77 ms | 1.51 ms | missing | 105.8x | — |
+| `exp(A)` | 2.60 ms | 125.38 µs | missing | 20.7x | — |
+| `exp(P)   spd` | 10.28 ms | 226.75 µs | missing | 45.3x | — |
+| `sqrt(P)  spd` | 11.62 ms | 221.55 µs | missing | 52.4x | — |
+| `log(P)   spd` | 9.89 ms | 222.21 µs | missing | 44.5x | — |
+| `cosh(A)` | 1.89 ms | 247.33 µs | missing | 7.7x | — |
+| `cosh(P)  spd` | 10.07 ms | 222.31 µs | missing | 45.3x | — |
+| `sylvester(A, B, S)` | 293.16 ms | 1.50 ms | missing | 195.9x | — |
 
 <p align="center"><em>spd = symmetric positive definite</em></p>
 
@@ -118,32 +118,32 @@ native baseline. [`BigFloat`](../src/glossary.md#glossary-bigfloat) timings use 
 
 | operation | Double32 | Float32 | BigFloat | D32/F32 | Big/D32 |
 |:----------|---------:|--------:|---------:|--------:|--------:|
-| `+` | 3 ns | 0 ns | 30 ns | 7.3x | 11.9x |
-| `*` | 2 ns | 0 ns | 40 ns | 4.5x | 26.1x |
-| `/` | 2 ns | 1 ns | 64 ns | 4.3x | 26.9x |
-| `sqrt` | 1 ns | 1 ns | 122 ns | 2.7x | 86.6x |
-| `abs` | 1 ns | 0 ns | 17 ns | 2.1x | 23.8x |
-| `fma` | 4 ns | 0 ns | 57 ns | 12.1x | 13.7x |
+| `+` | 2 ns | 0 ns | 31 ns | 7.1x | 12.5x |
+| `*` | 2 ns | 0 ns | 42 ns | 5.1x | 23.9x |
+| `/` | 3 ns | 1 ns | 64 ns | 5.3x | 21.7x |
+| `sqrt` | 2 ns | 1 ns | 123 ns | 4.7x | 49.5x |
+| `abs` | 1 ns | 0 ns | 17 ns | 3.0x | 16.9x |
+| `fma` | 6 ns | 0 ns | 58 ns | 17.0x | 9.9x |
 
 ### Elementary Functions
 
 | function | Double32 | Float32 | BigFloat | D32/F32 | Big/D32 |
 |:---------|---------:|--------:|---------:|--------:|--------:|
-| `exp` | 5 ns | 2 ns | 1.40 µs | 2.2x | 296.8x |
-| `exp2` | 5 ns | 2 ns | 1.66 µs | 2.5x | 330.3x |
-| `expm1` | 31 ns | 2 ns | 1.54 µs | 13.3x | 49.9x |
-| `log` | 10 ns | 3 ns | 2.48 µs | 2.9x | 260.4x |
-| `log2` | 10 ns | 3 ns | 2.57 µs | 2.8x | 270.0x |
-| `log1p` | 30 ns | 5 ns | 2.54 µs | 6.2x | 83.7x |
-| `sin` | 71 ns | 3 ns | 1.34 µs | 27.3x | 19.0x |
-| `cos` | 71 ns | 2 ns | 957 ns | 29.8x | 13.6x |
-| `tan` | 116 ns | 3 ns | 1.49 µs | 44.1x | 12.9x |
-| `atan` | 47 ns | 3 ns | 6.13 µs | 18.6x | 131.3x |
-| `sinh` | 29 ns | 1 ns | 1.59 µs | 19.9x | 55.7x |
-| `cosh` | 27 ns | 3 ns | 1.60 µs | 10.1x | 59.2x |
-| `tanh` | 31 ns | 3 ns | 1.63 µs | 10.3x | 52.1x |
-| `asinh` | 72 ns | 7 ns | 2.81 µs | 10.6x | 39.1x |
-| `x^y` | 22 ns | 9 ns | 4.21 µs | 2.5x | 188.9x |
+| `exp` | 8 ns | 2 ns | 1.40 µs | 3.5x | 179.2x |
+| `exp2` | 4 ns | 2 ns | 1.66 µs | 2.1x | 390.5x |
+| `expm1` | 42 ns | 2 ns | 1.54 µs | 18.0x | 36.7x |
+| `log` | 11 ns | 3 ns | 2.48 µs | 3.4x | 226.6x |
+| `log2` | 11 ns | 3 ns | 2.58 µs | 3.3x | 233.9x |
+| `log1p` | 46 ns | 5 ns | 2.58 µs | 9.1x | 56.6x |
+| `sin` | 75 ns | 2 ns | 1.32 µs | 32.2x | 17.5x |
+| `cos` | 76 ns | 2 ns | 958 ns | 31.7x | 12.6x |
+| `tan` | 123 ns | 3 ns | 1.49 µs | 46.4x | 12.1x |
+| `atan` | 52 ns | 3 ns | 6.20 µs | 20.6x | 119.9x |
+| `sinh` | 38 ns | 1 ns | 1.59 µs | 26.8x | 41.4x |
+| `cosh` | 36 ns | 3 ns | 1.60 µs | 12.2x | 44.9x |
+| `tanh` | 38 ns | 3 ns | 1.64 µs | 11.7x | 43.3x |
+| `asinh` | 85 ns | 7 ns | 2.83 µs | 12.7x | 33.1x |
+| `x^y` | 23 ns | 9 ns | 4.20 µs | 2.5x | 181.0x |
 
 ### Linear Algebra
 
@@ -155,29 +155,29 @@ is measured at several square sizes; the remaining operations use [n = 32](../sr
 
 | operation | Double32 | Float32 | BigFloat | D32/F32 | Big/D32 |
 |:----------|---------:|--------:|---------:|--------:|--------:|
-| `A * B  (n=4)` | 386 ns | 74 ns | 6.14 µs | 5.2x | 15.9x |
-| `A * B  (n=8)` | 3.12 µs | 135 ns | 33.87 µs | 23.1x | 10.8x |
-| `A * B  (n=16)` | 18.07 µs | 223 ns | 252.82 µs | 81.0x | 14.0x |
-| `A * B  (n=32)` | 135.69 µs | 1.18 µs | 1.91 ms | 114.6x | 14.1x |
-| `A * B  (n=64)` | 1.06 ms | 7.93 µs | 16.05 ms | 133.1x | 15.2x |
-| `lu(A)` | 54.40 µs | 3.26 µs | 782.75 µs | 16.7x | 14.4x |
-| `qr(A)` | 129.45 µs | 17.02 µs | 1.61 ms | 7.6x | 12.4x |
-| `A \ b` | 51.91 µs | 3.93 µs | 831.85 µs | 13.2x | 16.0x |
-| `eigen(S)  symmetric` | 666.65 µs | 46.21 µs | missing | 14.4x | — |
-| `eigen(A)  general` | 2.98 ms | 108.35 µs | missing | 27.5x | — |
-| `svd(A)` | 371.17 µs | 26.27 µs | missing | 14.1x | — |
+| `A * B  (n=4)` | 469 ns | 76 ns | 5.03 µs | 6.1x | 10.7x |
+| `A * B  (n=8)` | 4.34 µs | 131 ns | 33.62 µs | 33.2x | 7.7x |
+| `A * B  (n=16)` | 25.38 µs | 216 ns | 253.20 µs | 117.3x | 10.0x |
+| `A * B  (n=32)` | 195.38 µs | 1.33 µs | 3.25 ms | 147.3x | 16.6x |
+| `A * B  (n=64)` | 1.83 ms | 6.97 µs | 16.09 ms | 262.3x | 8.8x |
+| `lu(A)` | 65.08 µs | 3.45 µs | 801.84 µs | 18.8x | 12.3x |
+| `qr(A)` | 121.05 µs | 17.04 µs | 1.70 ms | 7.1x | 14.1x |
+| `A \ b` | 62.86 µs | 3.90 µs | 830.58 µs | 16.1x | 13.2x |
+| `eigen(S)  symmetric` | 809.02 µs | 47.32 µs | missing | 17.1x | — |
+| `eigen(A)  general` | 3.60 ms | 107.94 µs | missing | 33.3x | — |
+| `svd(A)` | 391.85 µs | 26.15 µs | missing | 15.0x | — |
 
 #### Matrix Functions (n = 8)
 
 | operation | Double32 | Float32 | BigFloat | D32/F32 | Big/D32 |
 |:----------|---------:|--------:|---------:|--------:|--------:|
-| `exp(A)` | 199.62 µs | 2.22 µs | missing | 89.9x | — |
-| `exp(P)   spd` | 19.05 µs | 5.62 µs | missing | 3.4x | — |
-| `sqrt(P)  spd` | 19.00 µs | 4.89 µs | missing | 3.9x | — |
-| `log(P)   spd` | 19.29 µs | 4.88 µs | missing | 3.9x | — |
-| `cosh(A)` | 107.57 µs | 4.37 µs | missing | 24.6x | — |
-| `cosh(P)  spd` | 19.09 µs | 5.57 µs | missing | 3.4x | — |
-| `sylvester(A, B, S)` | 345.75 µs | 12.60 µs | missing | 27.4x | — |
+| `exp(A)` | 222.47 µs | 2.10 µs | missing | 106.2x | — |
+| `exp(P)   spd` | 24.70 µs | 5.52 µs | missing | 4.5x | — |
+| `sqrt(P)  spd` | 22.86 µs | 5.66 µs | missing | 4.0x | — |
+| `log(P)   spd` | 23.34 µs | 5.61 µs | missing | 4.2x | — |
+| `cosh(A)` | 121.87 µs | 4.37 µs | missing | 27.9x | — |
+| `cosh(P)  spd` | 23.08 µs | 5.53 µs | missing | 4.2x | — |
+| `sylvester(A, B, S)` | 568.03 µs | 12.46 µs | missing | 45.6x | — |
 
 <p align="center"><em>spd = symmetric positive definite</em></p>
 
@@ -185,13 +185,13 @@ is measured at several square sizes; the remaining operations use [n = 32](../sr
 
 | operation | Double32 | Float32 | BigFloat | D32/F32 | Big/D32 |
 |:----------|---------:|--------:|---------:|--------:|--------:|
-| `exp(A)` | 1.34 ms | 4.79 µs | missing | 279.1x | — |
-| `exp(P)   spd` | 110.95 µs | 13.36 µs | missing | 8.3x | — |
-| `sqrt(P)  spd` | 110.91 µs | 13.25 µs | missing | 8.4x | — |
-| `log(P)   spd` | 111.27 µs | 13.08 µs | missing | 8.5x | — |
-| `cosh(A)` | 818.40 µs | 10.22 µs | missing | 80.1x | — |
-| `cosh(P)  spd` | 111.03 µs | 13.32 µs | missing | 8.3x | — |
-| `sylvester(A, B, S)` | 2.24 ms | 49.94 µs | missing | 44.8x | — |
+| `exp(A)` | 1.53 ms | 5.62 µs | missing | 271.9x | — |
+| `exp(P)   spd` | 138.30 µs | 13.52 µs | missing | 10.2x | — |
+| `sqrt(P)  spd` | 139.68 µs | 13.28 µs | missing | 10.5x | — |
+| `log(P)   spd` | 136.66 µs | 13.21 µs | missing | 10.3x | — |
+| `cosh(A)` | 950.05 µs | 12.41 µs | missing | 76.6x | — |
+| `cosh(P)  spd` | 140.29 µs | 13.28 µs | missing | 10.6x | — |
+| `sylvester(A, B, S)` | 4.04 ms | 50.11 µs | missing | 80.6x | — |
 
 <p align="center"><em>spd = symmetric positive definite</em></p>
 
@@ -199,13 +199,13 @@ is measured at several square sizes; the remaining operations use [n = 32](../sr
 
 | operation | Double32 | Float32 | BigFloat | D32/F32 | Big/D32 |
 |:----------|---------:|--------:|---------:|--------:|--------:|
-| `exp(A)` | 79.56 ms | 75.81 µs | missing | 1049.4x | — |
-| `exp(P)   spd` | 5.53 ms | 226.24 µs | missing | 24.4x | — |
-| `sqrt(P)  spd` | 5.67 ms | 225.88 µs | missing | 25.1x | — |
-| `log(P)   spd` | 5.63 ms | 224.90 µs | missing | 25.0x | — |
-| `cosh(A)` | 67.37 ms | 154.03 µs | missing | 437.4x | — |
-| `cosh(P)  spd` | 5.51 ms | 222.31 µs | missing | 24.8x | — |
-| `sylvester(A, B, S)` | 127.56 ms | 1.22 ms | missing | 104.8x | — |
+| `exp(A)` | 92.27 ms | 75.83 µs | missing | 1216.8x | — |
+| `exp(P)   spd` | 7.01 ms | 219.65 µs | missing | 31.9x | — |
+| `sqrt(P)  spd` | 7.03 ms | 213.98 µs | missing | 32.8x | — |
+| `log(P)   spd` | 6.92 ms | 218.57 µs | missing | 31.6x | — |
+| `cosh(A)` | 76.15 ms | 153.54 µs | missing | 496.0x | — |
+| `cosh(P)  spd` | 6.97 ms | 218.44 µs | missing | 31.9x | — |
+| `sylvester(A, B, S)` | 193.02 ms | 1.21 ms | missing | 159.7x | — |
 
 <p align="center"><em>spd = symmetric positive definite</em></p>
 

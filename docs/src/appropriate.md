@@ -23,11 +23,11 @@ the scale of a nonzero answer matters. For a [linear system](glossary.md#glossar
 equations. How close it is to the desired solution also depends on the
 problem’s [conditioning](glossary.md#glossary-conditioning), meaning its sensitivity to changes in the data.
 
-For two same-type DoubleFloats, scalar [`isapprox`](glossary.md#glossary-tolerance) derives its default
-relative tolerance from the high components. It also accepts identical
-high components and uses an absolute floor of `1e-32`. To validate the
-low component or apply a tighter absolute tolerance, measure the
-difference directly, as in the example below.
+Scalar [`isapprox`](glossary.md#glossary-tolerance) uses Julia's default
+tolerance rules. Give an explicit `atol` when comparing with zero and
+an explicit `rtol` when the default is too loose for the calculation.
+Supply both when you need both. The example below measures the error
+against a higher-precision reference.
 
 ## Keep a small correction
 

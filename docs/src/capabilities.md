@@ -22,6 +22,7 @@ The package also exports `ispositive` and `isnegative`. To compare computed answ
 
 For two inputs of the same underlying float type, [`add2`](glossary.md#glossary-widened-operators), `sub2`,
 `mul2`, and `div2` perform arithmetic and return the corresponding
-DoubleFloat type. The infix equivalents are [`⊕`](glossary.md#glossary-widened-operators), [`⊖`](glossary.md#glossary-widened-operators), [`⊗`](glossary.md#glossary-widened-operators), and [`⊘`](glossary.md#glossary-widened-operators).
+DoubleFloat type. The Unicode equivalents are public qualified names.
+For example, use `DoubleFloats.:(⊕)(1.0, 2.0^-60)` for addition.
 For example, `add2(1.0, 2.0^-60)` retains the small addend in the
 low component. See [Representation and precision](characteristics.md).
