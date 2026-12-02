@@ -45,6 +45,13 @@ function Base.BigInt(x::DoubleFloat)
     return BigInt(HI(x)) + BigInt(LO(x))
 end
 
+function Base.Integer(x::DoubleFloat)
+    if typemin(Int) <= x <= typemax(Int)
+        return Int(x)
+    end
+    return BigInt(x)
+end
+
 function Base.Bool(x::DoubleFloat)
     iszero(HI(x)) && return false
     (isone(HI(x)) & iszero(LO(x))) || _inexact(Bool, x)

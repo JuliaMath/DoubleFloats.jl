@@ -5,6 +5,17 @@
         name = typename(T)
         F = wordof(T)
 
+        property("misc/stepping returns normalized pairs at zero and the subnormal boundary/" * name) do
+            tiny = nextfloat(zero(F))
+            all((zero(T), -zero(T))) do z
+                nextfloat(z) === T(tiny) && nextfloat(z, 1) === T(tiny) &&
+                    prevfloat(z) === T(-tiny) && prevfloat(z, 1) === T(-tiny) &&
+                    nextfloat(z, 0) === z && prevfloat(z, 0) === z &&
+                    nextfloat(z, -1) === T(-tiny) && prevfloat(z, -1) === T(tiny) &&
+                    BigFloat(nextfloat(z)) == BigFloat(tiny)
+            end && nextfloat(T(prevfloat(floatmin(F)))) === T(floatmin(F)) &&
+                prevfloat(T(floatmin(F))) === T(prevfloat(floatmin(F)))
+        end
         property("misc/isapprox with keywords, same type/" * name) do
             isapprox(T(1), T(1) + T(F(1e-3)); rtol = 1e-2) && !isapprox(T(1), T(2); atol = 0.5)
         end

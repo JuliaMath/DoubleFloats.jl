@@ -28,7 +28,9 @@ end
     large = ifelse(_batch_positive_less(ay, ax), ax, ay)
     r = _batch_div(small, large)
     r = _batch_mul(r, r)
-    return _batch_mul(large, _batch_sqrt(_batch_add(one(Double64), r)))
+    root = _batch_sqrt(_batch_add(one(Double64), r))
+    # Match the fixed product order in the scalar word kernel.
+    return unsafe_double(Float64, mul_pair_core(HILO(large), HILO(root))...)
 end
 
 @inline _batch_hypot(x, y) = _batch_positive_hypot(_batch_abs(x), _batch_abs(y))

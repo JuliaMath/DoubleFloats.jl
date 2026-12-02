@@ -28,6 +28,19 @@
         property("convert/Int64 of an integer value/" * name) do
             Int64(T(3)) === Int64(3) && Int64(T(-4)) === Int64(-4)
         end
+        property("convert/abstract integer conversion and colon ranges/" * name) do
+            convert(Integer, T(3)) === 3 &&
+                throws(() -> Integer(T(F(1.5))), InexactError) &&
+                throws(() -> Integer(T(F(Inf))), InexactError) &&
+                collect(T(0):T(3)) == T[0, 1, 2, 3] &&
+                collect(T(3):T(-2):T(0)) == T[3, 1] &&
+                isempty(T(2):T(1)) &&
+                (F !== Float64 || (
+                    Integer(T(typemax(Int))) === typemax(Int) &&
+                    Integer(T(typemin(Int))) === typemin(Int) &&
+                    Integer(T(big(2)^90 + 1)) == big(2)^90 + 1
+                ))
+        end
         property("convert/Int64 of a fraction throws InexactError/" * name) do
             throws(() -> Int64(T(F(2.5))), InexactError)
         end

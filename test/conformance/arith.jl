@@ -60,6 +60,19 @@ function arithproperty(op, ::Type{T}) where {T}
 end
 
 @testset "arithmetic on the whole range" begin
+    property("arith/Double64 multiplication order and sign symmetry") do
+        x = Double64(0.3989422804014327, -2.49232720227773e-17)
+        y = Double64(0.9393727128473789, 3.215573075624323e-17)
+        tie = Double64(HI(x), -LO(x))
+        symmetric = all((y, tie)) do b
+            product = x * b
+            product === b * x && product === (-x) * (-b) &&
+                -product === (-x) * b && -product === b * (-x) &&
+                product === imag(complex(zero(Double64), x) * b)
+        end
+        grid = filter(isfinite, arithgrid(Double64))
+        return symmetric && all(a * b === b * a for a in grid for b in grid)
+    end
     for T in CONFORMANCE_TYPES
         name = typename(T)
         F = wordof(T)

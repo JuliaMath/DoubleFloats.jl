@@ -16,7 +16,26 @@ end
 # wrappers. Their callers bound all operands and keep divisors away from zero.
 @inline _batch_add(x, y) = unsafe_double(Float64, add_pair_core(HILO(x), HILO(y))...)
 @inline _batch_sub(x, y) = unsafe_double(Float64, sub_pair_core(HILO(x), HILO(y))...)
-@inline _batch_mul(x, y) = unsafe_double(Float64, mul_pair_core(HILO(x), HILO(y))...)
+@inline function _ordered_mul_words(x::Double64, y::Double64)
+    # Algorithm 11 rounds one cross product first. Order by magnitude so
+    # swapping operands or changing their signs uses the same schedule.
+    xh, xl = HILO(x)
+    yh, yl = HILO(y)
+    ax, ay = abs(xh), abs(yh)
+    swap = ay < ax
+    if ay == ax
+        xlo = ifelse(signbit(xh), -xl, xl)
+        ylo = ifelse(signbit(yh), -yl, yl)
+        swap = ylo < xlo
+    end
+    swap &= isfinite(ax)
+    return (
+        (ifelse(swap, yh, xh), ifelse(swap, yl, xl)),
+        (ifelse(swap, xh, yh), ifelse(swap, xl, yl)),
+    )
+end
+
+@inline _batch_mul(x, y) = unsafe_double(Float64, mul_pair_core(_ordered_mul_words(x, y)...)...)
 @inline _batch_div(x, y) = unsafe_double(Float64, div_pair_core(HILO(x), HILO(y))...)
 @inline _batch_inv(x) = unsafe_double(Float64, unsafe_inv_core(HILO(x)...)...)
 @inline _batch_square(x) = unsafe_double(Float64, square_core(HILO(x))...)

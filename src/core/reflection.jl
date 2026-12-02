@@ -115,43 +115,48 @@ end
 Base.eps(::Type{D}) where {T<:AbstractFloat,D<:DoubleFloat{T}} = D(eps(posulp(one(T))))
 ulp(::Type{D}) where {T<:AbstractFloat,D<:DoubleFloat{T}} = D(ulp(one(D)))
 
-function Base.nextfloat(x::DoubleFloat{T}) where {T<:IEEEFloat}
+@inline function _step_pair(hi::T, lo::T) where {T<:IEEEFloat}
+    (iszero(lo) || hi + lo === hi) && return unsafe_double(T, hi, lo)
+    return DoubleFloat{T}(hi, lo)
+end
+
+@inline function Base.nextfloat(x::DoubleFloat{T}) where {T<:IEEEFloat}
     if !isfinite(x)
         isnan(x) && return x
         signbit(x) ? floatmin(DoubleFloat{T}) : x
     elseif !iszero(LO(x))
         DoubleFloat{T}(HI(x)) + nextfloat(LO(x))
     else
-        unsafe_double(T, HI(x), ulp(ulp(HI(x))))
+        _step_pair(HI(x), ulp(ulp(HI(x))))
     end
 end
 
-function Base.prevfloat(x::DoubleFloat{T}) where {T<:IEEEFloat}
+@inline function Base.prevfloat(x::DoubleFloat{T}) where {T<:IEEEFloat}
     if !isfinite(x)
         isnan(x) && return x
         signbit(x) ? x : floatmax(DoubleFloat{T})
     elseif !iszero(LO(x))
         DoubleFloat{T}(HI(x)) + prevfloat(LO(x))
     else
-        unsafe_double(T, HI(x), -ulp(ulp(HI(x))))
+        _step_pair(HI(x), -ulp(ulp(HI(x))))
     end
 end
 
 function Base.nextfloat(x::DoubleFloat{T}, n::Int) where {T<:IEEEFloat}
-    !isfinite(x) && return (x)
+    (iszero(n) || !isfinite(x)) && return x
     if !iszero(LO(x))
         x + n*ulp(LO(x))
     else
-        unsafe_double(T, HI(x), n*ulp(ulp(HI(x))))
+        _step_pair(HI(x), n * ulp(ulp(HI(x))))
     end
 end
 
 function Base.prevfloat(x::DoubleFloat{T}, n::Int) where {T<:IEEEFloat}
-    !isfinite(x) && return (x)
+    (iszero(n) || !isfinite(x)) && return x
     if !iszero(LO(x))
         x - n*ulp(LO(x))
     else
-        unsafe_double(T, HI(x), -n*ulp(ulp(HI(x))))
+        _step_pair(HI(x), -(n * ulp(ulp(HI(x)))))
     end
 end
 

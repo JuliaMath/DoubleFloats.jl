@@ -128,9 +128,14 @@ recorded backend support.
 - `BigFloat(x)` is the exact value of a normalized pair, at a higher precision than
   the current one where the pair needs it. `BigFloat(x; precision = p)`
   rounds once. `BigFloat(Double64(-0.0))` is `-0.0`; the sign was lost.
-  The development candidate can still produce an unnormalized pair from
-  `nextfloat(zero(Double64))`. Normalize it with `Double64(HILO(x)...)`
-  before conversion to `BigFloat`.
+  `nextfloat` and `prevfloat` return normalized pairs, including steps
+  through zero and across the subnormal boundary.
+- `Integer(x)` and `convert(Integer, x)` convert exact integers to
+  `Int` or `BigInt`. Floating-point colon ranges over the pair types
+  use this conversion to compute their length.
+- Finite `Double64` multiplication orders operands by magnitude.
+  Swapping operands preserves the result words. This can change the low
+  word from earlier development builds.
 - A pair hashes like any equal number. `Dict` and `Set` find a `Double64`
   under an equal `Float64` key, and `unique` merges equal values of
   different types. A pair that no machine float equals costs about 120 ns

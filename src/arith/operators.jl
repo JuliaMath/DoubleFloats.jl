@@ -103,6 +103,10 @@ Base.:(/)(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double
     unsafe_double(T, add_g(x.hi, x.lo, -y.hi, -y.lo)...)
 @inline mul_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
     unsafe_double(T, mul_g(x.hi, x.lo, y.hi, y.lo)...)
+@inline function mul_dbdb_db(x::Double64, y::Double64)
+    a, b = _ordered_mul_words(x, y)
+    return unsafe_double(Float64, mul_g(a..., b...)...)
+end
 @inline dvi_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
     unsafe_double(T, div_g(x.hi, x.lo, y.hi, y.lo)...)
 

@@ -83,16 +83,19 @@ julia> Float32(Double64(1 + 2^-24, 2^-80)) == nextfloat(1f0)
 true
 ```
 
-The development candidate can return an unnormalized pair from
-`nextfloat(zero(Double64))`. Pass its words through the pair constructor
-before converting that result to `BigFloat`.
+`Integer(x)` returns an `Int` when the exact integer fits, or a
+`BigInt` for a larger integer. Floating-point colon ranges use this
+conversion. `nextfloat` and `prevfloat` return normalized pairs.
 
 ```jldoctest
 julia> using DoubleFloats
 
 julia> x = nextfloat(zero(Double64));
 
-julia> BigFloat(Double64(HILO(x)...)) == BigFloat(nextfloat(0.0))
+julia> BigFloat(x) == BigFloat(nextfloat(0.0))
+true
+
+julia> collect(Double64(0):Double64(2)) == Double64[0, 1, 2]
 true
 ```
 
