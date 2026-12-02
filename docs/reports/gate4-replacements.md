@@ -212,3 +212,10 @@ subjects and zero limit failures. The matrix product measured 1.51×
 against its named 1.65× limit. On identical parse inputs the Double64
 ratio was 1.01×. The batch ratios for Double32 and Double64 `abs` were
 0.57× and 0.95×. Double32 batch `sqrt` measured 1.29×.
+
+The first two hosted benchmark runs on Julia 1.13.4 measured mixed
+`Double32 * Float64` at 1.76–1.79× and the 8×8 Double32 matrix
+exponential at 1.29–1.35×. The mixed multiplication now returns a
+Double64 under the promotion ruling. The matrix exponential uses the
+range-safe pair FMA in its matrix products. The named limits are 2×
+and 1.50× respectively, with the default limit still at 1.3×.

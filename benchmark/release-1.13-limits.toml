@@ -16,8 +16,12 @@
 "Double64 / compare / isless" = 2.50
 "Double64 / compare / x < Float64" = 3.40
 
+# Mixed multiplication promotes to Double64 to retain both operands.
+"Double32 / arithmetic / x * Float64" = 2.0
+
 # The generic matrix loop uses the range-safe, cancellation-correct pair FMA.
 "Double32 / matrix / A * B, 16" = 1.65
+"Double32 / matrix / exp(A), 8" = 1.50
 
 # Floor rounds both words; the guarded path can limit vectorization.
 "Double64 / batch / floor" = 2.65
