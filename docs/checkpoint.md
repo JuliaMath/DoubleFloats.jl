@@ -277,6 +277,13 @@ passed.
   Julia 1.12.0 and 1.13.3, including flushed mode on 1.13.3.
   The changed-method benchmarks took 0.81 to 1.03 times their
   previous median times, with zero allocations.
+- N-25, host power. The scalar entry selects integer exponentiation
+  or the exponential of the scaled logarithm. The kernels and batch
+  registrations now live in `elementary/pow.jl`. Both underflow modes
+  passed 120,100 focused route checks each on Julia 1.13.3, and all
+  12 power corpus subjects retained their words. The [power
+  report](reports/host-power.md) records the fixture and the
+  0.79 to 1.06 timing ratios across the six allocation-free sweeps.
 - N-28 complete under the maintainer's Gate 3 ruling. The [RTX 5090
   report](reports/device/rtx5090-gate3.md) records all ten checks passing,
   gradual underflow, and captured LLVM IR free of Float64 or wider
@@ -785,7 +792,7 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-25, starting with the remaining host power routes.
+task is N-25, starting with the host hyperbolic routes.
 
 Previous state on 2026-11-27, branch `stage1`:
 

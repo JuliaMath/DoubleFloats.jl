@@ -43,7 +43,7 @@ const ARITHMETIC_OPS = (+, -, *, /, inv, sqrt, fma)
 const EXPLOG_OPS = (exp, exp2, exp10, expm1, log, log2, log10, log1p)
 
 function fixture(f, ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
-    arity = f === fma ? 3 : f in (+, -, *, /) ? 2 : 1
+    arity = f === fma ? 3 : f in (+, -, *, /, ^) ? 2 : 1
     F = typeof(HI(zero(T)))
     rng = SplitMix64(0xa821 + sizeof(F))
     function operand()
@@ -51,7 +51,12 @@ function fixture(f, ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
         f ∉ (sqrt, log, log2, log10, log1p) && unitfloat!(rng) < 0.5 && (h = -h)
         return T(h, F((unitfloat!(rng) - 0.5) * Float64(eps(h)) / 2))
     end
-    inputs = [ntuple(_ -> operand(), arity) for _ in 1:10_000]
+    inputs = if f === ^
+        [(T(1.125 + 0.35 * unitfloat!(rng)),
+            isodd(i) ? T(3) : T(0.2 + 0.7 * unitfloat!(rng))) for i in 1:20_000]
+    else
+        [ntuple(_ -> operand(), arity) for _ in 1:10_000]
+    end
     if T === Double32 && f in EXPLOG_OPS
         # A sparse tail defeats exact promotion even inside the head band.
         push!(inputs, (T(F(0.75), nextfloat(zero(F))),))

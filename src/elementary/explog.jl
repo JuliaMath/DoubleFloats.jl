@@ -733,15 +733,6 @@ for (T, prec, nterms) in ((Float64, 160, 12), (Float32, 80, 8))
     @eval @inline _expm1_coeffs(::Type{$T}) = $coeffs
 end
 
-## 5. Powers
-
-function Base.:(^)(r::DoubleFloat{T}, n::DoubleFloat{T}) where {T<:IEEEFloat}
-    if isinteger(n) && abs(HI(n)) <= 0x1p20
-        return r ^ unsafe_trunc(Int, HI(n))
-    end
-    return exp(n * log(r))
-end
-
 @inline _host_expm1(x::Double64) = exp(x) - one(x)
 
 # On the central interval the nearest integer to x*log2(e) is 0 or ±1.
@@ -870,21 +861,3 @@ _batch_kernel(::typeof(expm1), ::Type{Double64}, ::Type{Double64}) = _BatchAlter
         _BatchRepair(_BatchKernel(_batch_expm1_ordinary_range, _batch_expm1_ordinary), Double64(2.0)),
     ),
 )
-
-@inline _batch_pow5_range(x, n) = _batch_bounded(x, 0.5, 1.5)
-@inline function _batch_pow5(x, n)
-    result = mul_pair_core((1.0, 0.0), HILO(x))
-    x4 = square_core(square_core(HILO(x)))
-    return unsafe_double(Float64, mul_pair_core(result, x4)...)
-end
-
-# Test the scalar exponent once. Varying integer exponents use scalar power.
-@inline _batch_kernel(::typeof(^), ::Type{Double64}, ::Type{Double64}, n::Int) =
-    n == 5 ? _BatchKernel(_batch_pow5_range, _batch_pow5) : nothing
-
-# 0.2*log(1.1) < y*log(x) < 0.9*log(1.5), with ample room for
-# two-limb corrections. The exponent cannot take the integer branch.
-@inline _batch_pow_range(x, y) = _batch_bounded(x, 1.1, 1.5) & _batch_bounded(y, 0.2, 0.9)
-@inline _batch_pow(x, y) = _batch_exp(unsafe_double(Float64, mul_pair_core(HILO(y), HILO(_batch_log_table(x)))...))
-_batch_kernel(::typeof(^), ::Type{Double64}, ::Type{Double64}, ::Type{Double64}) =
-    _BatchKernel(_batch_pow_range, _batch_pow)
