@@ -129,20 +129,35 @@ end
     return pack(GPUDouble32, _gpu32_exp_finite_words(h, l, Val(1), Int32(1)))
 end
 
+@inline function _gpu32_elementary_reciprocal(x::GPUDouble32)
+    h, l = words(x)
+    seed = inv(h)
+    # An explicit FMA gives the residual the same rounding on host and device.
+    residual = fma(-l, seed, fma(h, -seed, 1f0))
+    hi = fma(residual, seed, seed)
+    # For ordinary inputs the corrected head is close enough to the seed
+    # for this subtraction to be exact.
+    lo = fma(residual, seed, seed - hi)
+    result = two_hilo_sum_(hi, lo)
+    return pack(GPUDouble32, _ordinary(result[1]) ? result : div_w(1f0, 0f0, h, l))
+end
+
 @inline function _gpu32_csch(x)
     abs(HI(x)) >= 18f0 && return copysign(_gpu32_twice_exp_negative(abs(x)), x)
-    return inv(_gpu32_sinh(x))
+    return _gpu32_elementary_reciprocal(_gpu32_sinh(x))
 end
 
 @inline function _gpu32_sech(x)
     abs(HI(x)) >= 18f0 && return _gpu32_twice_exp_negative(abs(x))
-    return inv(_gpu32_cosh(x))
+    return _gpu32_elementary_reciprocal(_gpu32_cosh(x))
 end
 
-@inline _gpu32_coth(x) = inv(_gpu32_tanh(x))
+@inline _gpu32_coth(x) = _gpu32_elementary_reciprocal(_gpu32_tanh(x))
 
 for (name, kernel) in ((:csch, _gpu32_csch), (:sech, _gpu32_sech), (:coth, _gpu32_coth),
-                       (:csc, x -> inv(sin(x))), (:sec, x -> inv(cos(x))), (:cot, x -> inv(tan(x))))
+                       (:csc, x -> _gpu32_elementary_reciprocal(sin(x))),
+                       (:sec, x -> _gpu32_elementary_reciprocal(cos(x))),
+                       (:cot, x -> _gpu32_elementary_reciprocal(tan(x))))
     f = getfield(Base, name)
     @eval begin
         routes(::typeof($f), ::Type{GPUDouble32}) = (

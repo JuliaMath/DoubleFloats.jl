@@ -2,6 +2,22 @@ module CUDAElementaryTests
 
 using CUDA, DoubleFloats, Test
 
+@testset "Float32 elementary reciprocal boundaries on CUDA" begin
+    T = GPUDouble32
+    witness = T(reinterpret(Float32, 0x3c23d70a), reinterpret(Float32, 0x2f000000))
+    poles = (T(pi), T(pi) / T(2))
+    xs = T[witness, -witness, 0f0, -0f0, nextfloat(0f0), -nextfloat(0f0),
+           floatmin(Float32), -floatmin(Float32), Inf32, -Inf32, NaN32,
+           prevfloat(18f0), 18f0, nextfloat(18f0), -18f0, 88f0, -104f0,
+           poles[1], poles[2]]
+    cu = CuArray(xs)
+    for f in (csc, sec, cot, csch, sech, coth)
+        @testset "$f" begin
+            @test isequal(HILO.(Array(f.(cu))), HILO.(f.(xs)))
+        end
+    end
+end
+
 @testset "Float32 circular and hyperbolic kernels on CUDA" begin
     T = GPUDouble32
     samples(lo, hi) = [T(h, eps(h) / 8f0) for h in range(lo, hi; length = 256)]
