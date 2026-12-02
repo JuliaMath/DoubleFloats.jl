@@ -62,8 +62,10 @@ end
 # The exact value of a pair, at the precision it needs. The precision is set
 # for this task alone and for the one addition.
 function _exactbig(x::DoubleFloat)
-    (isfinite(HI(x)) & !iszero(LO(x))) || return BigFloat(HI(x))
     p = _exact_precision(x)
+    if !isfinite(HI(x)) || iszero(LO(x))
+        return BigFloat(HI(x); precision = max(p, precision(BigFloat)))
+    end
     # At the current precision the sum is exact for all but pairs with a
     # remote low word, and setting a precision costs four times the sum.
     p <= precision(BigFloat) && return BigFloat(HI(x)) + BigFloat(LO(x))

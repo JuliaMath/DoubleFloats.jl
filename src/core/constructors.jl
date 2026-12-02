@@ -104,13 +104,13 @@ DoubleFloat(x::Int32) = DoubleFloat{Float32}(x)
 DoubleFloat(x::Int16) = DoubleFloat{Float16}(x)
 
 function DoubleFloat{F}(x::BigFloat) where {F<:IEEEFloat}
-    hi = F(x)
+    hi = F(x, RoundNearest)
     isfinite(hi) || return unsafe_double(F, hi, zero(F))
-    # The remainder has no more significant bits than `x`. Subtraction at the
-    # current precision is therefore exact when that precision is not less
-    # than the precision of `x`; otherwise the remainder is formed as a
-    # rational. Either way the result does not depend on the current precision.
-    lo = precision(x) <= precision(BigFloat) ? F(x - hi) : F(Rational{BigInt}(x) - Rational{BigInt}(hi))
+    # The subtraction is exact at the argument's precision. Round the
+    # MPFR remainder directly so conversion retains the least subnormal.
+    remainder() = F(x - hi, RoundNearest)
+    p = precision(x)
+    lo = p <= precision(BigFloat) ? remainder() : setprecision(remainder, BigFloat, p)
     return _nearest_pair(F, hi, lo)
 end
 

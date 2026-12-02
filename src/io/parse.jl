@@ -13,7 +13,7 @@ a number.
 """
 function Base.tryparse(::Type{DoubleFloat{F}}, s::AbstractString; base::Integer = 10) where {F<:IEEEFloat}
     prec = max(4 * precision(F) + 64, ceil(Int, ncodeunits(s) * log2(base)) + 64)
-    b = tryparse(BigFloat, s; base = base, precision = prec)
+    b = tryparse(BigFloat, s; base = base, precision = prec, rounding = Base.MPFR.MPFRRoundNearest)
     return b === nothing ? nothing : DoubleFloat{F}(b)
 end
 
