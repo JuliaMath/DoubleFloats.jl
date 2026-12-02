@@ -284,6 +284,14 @@ passed.
   12 power corpus subjects retained their words. The [power
   report](reports/host-power.md) records the fixture and the
   0.79 to 1.06 timing ratios across the six allocation-free sweeps.
+- N-25, host hyperbolic functions. The six Double64 entry points use
+  the [hyperbolic routes](reports/host-hyperbolic.md), including the
+  Float128 overflow shoulder and the reciprocal limits. All 30
+  focused corpus subjects retained their words. The focused suite
+  passed 120,339 checks in each underflow mode on Julia 1.13.3 and
+  in gradual mode on 1.12.0. The 18 benchmark sweeps across the
+  three widths used no allocations and took 0.98 to 1.07 times
+  their previous median times.
 - N-28 complete under the maintainer's Gate 3 ruling. The [RTX 5090
   report](reports/device/rtx5090-gate3.md) records all ten checks passing,
   gradual underflow, and captured LLVM IR free of Float64 or wider
@@ -792,7 +800,7 @@ Installed locally during this work: juliaup channels `1.10` and `1.12`.
 ## Next
 
 `nextpoints.md` lists the sequence and dependencies. The next source
-task is N-25, starting with the host hyperbolic routes.
+task is N-25, starting with the host trigonometric routes.
 
 Previous state on 2026-11-27, branch `stage1`:
 

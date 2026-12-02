@@ -247,8 +247,6 @@ function Base.sin(x::DoubleFloat{T}) where {T<:IEEEFloat}
     return abs(x.hi) < 6.28125 ? sin_kernel(x) : DoubleFloat{T}(sin(Quadmath.Float128(x)))
 end
 
-include("local_hyperbolic.jl")
-
 @noinline function _tan_mpfr(x::Double64)
     h, l = HILO(x)
     # Include every bit of a widely separated input pair. MPFR performs

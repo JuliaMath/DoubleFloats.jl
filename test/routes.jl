@@ -41,6 +41,7 @@ end
 
 const ARITHMETIC_OPS = (+, -, *, /, inv, sqrt, fma)
 const EXPLOG_OPS = (exp, exp2, exp10, expm1, log, log2, log10, log1p)
+const HYPERBOLIC_OPS = (sinh, cosh, tanh, csch, sech, coth)
 
 function fixture(f, ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
     arity = f === fma ? 3 : f in (+, -, *, /, ^) ? 2 : 1
@@ -77,6 +78,11 @@ function fixture(f, ::Type{T}) where {T<:Union{DoubleFloat,GPUDouble32}}
             ()
         end
         append!(inputs, [(T(x),) for x in edges])
+    end
+    if T === Double64 && f in HYPERBOLIC_OPS
+        for x in (0.0, 1.0, nextfloat(1.0), 37.5, 708.5, 709.0, 710.25)
+            push!(inputs, (T(x),), (T(-x),))
+        end
     end
     push!(inputs, ntuple(_ -> T(F(Inf)), arity))
     push!(inputs, ntuple(i -> T(i == 1 ? 1 : 0), arity))
