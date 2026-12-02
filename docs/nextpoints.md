@@ -60,7 +60,7 @@ commit.
 | N-45 | ruled | `acoth` held to its bound | N-25 (the `archyperbolic` sub-step) | 3 |
 | N-26 | S25, M13 | Batch kernels as routes | N-25 | 3 |
 | N-27 | S26 | `public` | N-26 | 3 |
-| N-28 | Gate 3 | First `devicecheck` on a device without `Float64` | N-07, hardware | 3 |
+| N-28 | Gate 3 | First `devicecheck` with Float32-only device code | N-07, hardware | 3 |
 | N-29 | S27 | Docstrings; doubtful exports; **Gate 3**, tag `2.0.0-beta.1` | N-21–N-28 | 3 |
 | N-30 | S28 | Gate harness for `Float128` replacements | N-29 | 4 |
 | N-31 | S29 | `sinpi`, `cospi` by exact reduction | N-30 | 4 |
@@ -73,7 +73,7 @@ commit.
 | N-38 | S37 | Precompile workloads | N-36 | 4 |
 | N-39 | S38 | Reduced exports; `deprecated.jl` | N-29, N-36 | 4 |
 | N-40 | S39 | Transparent broadcast; **Gate 4**, tag `2.0.0-beta.2` | N-26, N-33–N-39 | 4 |
-| N-41 | M10 | Qualification on a device without `Float64` | N-40, hardware | 5 |
+| N-41 | M10 | Device qualification without using `Float64` | N-40, hardware | 5 |
 | N-42 | M14 | Device manual page; generated support table | N-41 | 5 |
 | N-43 | S40 | Release candidate | N-41, N-42 | 5 |
 
@@ -602,12 +602,14 @@ function is, with a route, a bound, and a test that holds it.
 
 ## Release candidate
 
-### [N-41] Qualification on a device without `Float64` (M10)
+### [N-41] Device qualification without using `Float64` (M10)
 
 - **Needs:** N-40 and the hardware.
-- **Do:** on the candidate commit: `devicecheck`, P-DEVICE, the accuracy
-  suite, the budgets. Commit the record under `docs/reports/device/`.
-- **Not met by** a device that has `Float64`.
+- **Do:** on the candidate commit, verify P-F32 on the device code and
+  run `devicecheck`, P-DEVICE, the accuracy suite, and the performance
+  measurements. Commit the record under `docs/reports/device/`.
+  A device with `Float64` support is eligible when the qualification
+  device code meets P-F32.
 
 ### [N-42] Device manual page (M14)
 

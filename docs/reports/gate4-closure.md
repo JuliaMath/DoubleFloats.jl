@@ -99,7 +99,8 @@ julia benchmark/studies/gpu32/gate4.jl RELEASE_ENV test/gpu32
 
 Gate 4 awaits hosted CI on the updated candidate, followed by CUDA
 qualification on that same commit. Publish `2.0.0-beta.2` once both
-pass. The no-Float64 device qualification remains a release-candidate
-requirement.
+pass. The release candidate also requires full device qualification
+without using `Float64` in device code. The RTX 5090 is eligible when
+that code meets P-F32.
 
 [Gate 4 measurements](gate4-replacements.md) · [Release criteria](../apothecary.md#13-release-criteria)

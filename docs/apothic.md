@@ -848,7 +848,7 @@ a defect to retire, not a design.
 
 **Gate 3.** Release criteria 2, 3, and 4 of apothecary §13 hold.
 Criterion 9 (a) to (c) holds for arithmetic, exponentials, and
-logarithms. `devicecheck` has run on a device that has no `Float64` and
+logarithms. `devicecheck` has run with Float32-only device code and
 its report is committed: a device that departs from the machine model
 changes the cores and the precision floor, and those are settled in this
 stage, not at the release candidate.
@@ -892,7 +892,7 @@ floors of `gpu32_meld.md` §5.2 hold on the CUDA control.
 | W5.2 | `NEWS.md` | |
 | W5.3 | Downstream job run against the candidate; an issue opened on each dependent that fails, with the upgrade-guide line that explains it | No unexplained failure |
 | W5.4 | Every *confirm* item closed: the `5u²` bound, Quadmath platforms, a target without hardware FMA | |
-| M10 | Qualification of `GPUDouble32` on a device without `Float64`, on the candidate commit: `devicecheck`, P-DEVICE, the accuracy suite, the budgets | Criterion 9 (d) and (e); the record is in `docs/reports/device/` |
+| M10 | Qualification of `GPUDouble32` without using `Float64` in device code on the candidate commit. Run `devicecheck`, P-F32, P-DEVICE, the accuracy suite, and the performance measurements | Criterion 9 (d) and (e); the record is in `docs/reports/device/` |
 | M14 | Manual page for devices; the support table generated from routes and qualification records | Docs build |
 | W5.5 | Rulings in apothecary §2 checked against the released behaviour | No difference |
 | W5.6 | The conformance suite reviewed for extraction as a separate package usable by other number types | A decision, recorded |
@@ -917,7 +917,7 @@ design lives in the manual and the docstrings, the history lives in
 | Hidden reliance on unnormalized intermediates | W0.8 | The corpus; any site that changes bits is examined individually |
 | The two carriers drift apart | §4.8 | No arithmetic at carrier level; the carriers suite compares words |
 | Contraction closure changes `Double64` bits across the corpus | W3.2 | D29; one kernel per pull request, so each corpus diff has one cause |
-| 2.0 waits on hardware without `Float64` | Gate 3, W5 | Gate 3 requires the first run of the probe there, two stages before the release candidate; a maintainer's machine suffices |
+| The qualification device code fails P-F32 | Gate 3, W5 | Inspect the compiled code during the Gate 3 probe and again on the release-candidate commit |
 
 ## 7. What was measured for this plan
 

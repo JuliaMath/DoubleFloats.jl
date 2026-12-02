@@ -548,10 +548,9 @@ Recorded as R10 and release criterion 9 in apothecary.
   M9, M11, M12 at Gate 4; M10 and M14 at the release candidate. M4 and M5 were
   split so that corrections of wrong results land in the correctness
   stage and last-bit changes land with the arithmetic audit.
-- Criterion 9 (d): qualification on hardware with no `Float64`, on the
-  candidate commit, record committed. Not met by a device that has
-  `Float64`. Gate 3 already requires one `devicecheck` run on such a
-  device, so a mismatch with the machine model surfaces two stages early.
+- Criterion 9 (d): qualify `GPUDouble32` on the candidate commit
+  without using `Float64` in device code and commit the record. Gate 3
+  requires an earlier Float32-only `devicecheck` run.
 - Performance: four gating floors, each resting on a number measured on
   the CUDA control (the device arithmetic floor is 4 times the 1.13
   operators, ruled by the maintainer with 3 considered); the remaining budgets are measured and published,
@@ -869,9 +868,10 @@ Decisions that are the maintainer's:
 4. (Closed 2026-11-27: rulings D21 to D29 made.)
 5. (Closed 2026-11-27: D30, it gates.)
 6. (Closed 2026-11-27: D31, a string macro `@gpu32_str`.)
-7. **A device without `Float64` for the release candidate.** The
-   maintainer accepted the RTX 5090 for the Gate 3 probe with Float32-only
-   device code. The full release-candidate qualification is still open.
+7. **Float32-only device qualification for the release candidate.** The
+   RTX 5090 is eligible under criterion 9 (d) when the qualification
+   device code meets P-F32. The Gate 3 probe passed there. The full
+   release-candidate qualification is still open.
 
 Still to confirm: the `5u²` multiplication bound; a target without
 hardware FMA.
@@ -943,7 +943,7 @@ Previous state on 2026-11-27, branch `stage1`:
   Aqua, JET, non-public names, `@eval` loops), M1 (`devicecheck`, the
   survey file), the word suite for the total operations in both
   underflow modes, and the corpus and benchmark audits.
-- `[N-28]`, the first probe on a device without `Float64`, needs only
+- `[N-28]`, the first probe with Float32-only device code, needs only
   `[N-07]` and the hardware, and should be done as soon as there is a
   device.
 

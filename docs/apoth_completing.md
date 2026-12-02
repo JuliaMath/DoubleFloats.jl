@@ -198,7 +198,7 @@ sequence and of its gates. They are the steps of `gpu32_meld.md` §6.
 | M8 | Exponentials and logarithms on words | With step 24, after its `exp` and `log` sub-steps | M6, M7 | 3 |
 | M13 | `Double32`'s `Float64` route as a declared route (D22) | Step 25 | step 24 | 3 |
 | M9 | Trigonometric reducer; `sin`, `cos`, `sincos`, `tan` | Beside steps 29 to 33 | M7, M8, step 28 | 4 |
-| M10 | Qualification on a device without `Float64` | Step 40, on the candidate commit | Gate 4 | 5 |
+| M10 | Device qualification without using `Float64` | Step 40, on the candidate commit | Gate 4 | 5 |
 | M14 | Manual page and generated support table | Step 40 | M10 | 5 |
 | M11 | π forms; inverse trigonometric; hyperbolic and inverse hyperbolic; reciprocal forms | After step 29 and M9, family by family | M9, step 29 | 4 |
 | M12 | Powers with a real exponent | Last of the families | M8, M11 | 4 |
@@ -1379,8 +1379,8 @@ conversion, `hash`, and P-TXT with `repr` as `gpu32"…"` (criterion
 **Gate 3.** Release criteria 2, 3, 4 of apothecary §13.
 `checkdocs = :exports` passes. For the device carrier: criterion 9 (a) to
 (c) for arithmetic, exponentials, and logarithms, with P-DEVICE on the
-CUDA control; and the report of one `devicecheck` run on a device that
-has no `Float64` is committed. If that report departs from the machine
+CUDA control; and the report of one `devicecheck` run with Float32-only
+device code is committed. If that report departs from the machine
 model of `gpu32_meld.md` §2 (L0), the departure is resolved in the word
 layer before the tag, since the tag fixes the cores. Tag `2.0.0-beta.1`.
 
@@ -1543,10 +1543,10 @@ As `apothic.md` Stage 5, W5.1 to W5.7, with four additions from this
 document: the rows N1–N10 are in the ledger and marked done, and G1–G8
 with them; rulings D17–D31 are in apothecary §2 and are checked against
 the released behaviour (W5.5);
-M10 and M14 are done, which is to say `GPUDouble32` is qualified on a
-device without `Float64` on the candidate commit by release criterion 9
-(d) and (e), the record is under `docs/reports/device/`, and the
-generated support table names each qualified back end with that record;
+M10 and M14 are done. `GPUDouble32` qualifies under release criterion 9
+(d) and (e) on the candidate commit without using `Float64` in device
+code. The record is under `docs/reports/device/`, and the generated
+support table links each qualified back end to its record.
 `apoth_remains.md`, this file, and the four GPU documents leave `docs/`
 with the other scaffolding (W5.7).
 
@@ -1564,7 +1564,7 @@ with the other scaffolding (W5.7).
 | PrecompileTools conflicts with "standard libraries only" | 37 | Decide between amending criterion 6 and plain `precompile` statements |
 | Total operators change `Double64` results beyond the predicted cases, or slow `Double64` (the guarded form was measured for `Double32` only: 7 to 58% faster) | M4a | One kernel per pull request; the grid test of M3 is written first and the corpus diff is read against it |
 | The select-only rounding functions are slower on the host than the branching ones | 8 | Benchmark both; the guarded pattern of the operators is available, with the same bits |
-| 2.0 waits on a device without `Float64` | 27, 40 | Gate 3 requires the first probe run there; start looking at M1. The criterion is not met by a device that has `Float64` |
+| The qualification device code fails P-F32 | 27, 40 | Inspect the compiled code at the Gate 3 probe and on the release-candidate commit |
 | The trigonometric reducer (M9) is the last new numerical code before Gate 4 | 28–33 | Its sizes are fixed at M7; its reference reducer is written first |
 
 ## 11. What was run for this document

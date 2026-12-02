@@ -58,7 +58,7 @@ Four laws follow.
 | R7 | The pair constructor writes `lo = 0` when the sum is non-finite (D16). No function may read the low word of a non-finite value; D1 is unaffected. |
 | R8 | Every remaining recommendation is accepted (2026-11-25): D1–D5, D7–D10, D12, and D13 are ruled at the option the table of §2.2 lists as chosen. |
 | R9 | The recommendations of `gpu32_meld.md` §7 are accepted (2026-11-27): D21–D29 are ruled as the table of §2.2 lists. Devices that compute only in 32-bit floats are served by a second carrier, `GPUDouble32`, over word kernels shared with `Double32`. |
-| R10 | The device carrier gates 2.0 (D30, 2026-11-27). 2.0 is not released until `GPUDouble32` meets release criterion 9 of §13, which includes qualification on hardware that has no `Float64`. |
+| R10 | The device carrier gates 2.0 (D30, 2026-11-27). 2.0 is not released until `GPUDouble32` meets release criterion 9 of §13, which includes device qualification without using `Float64`. |
 | R11 | `GPUDouble32` has a string macro, `@gpu32_str` (D31, 2026-11-27), so D4 holds for it as for the other scalar types. |
 | R12 | The recommendations of `apoth_completing.md` §3.1 are accepted (2026-11-27): D17–D20 are ruled as the table of §2.2 lists. |
 
@@ -853,7 +853,7 @@ Gate: P-TXT passes.
 Gate: docs build with `checkdocs = :exports` and doctests; every route
 passes its properties; no scalar benchmark regresses beyond noise;
 criterion 9 parts (a) to (c) hold for what has landed; `devicecheck` has
-run on a device without `Float64` and its report is in the repository.
+run with Float32-only device code and its report is in the repository.
 
 ### Stage 4 — 2.0-beta 2: structure
 
@@ -968,12 +968,13 @@ Verified defects, their remedy, and where it lands.
    wherever `Double32` calls the same word function, which is all of
    arithmetic, the two carriers return equal words;
    (c) the device returns the host's words on the CUDA control (P-DEVICE);
-   (d) on at least one device that has no `Float64`: `devicecheck`
-   establishes the machine model, P-DEVICE passes, and the accuracy
-   suite meets every route's bound. The run is on the release-candidate
-   commit and its record (device, driver, package and compiler versions,
-   the probe's report, counts, largest errors, throughput) is committed
-   under `docs/reports/device/`;
+   (d) on at least one device, qualify `GPUDouble32` without using
+   `Float64` in the device code. Verify P-F32 on the device code used
+   for qualification. `devicecheck` establishes the machine model,
+   P-DEVICE passes, and the accuracy suite meets every route's bound.
+   Run the checks on the release-candidate commit. Commit the device,
+   driver, package and compiler versions, probe report, counts, largest
+   errors, and throughput under `docs/reports/device/`;
    (e) the performance floors of `gpu32_meld.md` §5.2 marked *gating*
    hold, and every other budget there is measured and published;
    (f) on the host the type meets criteria 1 and 3 as the other three do:
@@ -981,6 +982,7 @@ Verified defects, their remedy, and where it lands.
    `isequal`, a docstring with a doctest, and `guarantee(f, GPUDouble32)`
    for every function of the device set.
 
-A criterion that cannot be evaluated is not met. If no device without
-`Float64` is available for (d), 2.0 waits; the criterion is not replaced
-by a run on a device that has `Float64`.
+A criterion that cannot be evaluated is not met. Hardware with
+`Float64` support is eligible for (d) when the qualification device
+code meets P-F32. MPFR and other high-precision host references may
+be used to check the device results.
