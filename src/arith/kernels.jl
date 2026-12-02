@@ -294,17 +294,16 @@ end
     return hi, lo
 end
 
-# Algorithm 10 from Tight and rigourous error bounds.  relative error <= 7u²
 @inline function mul_dddd_dd(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
+    return _mul_pair(two_prod, two_hilo_sum, x, y)
+end
+
+# Algorithm 10 schedule with the cross terms explicitly fused.
+@inline function _mul_pair(prod::P, sum::S, x, y) where {P,S}
     xhi, xlo = x
     yhi, ylo = y
-    hi, lo = two_prod(xhi, yhi)
-    t1 = xhi * ylo
-    t2 = xlo * yhi
-    t = t1 + t2
-    t = lo + t
-    hi, lo = two_hilo_sum(hi, t)
-    return hi, lo
+    hi, lo = prod(xhi, yhi)
+    return sum(hi, lo + fma(xlo, yhi, xhi * ylo))
 end
 
 # Branch-free hot-path variants of the kernels above. Bit-identical to the
@@ -335,15 +334,7 @@ end
 end
 
 @inline function mul_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    xhi, xlo = x
-    yhi, ylo = y
-    hi, lo = two_prod_(xhi, yhi)
-    t1 = xhi * ylo
-    t2 = xlo * yhi
-    t = t1 + t2
-    t = lo + t
-    hi, lo = two_hilo_sum_(hi, t)
-    return hi, lo
+    return _mul_pair(two_prod_, two_hilo_sum_, x, y)
 end
 
 @inline function dvi_dddd_dd(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}

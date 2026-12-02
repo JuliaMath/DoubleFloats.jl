@@ -197,6 +197,16 @@ passed.
   assertions and both layering checks. The three-route scalar chain
   inlined without allocating. On Julia 1.13.3 the 256-input toy sweep had
   a median of 146 ns with each implementation, with zero allocations.
+- N-19, multiplication. The LLVM lint identified single-use products in
+  the guarded and unchecked multiplication and division kernels, in cube
+  through multiplication, and in batched `hypot` through both kernels.
+  Eight unchecked cores were renamed in a mechanical commit. Fusion of
+  the multiplication cross terms cleared the multiplication and cube
+  lint failures. Gradual and flushed multiplication tests passed. The
+  CPU and RTX 5090 agreed on 4,950 Double32 results using the corpus NaN
+  convention. The 256-pair core benchmark measured 1.03×, 0.95×, and
+  0.95× the former time for Float16, Float32, and Float64 respectively.
+  The focused corpus changed 104 arithmetic and dependent subjects.
 
 ## Audit of the source (2026-11-26)
 
