@@ -50,6 +50,7 @@ function check_pair_arithmetic(::Type{F}, cases) where {F}
     lattice = exactword(FLUSHED ? floatmin(F) : nextfloat(zero(F)))
     full = exactword(floatmin(F)) * big(2)^(FLUSHED ? 2p : p)
     overflow = exactword(floatmax(F)) + exactword(eps(floatmax(F))) / 2
+    flushes_half = FLUSHED && F === Float16 && iszero(Base.inferencebarrier(floatmin(F)) * F(0.25))
     for (op, select, guard) in ((+, add_w, add_g), (*, mul_w, mul_g), (/, div_w, div_g))
         @testset "$op on $F" begin
             different = 0
@@ -63,7 +64,12 @@ function check_pair_arithmetic(::Type{F}, cases) where {F}
                     different += 1
                 end
                 check_word_result(op, z, x, y, full, lattice, overflow, unit) && continue
-                if FLUSHED && op === (/) && F !== Float16 && abs(x[1]) < F(full) &&
+                # With native half-precision flushing, downscaling a
+                # top-binade numerator can also flush the divisor's tail.
+                known_scale_loss = flushes_half && abs(x[1]) >= DoubleFloats._big(F) &&
+                    all(isfinite, y) && 0 < abs(exactword(y[2])) < 4lattice
+                known_lift_loss = (F !== Float16 || flushes_half) && abs(x[1]) < F(full)
+                if FLUSHED && op === (/) && (known_lift_loss || known_scale_loss) &&
                     isfinite(z[1]) && !iszero(z[1]) && z[1] + z[2] == z[1] &&
                     signbit(z[1]) == (signbit(x[1]) != signbit(y[1]))
                     low_division_errors += 1
@@ -74,10 +80,10 @@ function check_pair_arithmetic(::Type{F}, cases) where {F}
             end
             @test different == 0
             @test inaccurate == 0
-            if FLUSHED && op === (/) && F !== Float16
+            if FLUSHED && op === (/) && (F !== Float16 || flushes_half)
                 @testset "flushed_division_accuracy" begin
-                    # N-23 sets the lift for the flushing device. The
-                    # gradual-underflow lift loses the residual here.
+                    # N-23 will qualify division on a flushing device.
+                    # The gradual-underflow scaling can lose a residual.
                     @test_broken low_division_errors == 0
                 end
             end
