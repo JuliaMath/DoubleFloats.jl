@@ -26,7 +26,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 1 | Double64 `cld` | 0.003 | written |
 | 2 | Double64 `fld` | 0.003 | written |
 | 3 | Double64 `div` | 0.004 | written |
-| 4 | Double64 `mod` | 0.007 | pending |
+| 4 | Double64 `mod` | 0.007 | written |
 | 5 | Double64 `rem` | 0.011 | pending |
 | 6 | Double32 `fld` | 0.022 | pending |
 | 7 | Double32 `cld` | 0.023 | pending |
@@ -221,7 +221,7 @@ The multi-step driver, for magnitudes `a = (ah, al)` and `b = (bh, bl)`:
         g1, g2, g3, g4, ok = _resid4(r1, r2, r3, r4, bh, bl, q)
         rh, rl, ok2, t = _dr_pair(g1, g2, g3, g4, true)
         (ok & ok2) || return bad
-        up && ((rh, rl, t) = (-rh, -rl, -t))
+        up && ((rh, rl, t) = (zero(F) - rh, -rl, -t))   # a zero stays +0
         if (rh == bh) & (rl == bl) & (t < 0)
             edge = true                  # below b, but rounds to b
             break
@@ -383,11 +383,11 @@ and `fld` reaches it with `mode === RoundDown`. What is specific to `fld`:
   remainder is nonzero. Tiers 1 and 2 have already shown the quotient is not an
   integer, so they add `up` without forming the remainder.
 - An exact negative multiple (`fld(-6, 2)`) fails the tier 1 test because the
-  fractional part is zero. It goes to the residual tier, which finds a zero
-  remainder with the ceiling trial quotient, rejects it (`up & (rh == 0)`), and
-  reaches the existing route. To keep exact multiples fast, retry once in
-  `_quotrem_fast` with `up = false` before falling back: a zero remainder there
-  proves the truncated quotient is the answer for every mode.
+  fractional part is zero, and goes to the residual tier. There the ceiling
+  trial quotient leaves a remainder equal to the divisor, the correction step
+  lowers the quotient by one, and the remainder is exactly zero. A zero
+  remainder with any trial quotient is the answer in every mode, so it is
+  returned; exact multiples never reach the BigInt route.
 - The sign of a zero quotient follows `quotient_negative`, as now.
 
 ### Verification
@@ -456,3 +456,111 @@ through both `_div_exact` and `first(_quotrem_fast(x, y, RoundToZero))`.
 Target met for quotients below 2^49 and, within 8%, for the 1e-20 to 1e-10
 divisor row (half its quotients are below 2^49). Not met for the 1e15 row
 (tier 2, 11 ns) or the wide row (repeated reduction above 2^96).
+
+---
+
+## 4. Double64 `mod`
+
+### Cause
+
+`mod(x, y)` is `last(_quotrem(x, y, RoundDown))`: the exact integer division of
+entry 1 (128-bit software division inside a 126-bit window, BigInt outside),
+followed by two `_divrem_pack` roundings. Unlike the quotient operations it
+needs the remainder, so no single-division shortcut exists. 1.12.0 computes
+`x - floor(x / y) * y` in pair arithmetic, which loses the remainder entirely
+once the quotient passes about 2^53 and is off by up to 1e-26 of `|y|` at
+`x` near 1e6.
+
+### Fix: the exact residual, straight-line for one step
+
+`_quotrem_fast` returns both results. Its first block is the whole computation
+for a quotient below 2^49: one division, one `_resid2`, one `_dr_pair`, one
+range test. Everything else is out of line.
+
+```julia
+@inline function _quotrem_fast(x::DoubleFloat{F}, y::DoubleFloat{F}, mode, wantq::Bool) where {F}
+    xh, xl = HILO(x); yh, yl = HILO(y)
+    ax, ay = abs(xh), abs(yh)
+    qf = ax / ay
+    xneg, yneg = signbit(xh), signbit(yh)
+    qneg = xneg != yneg
+    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
+    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    ah, al = xneg ? (-xh, -xl) : (xh, xl)
+    bh, bl = yneg ? (-yh, -yl) : (yh, yl)
+    T = DoubleFloat{F}
+    if (qf < _dr_two(F, _dr_p(F) - 4)) & (ax > 0) & (ay < F(Inf))
+        q = floor(qf) + up
+        g1, g2, g3, ok = _resid2(ah, al, bh, bl, q)
+        rh, rl, ok2, _ = _dr_pair(g1, g2, g3, zero(F), true)
+        rh, rl = up ? (zero(F) - rh, -rl) : (rh, rl)
+        if ok & ok2 & (rh >= 0) & _dr_below(rh, rl, bh, bl)
+            return T(qneg ? -q : q, zero(F)), T(rneg ? -rh : rh, (rneg ? -rl : rl) + zero(F))
+        end
+    end
+    big = floatmax(F) * _dr_two(F, -2 * _dr_p(F))
+    ((ax <= big) & (ax > 0) & (ay < F(Inf)) & (qf < big)) || return _quotrem(x, y, mode)
+    qh, ql, rh, rl, ok = _dr_steps(ah, al, bh, bl, up, wantq)
+    ok || return _quotrem(x, y, mode)
+    return T(qneg ? -qh : qh, (qneg ? -ql : ql) + zero(F)), T(rneg ? -rh : rh, (rneg ? -rl : rl) + zero(F))
+end
+
+Base.mod(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:Union{Float32,Float64}} =
+    last(_quotrem_fast(x, y, RoundDown, false))
+```
+
+How the directed mode is handled without a second subtraction. The existing
+code divides magnitudes, then for `RoundDown` with unequal signs replaces the
+remainder `r` by `|y| - r`. The kernel instead takes the trial quotient one
+higher (`floor(qf) + up`) and forms `a - q·b` once; its negation is `|y| - r`
+directly. The acceptance test is the same in both cases, `0 ≤ r < |y|`, applied
+to the pair after the sign flip.
+
+Details:
+
+- **Exactness of the certificate.** `a - q·b` is exact in `(g1, g2, g3)`. If the
+  rounded pair lies in `[0, |y|)` the trial quotient was the right one, because
+  the exact value has the sign of its rounding and rounding is monotonic. The
+  one exception, a value below `|y|` that rounds to `|y|`, fails the test and
+  is settled in `_dr_steps` (the `edge` case).
+- **Small `|x|` against a large `|y|` of opposite sign** (`mod(1e-60, -3.0)`):
+  the result is `y + x` rounded to a pair, which needs four words before
+  rounding. `_resid2` reports that, and `_dr_steps` handles it with `_resid4`
+  and `_dr_pair`. In the wide benchmark row this is a quarter of the inputs.
+- **Zero remainder.** `zero(F) - rh` keeps a zero at `+0` before the result sign
+  is applied, so `mod(-6, 2)` is `+0.0` and `mod(6, -2)` is `-0.0`, as now.
+- **`wantq = false`** lets `_dr_steps` skip the quotient sum. It is a constant
+  at each call site and folds away.
+- `fldmod(x, y)` should call `_quotrem_fast(x, y, RoundDown, true)`.
+
+### Verification
+
+Bit-identical to `mod` on the benchmark sets, the stress set of entry 1, and
+720,000 comparisons on exact multiples with every sign combination (0
+mismatches; 576 of those reached the fallback).
+
+### Result for `mod`
+
+| Inputs | 1.12 | 2.0 now | Prototype | 1.12 ÷ prototype |
+|--------|------|---------|-----------|------------------|
+| x 0.5 to 20, y 0.5 to 2 (fast-path domain) | 9.72 | 48.41 | 13.01 | 0.75 |
+| same, random signs | 9.70 | 48.95 | 14.21 | 0.68 |
+| x 1e3 to 1e6, y 0.5 to 2 | 9.73 | 489.72 | 13.11 | 0.74 |
+| x 1e6 to 1e12, y 1e-3 to 1 | 9.82 | 1218.60 | 12.98 | 0.76 |
+| x 1e15 to 1e18, y 0.5 to 2 | 12.55 | 1285.22 | 43.09 | 0.29 |
+| x 0.5 to 2, y 1e-20 to 1e-10 | 11.56 | 1456.70 | 30.29 | 0.38 |
+| wide magnitudes, random signs | 11.85 | 1583.88 | 70.50 | 0.17 |
+
+**Target not met** after two attempts. The fast path is 3.7 times faster than
+now and 25 to 30% slower than 1.12.0. The remaining cost is the price of an
+exact remainder: 1.12.0 does one pair multiply and one pair subtract (about
+25 floating-point operations) and returns a rounded result, while the exact
+residual needs every rounding error of that product and difference (10
+error-free transforms, about 65 operations). Rows 5 to 7 take two or more
+reduction passes. Options if the gap matters:
+
+- A one-word-divisor form (`LO(y) == 0`, the common `mod(x, 1)` and
+  `mod(x, 2π-word)` shapes) drops one `two_prod` and three `two_sum`. Not
+  measured.
+- For rows 5 and 6, a single pass with a two-word trial quotient from the pair
+  division (four `two_prod`, ten terms) replaces two passes. Not measured.
