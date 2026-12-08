@@ -38,7 +38,9 @@ settled, and the entries are written for the settled form.
    different size more than twice as fast (21.9 to 8.2 ns).
 3. **The product kernel is the symmetric one of entry 11, Fix B, for every
    word type.** It changes the last bits of products relative to 2.0 as it
-   stands, within the same error bound, and removes the operand ordering.
+   stands and removes the operand ordering. Its measured maximum error was no
+   larger than the current kernel's; the published bound still has to be
+   confirmed before it is written into the source (entry 11).
 
 **How decision 3 interacts with "bit-identical".** Every entry that compares a
 fix with "the current code" compares two forms built on the same product
