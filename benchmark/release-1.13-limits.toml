@@ -1,5 +1,5 @@
-# Ratios against the release-1.13 baseline. Every unlisted benchmark
-# uses CI's default 1.3 limit. See NEWS.md for the correctness costs.
+# Ratios against the release-1.13 baseline. Benchmarks use CI's default
+# 1.3 limit unless listed here or marked report-only in compare.jl.
 [limits]
 # Wider logarithms round back to a normalized pair.
 "Double32 / batch / log" = 1.65
@@ -15,9 +15,6 @@
 "Double64 / compare / <" = 4.40
 "Double64 / compare / isless" = 2.50
 "Double64 / compare / x < Float64" = 3.40
-
-# Mixed multiplication promotes to Double64 to retain both operands.
-"Double32 / arithmetic / x * Float64" = 2.0
 
 # The generic matrix loop uses the range-safe, cancellation-correct pair FMA.
 "Double32 / matrix / A * B, 16" = 1.65

@@ -116,6 +116,12 @@ for T in (Double64, Double32)
     mixed_mul_zero = zero(typeof(first(xs) * 1.5))
     arithmetic["x + Float64"] = @benchmarkable sumover(x -> x + 1.5, $xs; init = $mixed_add_zero)
     arithmetic["x * Float64"] = @benchmarkable sumover(x -> x * 1.5, $xs; init = $mixed_mul_zero)
+    if T === Double32
+        # Use the same result and accumulator type on both revisions.
+        # Keep the widening inside the timed operation.
+        arithmetic["Double64(x) * Float64"] =
+            @benchmarkable sumover(x -> Double64(x) * 1.5, $xs; init = zero(Double64))
+    end
     arithmetic["x ^ 3"] = @benchmarkable sumover(x -> x^3, $xs)
     arithmetic["x ^ y"] = @benchmarkable sumover(^, $xs, $ys)
     arithmetic["sum"] = @benchmarkable sum($xs)
