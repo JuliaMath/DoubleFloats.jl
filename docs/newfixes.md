@@ -37,7 +37,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 12 | Double32 `/` | 0.138 | written |
 | 13 | Double64 `/` | 0.270 | written |
 | 14 | Double64 `-` | 0.312 | written |
-| 15 | Double64 `+` | 0.320 | pending |
+| 15 | Double64 `+` | 0.320 | written |
 | 16 | Double32 `-` | 0.337 | pending |
 | 17 | Double64 `* word` | 0.341 | pending |
 | 18 | Double32 `+` | 0.344 | pending |
@@ -1278,5 +1278,39 @@ the top two binades, and all combinations of ±0, ±Inf, NaN, ±`floatmax`,
 | 0.5 to 2 | 2.21 | 2.16 | 1.97 | 1.12 |
 | exact cancellation, y = x | 2.21 | 7.08 | 2.18 | 1.01 |
 | difference overflows | 7.82 | 7.28 | 2.5 (measured on `+`) | 3.1 |
+
+Target met.
+
+---
+
+## 15. Double64 `+`
+
+Report row: exact cancellation (`x + (-x)`) 0.32.
+
+### Cause
+
+The same as entry 14: a sum of exactly zero fails `_ordinary` in `add_g` and
+runs the total form `add_w` out of line.
+
+### Fix
+
+Entry 14's `add_g` and `_add_rare`. `+` calls `add_g(x.hi, x.lo, y.hi, y.lo)`
+directly, so nothing else changes. The word forms (`x + 1.5`, `1.5 + x`) have
+their own guards in `add_dbfp_db` and `add_fpdb_db`, with the same
+`_ordinary(z[1]) ? z : _add_slow(...)` shape; give them the same cold branch
+(`_add_rare(z, x.hi, x.lo, y, zero(T))`), so `x + (-HI(x))` with a zero low
+word does not take the slow call either.
+
+### Verification
+
+Covered by entry 14: 0 mismatches of 400,288 for `+`.
+
+### Result for `+`
+
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| 0.5 to 2 | 2.24 | 2.12 | 2.08 | 1.08 |
+| exact cancellation, y = -x | 2.24 | 7.00 | 2.10 | 1.07 |
+| sum overflows | 7.83 | 7.05 | 2.50 | 3.1 |
 
 Target met.
