@@ -42,7 +42,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 17 | Double64 `* word` | 0.341 | written |
 | 18 | Double32 `+` | 0.344 | written |
 | 19 | Double32 `*` | 0.575 | written |
-| 20 | Double64 `/ word` | 0.653 | pending |
+| 20 | Double64 `/ word` | 0.653 | written |
 | 21 | Double32 `/ word` | 0.751 | pending |
 | 22 | Double32 `inv` | 0.794 | pending |
 | 23 | Double32 `log10` | 0.801 | pending |
@@ -1489,3 +1489,74 @@ Bit-identical to the current operator on 400,100 pairs (the entry 11 set, in
 | product underflows | 17.73 | 30.83 | 18.10 | 0.98 |
 
 Target met on every row.
+
+---
+
+## 20. Double64 `/ word`
+
+Report row: `x / 1.5` at 0.65 (2.06 ns in 1.12.0, 3.15 ns in 2.0).
+
+### Causes
+
+`dvi_dbfp_db`:
+
+```julia
+z = dvi_ddfp_dd((x.hi, x.lo), y)
+return _pair(T, _ordinary(z[1]) & _midrange(x.hi) ? z : _div_slow(x.hi, x.lo, y, zero(T)))
+```
+
+1. **Checks inside the kernel and again outside it**, as in entry 17.
+   `dvi_ddfp_dd` branches on `isfinite(hi)` and uses the checked `two_prod` and
+   `two_hilo_sum`; the operator then tests `_ordinary` and `_midrange`.
+2. **Four floating-point compares feed the branch** (`|z| > 0`, `|z| < Inf`,
+   `|xh| ≥ _small`, `|xh| < _big`).
+3. **The upper bound `|xh| < _big`** sends every numerator above `floatmax/8` to
+   the total form for no reason (entry 12, cause 2).
+
+### Fix
+
+```julia
+# src/arith/kernels.jl: the branch-free form of dvi_ddfp_dd
+@inline function div_pair_word_core(x::Tuple{T,T}, y::T) where {T<:IEEEFloat}
+    xhi, xlo = x
+    hi = xhi / y
+    uh, ul = two_prod_(hi, y)
+    lo = (((xhi - uh) - ul) + xlo) / y
+    return two_hilo_sum_(hi, lo)
+end
+
+# src/arith/operators.jl
+@inline function dvi_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
+    z = div_pair_word_core((x.hi, x.lo), y)
+    ok = _ordinary_bits(z[1]) & (_magbits(x.hi) >= reinterpret(Unsigned, _small(T)))
+    return _pair(T, ok ? z : _div_slow(x.hi, x.lo, y, zero(T)))
+end
+```
+
+`_ordinary_bits` and `_magbits` are defined in entry 12.
+
+- The arithmetic is `dvi_ddfp_dd`'s, operation for operation, so an ordinary
+  result has the same words.
+- Dropping the upper bound is safe for the reason given in entry 12: the only
+  product, `hi·y`, is the numerator to within one rounding, and if it does
+  overflow the residual is NaN and the result fails `_ordinary_bits`.
+- A `Float32` flush-mode band is not tested here today, and this fix does not
+  add one. `_div_slow` applies its own test once it is reached.
+
+### Verification
+
+Bit-identical to the current operator on 400,110 (pair, word) inputs including
+numerators at `floatmax` and its predecessor, numerators within 70 binades of
+the bottom, and the special-value combinations of entry 17: 0 mismatches.
+
+### Result
+
+| Variant | Double64 `x / 1.5` |
+|---------|--------------------|
+| 1.12 | 2.06 |
+| 2.0 now | 3.15 |
+| branch-free core, floating-point guard, both bounds | 2.56 |
+| branch-free core, floating-point guard, no upper bound | 1.98 |
+| branch-free core, integer guard, no upper bound (the fix) | 1.53 |
+
+Target met: 1.35 times faster than 1.12.0.
