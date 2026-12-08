@@ -29,7 +29,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 4 | Double64 `mod` | 0.007 | written |
 | 5 | Double64 `rem` | 0.011 | written |
 | 6 | Double32 `fld` | 0.022 | written |
-| 7 | Double32 `cld` | 0.023 | pending |
+| 7 | Double32 `cld` | 0.023 | written |
 | 8 | Double32 `div` | 0.031 | pending |
 | 9 | Double32 `mod` | 0.060 | pending |
 | 10 | Double32 `rem` | 0.076 | pending |
@@ -707,3 +707,36 @@ exact-multiple comparisons.
 Target met in the first two rows. Not met in the wide row (quotients up to
 2^100), where a third of the inputs need repeated reduction; it is 8 times
 faster than now.
+
+---
+
+## 7. Double32 `cld`
+
+### Cause
+
+The same as entry 6: the nine-limb shift-and-subtract division, one limb pass
+per quotient bit, with the remainder computed and discarded.
+
+### Fix
+
+`cld` is `div(x, y, RoundUp)` and uses the entry 6 `_div_exact` with
+`up = !qneg`. Nothing else is needed. With equal signs and a certified
+non-integer quotient the result is `floor(qf) + 1`; an exact multiple fails the
+certificate and is resolved by the residual in `_quotrem_fast`, which returns
+the quotient unchanged when the remainder is zero.
+
+### Verification
+
+Covered by entry 6 (`cld` through `_div_exact`, and
+`first(_quotrem_fast(x, y, RoundUp, true))`): 0 mismatches.
+
+### Result for `cld`
+
+| Inputs | 1.12 | 2.0 now | Prototype | 1.12 ÷ prototype |
+|--------|------|---------|-----------|------------------|
+| x 0.5 to 20, y 0.5 to 2 | 2.93 | 60.85 | 1.26 | 2.3 |
+| x 1e3 to 1e6, y 0.5 to 2 | 3.24 | 143.83 | 3.40 | 0.95 |
+| wide magnitudes, random signs | 3.70 | 141.20 | 18.06 | 0.20 |
+
+Target met in the first two rows (the second is 5% slower). Not met in the
+wide row, as in entry 6.
