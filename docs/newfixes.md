@@ -38,7 +38,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 13 | Double64 `/` | 0.270 | written |
 | 14 | Double64 `-` | 0.312 | written |
 | 15 | Double64 `+` | 0.320 | written |
-| 16 | Double32 `-` | 0.337 | pending |
+| 16 | Double32 `-` | 0.337 | written |
 | 17 | Double64 `* word` | 0.341 | pending |
 | 18 | Double32 `+` | 0.344 | pending |
 | 19 | Double32 `*` | 0.575 | pending |
@@ -1314,3 +1314,36 @@ Covered by entry 14: 0 mismatches of 400,288 for `+`.
 | sum overflows | 7.83 | 7.05 | 2.50 | 3.1 |
 
 Target met.
+
+---
+
+## 16. Double32 `-`
+
+Report row: exact cancellation 0.34.
+
+### Cause
+
+The same as entry 14. `add_g` is generic in the word type, and a zero
+difference takes `_add_slow` (6.0 ns against 2.0 ns).
+
+### Fix
+
+Entry 14's `add_g` and `_add_rare`, unchanged: they are written for any
+`F<:IEEEFloat`. For `Float32` the certain-overflow threshold is
+`2^127·(1 + 8ε)`.
+
+### Verification
+
+The entry 14 comparison was run for Double32 as well: 0 mismatches of 400,288
+pairs for `-`.
+
+### Result for `-`
+
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| 0.5 to 2 | 2.04 | 2.08 | 2.10 | 0.97 |
+| exact cancellation, y = x | 2.04 | 6.03 | 2.26 | 0.90 |
+| difference overflows | 6.70 | 5.98 | 2.4 (measured on `+`) | 2.8 |
+
+Target met on the fast path; exact cancellation lands at the edge of it (10 to
+11% slower than 1.12.0, from 196% slower).
