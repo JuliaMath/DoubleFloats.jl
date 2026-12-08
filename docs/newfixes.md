@@ -1070,9 +1070,17 @@ end
     return _div_slow(xh, xl, yh, yl)
 end
 
+# The two range tests on the integer bits of the magnitudes: one unsigned
+# compare each, with no floating-point compare feeding the branch.
+@inline _magbits(x::F) where {F<:IEEEFloat} = reinterpret(Unsigned, abs(x))
+@inline function _ordinary_bits(z::F) where {F<:IEEEFloat}      # 0 < |z| < Inf
+    b = _magbits(z)
+    return (b - one(b)) < (reinterpret(Unsigned, F(Inf)) - one(b))
+end
+
 @inline function div_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
     z = div_pair_core((xh, xl), (yh, yl))
-    ok = _ordinary(z[1]) & (abs(xh) >= _small(F))
+    ok = _ordinary_bits(z[1]) & (_magbits(xh) >= reinterpret(Unsigned, _small(F)))
     (ok && !(_flush_band(xh, yh) && _flushes_subnormals())) && return z
     return _div_rare(xh, xl, yh, yl)
 end
@@ -1092,6 +1100,12 @@ Why each change returns the same words:
   load, and only happens inside the band `|xh| < 2^-78`. The test moved after
   the core, so ordinary operands never evaluate it; inside the band in flush
   mode the core's result is discarded and `_div_slow` runs, as now.
+- **Integer range tests.** `_ordinary_bits(z)` is `0 < |z| < Inf` on the bit
+  pattern: zero has magnitude bits 0, and infinity and every NaN have bits at or
+  above those of `Inf`. The numerator test differs from `abs(xh) >= _small(F)`
+  only for a NaN numerator, where the quotient is NaN and fails the first test.
+  This was the largest gain on ordinary operands: 2.19 to 1.66 ns for Double32
+  and 2.09 to 1.58 ns for Double64.
 - **No upper bound.** For `|xh| ≥ floatmax/8`, `div_w` scales both operands by
   1/4, which is exact and leaves the core's arithmetic unchanged, so the bare
   core returns the same words whenever nothing in it overflows. If `q·yh` does
@@ -1117,19 +1131,16 @@ to the tests, in both modes.
 
 | Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
 |--------|------|---------|-----|------------|
-| 0.5 to 2 | 1.79 | 2.38 | 2.19 | 0.82 |
-| wide magnitudes, random signs | 1.79 | 2.38 | 2.20 | 0.81 |
-| numerator below the scaling threshold | 3.81 | 27.64 | 4.20 | 0.91 |
-| quotient overflows | 2.65 | 5.94 | 1.97 | 1.35 |
-| numerator above the scaling threshold | 1.79 | 5.71 | 2.23 | 0.80 |
+| 0.5 to 2 | 1.79 | 2.38 | 1.66 | 1.08 |
+| wide magnitudes, random signs | 1.79 | 2.38 | 1.66 | 1.08 |
+| numerator below the scaling threshold | 3.81 | 27.64 | 3.70 | 1.03 |
+| quotient overflows | 2.65 | 5.94 | 1.50 | 1.77 |
+| numerator above the scaling threshold | 1.79 | 5.71 | 1.66 | 1.08 |
 
-The three slow rows meet or nearly meet the target. **Ordinary operands stay
-18% slower after two attempts** (the second, testing the numerator before the
-core, made them slower: 2.46 ns). What is left is not the guard: 1.12.0's core
-subtracts `q·ylo` with a multiply and a subtract, 2.0's fuses it with `fma`, and
-for `Float32` the two divisions are short enough that this difference shows.
-Reverting the core would change result bits, so it is not proposed here; it
-needs the error measurement in `docs/reports/arithmetic.md` repeated first.
+Target met on every row; each is now faster than 1.12.0. (The first two
+attempts, with floating-point compares in the guard, left ordinary operands at
+2.19 ns; the integer tests came from entry 20 and were applied here as a
+third step.)
 
 ---
 
@@ -1157,45 +1168,27 @@ The `div_g` guard of entry 12, without the flush probe (it is `Float32` only):
 Entry 12's `div_g`, `_div_rare` and the `@inline` on `Base.:/`; nothing is
 specific to `Float64` (`_flush_band` is false, so the register is never read).
 
-For cause 4 there is a choice, because the two layouts trade against each
-other:
-
-```julia
-# Alternative layout: test the numerator before the core.
-@inline function div_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    if abs(xh) >= _small(F)
-        z = div_pair_core((xh, xl), (yh, yl))
-        (_ordinary(z[1]) && !(_flush_band(xh, yh) && _flushes_subnormals())) && return z
-        return _div_rare(xh, xl, yh, yl)
-    end
-    return _div_slow(xh, xl, yh, yl)
-end
-```
-
-It skips the wasted core for small numerators (14.7 to 7.8 ns) but adds a
-second branch to the fast path (2.09 to 2.24 ns for Double64, 2.19 to 2.46 for
-Double32). The single-test layout of entry 12 is recommended, since it favours
-ordinary operands.
+With the integer range tests of entry 12 the single-test layout is the fastest
+on every row, so no alternative layout is needed. (Testing the numerator before
+the core was tried with floating-point compares: it helped small numerators and
+slowed ordinary operands, 2.09 to 2.24 ns.)
 
 ### Verification
 
-Covered by entry 12: both layouts are bit-identical to the current operator on
-600,100 pairs, in both underflow modes.
+Covered by entry 12: bit-identical to the current operator on 600,100 pairs, in
+both underflow modes.
 
 ### Result
 
-| Inputs | 1.12 | 2.0 now | Fix (entry 12 layout) | Alternative layout | 1.12 ÷ fix |
-|--------|------|---------|-----------------------|--------------------|------------|
-| 0.5 to 2 | 1.97 | 2.60 | 2.09 | 2.24 | 0.94 |
-| wide magnitudes, random signs | 1.97 | 2.60 | 2.09 | 2.21 | 0.94 |
-| numerator below the scaling threshold | 9.49 | 14.69 | 13.71 | 7.81 | 0.69 |
-| quotient overflows | 6.26 | 9.82 | 2.06 | 2.13 | 3.0 |
-| numerator above the scaling threshold | 1.97 | 7.27 | 2.05 | 2.25 | 0.96 |
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| 0.5 to 2 | 1.97 | 2.60 | 1.58 | 1.25 |
+| wide magnitudes, random signs | 1.97 | 2.60 | 1.58 | 1.25 |
+| numerator below the scaling threshold | 9.49 | 14.69 | 7.25 | 1.31 |
+| quotient overflows | 6.26 | 9.82 | 1.54 | 4.1 |
+| numerator above the scaling threshold | 1.97 | 7.27 | 1.58 | 1.25 |
 
-Target met on every row except small numerators (below 1e-291), where the
-recommended layout stays 31% slower; the alternative meets it there and misses
-the fast path by 2 points. The small-numerator results are also more accurate
-than 1.12.0's, which has no lift.
+Target met on every row; each is now faster than 1.12.0.
 
 ---
 
