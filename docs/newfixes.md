@@ -41,7 +41,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 16 | Double32 `-` | 0.337 | written |
 | 17 | Double64 `* word` | 0.341 | written |
 | 18 | Double32 `+` | 0.344 | written |
-| 19 | Double32 `*` | 0.575 | pending |
+| 19 | Double32 `*` | 0.575 | written |
 | 20 | Double64 `/ word` | 0.653 | pending |
 | 21 | Double32 `/ word` | 0.751 | pending |
 | 22 | Double32 `inv` | 0.794 | pending |
@@ -1431,3 +1431,61 @@ The entry 14 comparison for Double32: 0 mismatches of 400,288 pairs for `+`.
 | sum overflows | 6.69 | 5.71 | 2.42 | 2.8 |
 
 Target met.
+
+---
+
+## 19. Double32 `*`
+
+Report rows: product underflows 0.58, operands 0.5 to 2 at 0.89, wide
+magnitudes 0.89, product overflows 0.94.
+
+### Causes
+
+1. **The operator is not inlined** (entry 11, cause 1): 1.62 ns through
+   `Base.:*`, 1.28 ns for the same kernel through an `@inline` wrapper.
+2. **A zero product takes `_mul_slow`** (entry 11, cause 3). For Double32 the
+   underflow row is dominated by something else, subnormal `Float32`
+   intermediates in the core itself (17.7 ns in 1.12.0 too), and the total
+   form on top adds 13 ns.
+3. **The guard's floating-point compares.** `_ordinary(z[1])` is two compares
+   on `abs(z[1])` feeding one branch. On the short `Float32` kernel that is a
+   visible share of the time.
+
+### Fix
+
+Entry 11's Fix A (`@inline` on `Base.:*`, `_mul_rare`), with the guard on
+integer bits from entry 12:
+
+```julia
+@inline function mul_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    z = mul_pair_core((xh, xl), (yh, yl))
+    return _ordinary_bits(z[1]) ? z : _mul_rare(z, xh, xl, yh, yl)
+end
+```
+
+`_ordinary_bits` selects exactly the inputs `_ordinary` does (entry 12). For
+Double64 the integer test made no difference to `*` (1.66 against 1.54 ns with
+the floating-point test, because the ordering dominates), so the method can be
+specialized on `Float32` or left generic.
+
+Double32 does not order its operands, so `x * y` and `y * x` can differ in the
+last bits: 83,006 of 400,100 test pairs did. That is the current behaviour and
+this fix does not change it. If Double32 should be commutative like Double64,
+adopt entry 11's Fix B (the symmetric core, 1.26 ns measured with the
+floating-point guard) for every word type.
+
+### Verification
+
+Bit-identical to the current operator on 400,100 pairs (the entry 11 set, in
+`Float32`): 0 mismatches.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| 0.5 to 2 | 1.42 | 1.60 | 0.85 | 1.67 |
+| wide magnitudes, random signs | 1.45 | 1.62 | 0.90 | 1.61 |
+| product overflows | 3.98 | 4.24 | 1.32 | 3.0 |
+| product underflows | 17.73 | 30.83 | 18.10 | 0.98 |
+
+Target met on every row.
