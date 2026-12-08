@@ -22,7 +22,7 @@ KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 [extensions]
 DoubleFloatsCUDAExt = "CUDA"
 DoubleFloatsGenericLinearAlgebraExt = ["GenericLinearAlgebra", "GenericSchur"]
-DoubleFloatsSpecialFunctionsExt = ["SpecialFunctions", "Quadmath"]
+DoubleFloatsSpecialFunctionsExt = "SpecialFunctions"
 DoubleFloatsKernelAbstractionsExt = "KernelAbstractions"
 
 [compat]

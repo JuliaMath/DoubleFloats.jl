@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         version:
-          - 'min'   # the lowest Julia that Project.toml admits
+          - '1.10'  # Latest patch of the minimum supported Julia minor
           - '1.11'
           - '1.12'
           - '1'     # the current release
@@ -32,6 +32,11 @@ jobs:
           - ubuntu-latest
           - macOS-latest   # ARM; the architecture is the runner's own
           - windows-latest
+        include:
+          # Julia 1.10.0's libopenlibm requires an executable stack on Linux.
+          # Ubuntu 24.04 uses glibc 2.39, which still loads that binary.
+          - version: '1.10.0'
+            os: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
       - uses: julia-actions/setup-julia@v2
