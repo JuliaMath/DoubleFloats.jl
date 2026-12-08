@@ -14,3 +14,6 @@ CUDA = "6.5"
 GPUCompiler = "2.24"
 KernelAbstractions = "0.10 - 0.14"
 LLVM = "10"
+
+[extras]
+CUDA_Compiler_jll = "d1e2174e-dfdc-576e-b43e-73b79eb1aca8"

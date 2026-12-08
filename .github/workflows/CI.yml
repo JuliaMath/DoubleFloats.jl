@@ -62,6 +62,12 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v2
+      - name: Select a CUDA compiler toolkit on the driverless runner
+        run: |
+          cat > test/gpu32/LocalPreferences.toml <<'EOF'
+          [CUDA_Compiler_jll]
+          version = "12.9"
+          EOF
       - run: julia --project=test/gpu32 -e 'using Pkg; Pkg.instantiate()'
       - run: julia --project=test/gpu32 test/gpu32/survey.jl --carrier
 
