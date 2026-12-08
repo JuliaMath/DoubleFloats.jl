@@ -34,7 +34,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 9 | Double32 `mod` | 0.060 | written |
 | 10 | Double32 `rem` | 0.076 | written |
 | 11 | Double64 `*` | 0.133 | written |
-| 12 | Double32 `/` | 0.138 | pending |
+| 12 | Double32 `/` | 0.138 | written |
 | 13 | Double64 `/` | 0.270 | pending |
 | 14 | Double64 `-` | 0.312 | pending |
 | 15 | Double64 `+` | 0.320 | pending |
@@ -1008,3 +1008,125 @@ within 30 of underflow, and all combinations of ±0, ±Inf, NaN, `floatmax`,
 Fix A meets the target on the fast path and on overflow with unchanged results.
 Underflow to zero stays 21% slower with Fix A, because the ordering runs before
 the zero exit; Fix B brings every row under the 1.12.0 time.
+
+---
+
+## 12. Double32 `/`
+
+Report rows: numerator below the scaling threshold 0.14, numerator above it
+0.31, quotient overflows 0.45, ordinary operands 0.75.
+
+### Causes
+
+`div_g` in `src/arith/totals.jl`:
+
+```julia
+F === Float32 && _needs_flush_division(xh, yh) && return _div_slow(xh, xl, yh, yl)
+z = div_pair_core((xh, xl), (yh, yl))
+return _ordinary(z[1]) & (abs(xh) >= _small(F)) & (abs(xh) < _big(F)) ? z : _div_slow(xh, xl, yh, yl)
+```
+
+1. **The flush-mode probe makes a subnormal number on purpose** (27.6 ns row).
+   For `|xh| < 2^-78` and `|yh| < 2^76`, `_needs_flush_division` builds a value
+   near `floatmin` from the numerator's bits and halves it, to see whether the
+   processor flushes subnormal results. With gradual underflow, the normal
+   case, that product is subnormal and the processor takes a microcode assist
+   of about 25 ns, on every such division.
+2. **The upper numerator bound is far too low** (5.7 ns row). Every numerator at
+   or above `_big(F) = floatmax/8` goes to `_div_slow`. The bound is shared with
+   multiplication, but the division core cannot overflow there: its only
+   product is `q·yh`, which is the numerator to within one rounding.
+3. **An infinite quotient runs the total form** (5.9 ns row), although the word
+   quotient `xh / yh` already is the answer.
+4. **Ordinary operands** (2.38 against 1.79 ns): three range tests and a call
+   that is not inlined (entry 11, cause 1, is smaller here).
+
+### Fix
+
+```julia
+# src/arith/totals.jl
+
+# Whether the processor flushes subnormal numbers, read from its control
+# register. The arithmetic probe stays for other architectures.
+@inline function _flushes_subnormals()
+    @static if Sys.ARCH === :x86_64 || Sys.ARCH === :i686
+        r = Ref{UInt32}(0)
+        GC.@preserve r ccall("llvm.x86.sse.stmxcsr", llvmcall, Cvoid, (Ptr{UInt32},),
+            Base.unsafe_convert(Ptr{UInt32}, r))
+        return (r[] & 0x00008040) != 0          # FTZ (bit 15) or DAZ (bit 6)
+    else
+        return iszero(reinterpret(Float32, 0x00800001) * _half_live())
+    end
+end
+
+@inline _flush_band(xh::Float32, yh::Float32) = (abs(xh) < Float32(0x1p-78)) & (abs(yh) < Float32(0x1p76))
+@inline _flush_band(xh::F, yh::F) where {F<:IEEEFloat} = false
+
+# Reached only when the core's result is not ordinary or the numerator is small.
+@inline function _div_rare(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    (_flush_band(xh, yh) && _flushes_subnormals()) && return _div_slow(xh, xl, yh, yl)
+    h0 = xh / yh
+    isfinite(h0) || return (h0, zero(F))
+    return _div_slow(xh, xl, yh, yl)
+end
+
+@inline function div_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    z = div_pair_core((xh, xl), (yh, yl))
+    ok = _ordinary(z[1]) & (abs(xh) >= _small(F))
+    (ok && !(_flush_band(xh, yh) && _flushes_subnormals())) && return z
+    return _div_rare(xh, xl, yh, yl)
+end
+
+# src/arith/operators.jl
+@inline (Base.:(/))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = dvi_dbdb_db(x, y)
+```
+
+`_half_live()` stands for the existing non-foldable probe (keep
+`_needs_flush_division`'s body for that branch). `_needs_flush_division` itself
+stays as it is inside `div_w`, which devices use.
+
+Why each change returns the same words:
+
+- **Control register.** On x86 the probe product is zero exactly when FTZ or
+  DAZ is set, which is what the register says. Reading it costs a store and a
+  load, and only happens inside the band `|xh| < 2^-78`. The test moved after
+  the core, so ordinary operands never evaluate it; inside the band in flush
+  mode the core's result is discarded and `_div_slow` runs, as now.
+- **No upper bound.** For `|xh| ≥ floatmax/8`, `div_w` scales both operands by
+  1/4, which is exact and leaves the core's arithmetic unchanged, so the bare
+  core returns the same words whenever nothing in it overflows. If `q·yh` does
+  overflow (only possible within one unit of `floatmax`), the residual becomes
+  NaN, the result is not ordinary, and the total form runs.
+- **Infinite or NaN word quotient.** `div_w` returns `(h0, 0)` whenever its
+  core's high word is not finite, and scaling cannot make an infinite `xh / yh`
+  finite because numerator and divisor are scaled alike. So `(xh / yh, 0)` is
+  the result. This covers overflow, division by zero and NaN operands. A zero
+  quotient still goes to `_div_slow`.
+
+### Verification
+
+Bit-identical to the current operator on 600,100 pairs, with gradual underflow
+and again after `set_zero_subnormals(true)`: random exponents over the whole
+range, numerators within four binades of `floatmax` (including `floatmax` and
+its predecessor), numerators within 80 binades of the bottom, and all
+combinations of ±0, ±Inf, NaN, `floatmax`, `floatmin` and the least subnormal.
+0 mismatches in both modes. Add the same comparison (operator against `div_w`)
+to the tests, in both modes.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| 0.5 to 2 | 1.79 | 2.38 | 2.19 | 0.82 |
+| wide magnitudes, random signs | 1.79 | 2.38 | 2.20 | 0.81 |
+| numerator below the scaling threshold | 3.81 | 27.64 | 4.20 | 0.91 |
+| quotient overflows | 2.65 | 5.94 | 1.97 | 1.35 |
+| numerator above the scaling threshold | 1.79 | 5.71 | 2.23 | 0.80 |
+
+The three slow rows meet or nearly meet the target. **Ordinary operands stay
+18% slower after two attempts** (the second, testing the numerator before the
+core, made them slower: 2.46 ns). What is left is not the guard: 1.12.0's core
+subtracts `q·ylo` with a multiply and a subtract, 2.0's fuses it with `fma`, and
+for `Float32` the two divisions are short enough that this difference shows.
+Reverting the core would change result bits, so it is not proposed here; it
+needs the error measurement in `docs/reports/arithmetic.md` repeated first.
