@@ -13,6 +13,18 @@ include("golden/subjects.jl")
 # words vary on Julia 1.10, so check their accuracy against BigFloat there.
 const MATRIX_ACCURACY_KEYS = ("matmul5/Double32", "matmul8/Double32", "matexp5/Double32", "matexp8/Double32")
 
+# The Julia 1.10.0 hypot specialization narrows a Float64 result.
+const HYPOT_ACCURACY_KEYS = ("hypot2/Double16", "hypot2r/Double16")
+
+function hypot_matches_reference(output, args)
+    reference = hypot(BigFloat.(args)...)
+    if !isfinite(reference) || iszero(reference) || isinf(Float16(reference))
+        return isequal(output, Double16(reference))
+    end
+    tolerance = max(abs(reference) * big"0x1p-20", big"0x1p-25")
+    return abs(BigFloat(output) - reference) <= tolerance
+end
+
 function matrix_reference(args)
     A = BigFloat.(first(args))
     length(args) == 2 && return A * BigFloat.(last(args))
@@ -34,6 +46,7 @@ end
     for key in sort!(collect(keys(expected)))
         haskey(actual, key) || continue
         VERSION < v"1.11" && key in MATRIX_ACCURACY_KEYS && continue
+        VERSION == v"1.10.0" && key in HYPOT_ACCURACY_KEYS && continue
         if actual[key] != expected[key]
             blocks = findall(
                 i -> get(actual[key], i, "") != get(expected[key], i, ""),
@@ -44,6 +57,19 @@ end
     end
     isempty(different) || println("golden corpus differs:\n  ", join(different, "\n  "))
     @test isempty(different)
+
+    if VERSION == v"1.10.0"
+        setprecision(BigFloat, 384) do
+            for subject in subjects()
+                subject.key in HYPOT_ACCURACY_KEYS || continue
+                @testset "$(subject.key) accuracy" begin
+                    for (value, args) in zip(subject.results(), subject.arguments)
+                        @test hypot_matches_reference(value, args)
+                    end
+                end
+            end
+        end
+    end
 
     if VERSION < v"1.11"
         setprecision(BigFloat, 256) do

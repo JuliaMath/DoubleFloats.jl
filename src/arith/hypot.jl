@@ -2,6 +2,12 @@
     return unsafe_double(F, hypot_g(HILO(x)..., HILO(y)...)...)
 end
 
+# Julia 1.10.0 can lower the half-word path to contract-marked
+# Float32 products. Float64 holds both input sums exactly.
+@static if VERSION == v"1.10.0"
+    @inline Base.hypot(x::Double16, y::Double16) = Double16(hypot(Float64(x), Float64(y)))
+end
+
 # `x` and `y` divided by their hypotenuse, so that the squares of the two
 # results sum to one.
 function _unit_pair(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
