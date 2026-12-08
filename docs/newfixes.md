@@ -55,7 +55,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 30 | Double32 `log2` | 0.870 | written |
 | 31 | Double32 `tan` | 0.891 | written |
 | 32 | Double32 `sqrt` | 0.896 | written |
-| 33 | Double32 `asinh` | 0.912 | pending |
+| 33 | Double32 `asinh` | 0.912 | written |
 | 34 | Double64 `tan` | 0.912 | pending |
 | 35 | Double32 `hypot` | 0.916 | pending |
 | 36 | Double64 `asinh` | 0.926 | pending |
@@ -2271,3 +2271,53 @@ subnormal and infinite arguments correct.
 Target missed by one to two percent after three attempts. The remaining
 difference buys the canonical result, which the 2.0 accuracy rules require,
 and total behaviour on special arguments.
+
+---
+
+## 33. Double32 `asinh`
+
+### Cause
+
+Double32 `asinh` has no `Float64` route. Every call is the widened route of
+`src/elementary/widened.jl`, `Double32(asinh(Double64(x)))`, so two causes
+add up:
+
+1. The conversion cost of entry 23.
+2. For `|x| < 2^54` the Double64 kernel is `_asinh_radical`, which is 7%
+   slower than in 1.12.0 because its six pair operations are calls to guarded
+   operators on one long dependency chain (entry 36).
+
+1.12.0 ran the same radical formula directly on Float32 pairs.
+
+### Fix
+
+1. The fix of entry 36 (unguarded kernels in `_asinh_radical`),
+   bit-identical. It removed 22 ns from the Double64 function and 11.5 ns
+   from the composition `Double32(asinh(Double64(x)))` when the two were
+   measured in a script.
+2. **Step 1 of entry 23**, bit-identical: widen with `_double32_widen` in
+   the widened route's kernel for finite arguments.
+3. **Step 2 of entry 23**, which changes results only at rounding ties:
+
+```julia
+@inline _double32_plain_range(::typeof(asinh), h) = Float32(0x1p-90) <= abs(h) < Inf32
+```
+
+For `|x| ≥ 2^-90` the result is at least about 2^-90 in magnitude (it is
+close to `x` for small `x`) and at most 89.5, so both words are normal.
+
+### Verification
+
+Steps 1 and 2 each returned the same words as the current `asinh` on 2048
+benchmark arguments in `-5 to 5` and `1e10 to 1e30`. The composition with the
+kernel of entry 36 also returned the same words on those arguments.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
+|--------|------|---------|--------|---------------|------------|
+| -5 to 5 | 83.4 | 91.5 | 88.6 | 82.2 | 0.94 / 1.01 |
+| 1e10 to 1e30 | 58.0 | 60.4 | 58.2 | 44.4 | 1.00 / 1.31 |
+
+Target met with the bit-identical step. Entry 36 lowers the first row by a
+further 11 ns or so (not measured together with step 1).
