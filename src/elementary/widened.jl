@@ -1,6 +1,6 @@
 # Inverse sine, cosine and the reciprocal circular functions have their own routes.
 
-const _DOUBLE32_WIDENED = (:expm1, :log, :log2, :log1p, :atan, :tan, :sinh, :cosh, :tanh, :atanh)
+const _DOUBLE32_WIDENED = (:expm1, :log, :log2, :log1p, :atan, :tan, :sinh, :cosh, :tanh)
 
 struct _WidenedScalar{F}
     operation::F
@@ -56,7 +56,7 @@ for F in (
     :acoth,
 )
     @eval begin
-        if $(F ∉ (:exp, :exp2, :exp10) && F ∉ _DOUBLE32_WIDENED)
+        if $(F ∉ (:exp, :exp2, :exp10, :atanh) && F ∉ _DOUBLE32_WIDENED)
             @inline routes(::typeof($F), ::Type{Double32}) = _widened_scalar_routes($F)
             @inline Base.$F(x::Double32) = evaluate(routes($F, Double32), x)
         end
