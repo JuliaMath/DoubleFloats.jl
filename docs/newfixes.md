@@ -49,7 +49,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 24 | Double64 `+ word`, `- word` | 0.821 | written |
 | 25 | Double32 `exp` | 0.822 | written |
 | 26 | Double32 `cos` | 0.828 | written |
-| 27 | Double64 `inv` | 0.835 | pending |
+| 27 | Double64 `inv` | 0.835 | written |
 | 28 | Double32 `sin` | 0.840 | pending |
 | 29 | Double32 `+ word`, `- word` | 0.855 | pending |
 | 30 | Double32 `log2` | 0.870 | pending |
@@ -1940,11 +1940,12 @@ written in entry 23. For the cosine it is worth 1 ns.
 @inline _double32_plain_range(::typeof(cos), h) = abs(h) <= 4.0f0
 ```
 
-Within `|x| ≤ 4` the Float32-pair argument is at least 2^-49 away from every
-root of the cosine, so the result is at least 2^-50 in magnitude and both of
-its words are normal. This bound must be confirmed by the accuracy tests
-before adoption; the arguments nearest the roots (the Float32 pairs nearest
-π/2 and 3π/2) are the cases to test.
+Within `|x| ≤ 4` the result is far above the subnormal range except possibly
+at the Float32 pairs nearest the roots π/2 and 3π/2, where the cosine is of
+the order of 2^-50 and its low word of the order of 2^-75. Both are normal
+Float32 numbers at that size, but this was not measured: evaluate those few
+arguments when writing the accuracy tests, and exclude a band around the roots
+if any low word is subnormal.
 
 ### Verification
 
@@ -1962,3 +1963,71 @@ benchmark arguments in `1e-6 to 1e-4`.
 
 Target missed with the bit-identical step (two attempts, and the five further
 variants of entry 23); met with step 2.
+
+---
+
+## 27. Double64 `inv`
+
+### Cause
+
+The kernel (`unsafe_inv_core`) is the one 1.12.0 runs, operation for
+operation. The 0.7 ns are the guard:
+
+```julia
+@inline function inv_g(h::F, l::F) where {F<:IEEEFloat}
+    z = unsafe_inv_core(h, l)
+    return _ordinary(z[1]) ? z : _div_slow(one(F), zero(F), h, l)
+end
+```
+
+`_ordinary(z[1])` is two floating-point compares on the **result**. The branch
+therefore waits for the whole kernel (a division, a fused multiply-add and a
+three-term sum), and the compares and the out-of-line call sit in the loop
+body. 1.12.0 tests the argument for NaN and infinity before the kernel and
+nothing after it.
+
+### Fix
+
+Test the **argument** on its integer bits, and run the bare kernel where the
+reciprocal is certain to be ordinary:
+
+```julia
+# src/arith/totals.jl
+@inline function inv_g(h::F, l::F) where {F<:IEEEFloat}
+    b = _magbits(h)                                           # entry 12
+    lo = reinterpret(Unsigned, ldexp(floatmin(F), 2))         # 4 floatmin
+    hi = reinterpret(Unsigned, ldexp(floatmax(F), -3))        # floatmax / 8
+    (b - lo) < (hi - lo) && return unsafe_inv_core(h, l)
+    z = unsafe_inv_core(h, l)
+    return _ordinary_bits(z[1]) ? z : _div_slow(one(F), zero(F), h, l)
+end
+```
+
+One unsigned compare decides. For `4·floatmin ≤ |h| < floatmax/8` the
+reciprocal's high word lies strictly between `8/floatmax` and `1/(4·floatmin)`,
+which is finite, nonzero and normal, so `_ordinary` would have passed and the
+result is the same pair. Zero, subnormal, very large, infinite and NaN heads
+fail the compare (the magnitude bits of infinity and NaN are above `hi`, and
+those of zero and subnormals wrap below `lo`) and take the current path.
+
+The same change serves Double32 outside its `Float64` window (entry 22).
+
+If the argument test is not wanted, replacing `_ordinary` by `_ordinary_bits`
+alone measured 3.10 ns, which also meets the target.
+
+### Verification
+
+Same words as the current `inv` on 600,016 arguments: exponents over the whole
+range, the top five binades, 60 binades around the bottom (subnormal heads
+included), zero low words, low words 60 binades below the head, and ±0, ±Inf,
+NaN, ±`floatmax`, `floatmin`, ±least subnormal, `4·floatmin`, `floatmax/8`.
+0 mismatches for either form.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Integer guard | Argument test | 1.12 ÷ fix |
+|--------|------|---------|---------------|---------------|------------|
+| 0.1 to 2 | 3.56 | 4.24 | 3.10 | 2.72 | 1.31 |
+| 1e-200 to 1e200 | 3.56 | 4.26 | 3.10 | 2.72 | 1.31 |
+
+Target met.
