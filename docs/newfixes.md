@@ -51,7 +51,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 26 | Double32 `cos` | 0.828 | written |
 | 27 | Double64 `inv` | 0.835 | written |
 | 28 | Double32 `sin` | 0.840 | written |
-| 29 | Double32 `+ word`, `- word` | 0.855 | pending |
+| 29 | Double32 `+ word`, `- word` | 0.855 | written |
 | 30 | Double32 `log2` | 0.870 | pending |
 | 31 | Double32 `tan` | 0.891 | pending |
 | 32 | Double32 `sqrt` | 0.896 | pending |
@@ -2080,3 +2080,35 @@ benchmark arguments in `1e-6 to 1e-4`.
 | 50 to 1000 | 458.0 | 463.3 | not measured | not measured | 0.99 |
 
 Target missed with the bit-identical step (as in entry 23); met with step 2.
+
+---
+
+## 29. Double32 `+ word`, `- word`
+
+### Cause
+
+The cause is that of entry 24: `add_dbfp_db` and `sub_dbfp_db` are generic in
+the word type, and the checked three-term `two_sum` puts three non-finite
+tests and their cold blocks inside the kernel, with a fourth test on the
+result.
+
+### Fix
+
+The fix of entry 24 is generic and covers Double32 with no further change:
+`two_sum3_` in `add_dbfp_db`, `sub_dbfp_db`, `add_fpdb_db` and `sub_fpdb_db`,
+one `_ordinary` test, `_add_slow` for the rest, and `@inline` on the operator
+methods.
+
+### Verification
+
+Same words as the current operators on 400,110 Double32 and Float32 operands,
+drawn as in entry 24. 0 mismatches.
+
+### Result
+
+| Operation | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|-----------|------|---------|-----|------------|
+| `Double32 + 1.5f0` | 1.87 | 2.18 | 1.76 | 1.06 |
+| `Double32 - 1.5f0` | 1.87 | 2.18 | 1.78 | 1.05 |
+
+Target met.
