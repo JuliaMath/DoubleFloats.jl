@@ -27,7 +27,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 2 | Double64 `fld` | 0.003 | written |
 | 3 | Double64 `div` | 0.004 | written |
 | 4 | Double64 `mod` | 0.007 | written |
-| 5 | Double64 `rem` | 0.011 | pending |
+| 5 | Double64 `rem` | 0.011 | written |
 | 6 | Double32 `fld` | 0.022 | pending |
 | 7 | Double32 `cld` | 0.023 | pending |
 | 8 | Double32 `div` | 0.031 | pending |
@@ -564,3 +564,65 @@ reduction passes. Options if the gap matters:
   measured.
 - For rows 5 and 6, a single pass with a two-word trial quotient from the pair
   division (four `two_prod`, ten terms) replaces two passes. Not measured.
+
+---
+
+## 5. Double64 `rem`
+
+### Cause
+
+`rem(x, y)` is `last(_quotrem(x, y, RoundToZero))`, the exact integer division
+of entry 1. 1.12.0 computes `x - trunc(x / y) * y` in pair arithmetic (17 ns),
+and its result is wrong by up to a full divisor for `x` near 1e15 to 1e18.
+
+### Fix
+
+`_quotrem_fast` from entry 4 with `mode === RoundToZero`:
+
+```julia
+Base.rem(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:Union{Float32,Float64}} =
+    last(_quotrem_fast(x, y, RoundToZero, false))
+Base.divrem(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:Union{Float32,Float64}} =
+    _quotrem_fast(x, y, RoundToZero, true)
+Base.divrem(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:Union{Float32,Float64}} =
+    _quotrem_fast(x, y, mode, true)
+```
+
+`up` is always false here, so the trial quotient is `floor(qf)` and the
+remainder takes the sign of `x`. `|x| < |y|` needs no special case: the trial
+quotient is zero, both products are zero, and the residual is `x` itself.
+
+Two related defects to fix in the same change:
+
+- `rem(x, y, RoundNearest)` overflows the stack for Double64, in 1.12.0 and in
+  2.0. Define it from the kernel: take `(q, r)` from
+  `_quotrem_fast(x, y, RoundToZero, true)`, then subtract `|y|` from `|r|` when
+  `2|r| > |y|`, or when `2|r| == |y|` and `q` is odd. `2r` and the comparison
+  are exact in pair arithmetic; the subtraction `r - y` needs `_dr_pair` over
+  the four words, as in the `edge` handling.
+- `rem(x, y, RoundDown)` and `rem(x, y, RoundUp)` should forward to
+  `last(_quotrem_fast(x, y, mode, false))`.
+
+### Verification
+
+Bit-identical to `rem` on the benchmark sets, the stress set, and the
+exact-multiple set (entries 1 and 4). `benchmark/studies/divrem_exactness.jl`
+checks `rem` and `div` against 600-bit references and must still report zero
+errors after the change.
+
+### Result for `rem`
+
+| Inputs | 1.12 | 2.0 now | Prototype | 1.12 ÷ prototype |
+|--------|------|---------|-----------|------------------|
+| x 0.5 to 20, y 0.5 to 2 (fast-path domain) | 17.02 | 47.10 | 12.73 | 1.34 |
+| same, random signs | 17.29 | 47.58 | 14.12 | 1.22 |
+| x 1e3 to 1e6, y 0.5 to 2 | 17.04 | 490.57 | 12.78 | 1.33 |
+| x 1e6 to 1e12, y 1e-3 to 1 | 17.09 | 1213.23 | 12.82 | 1.33 |
+| x 1e15 to 1e18, y 0.5 to 2 | 17.68 | 1280.77 | 43.44 | 0.41 |
+| x 0.5 to 2, y 1e-20 to 1e-10 | 17.55 | 1466.93 | 30.37 | 0.58 |
+| wide magnitudes, random signs | 17.38 | 1515.59 | 62.94 | 0.28 |
+
+Target met, and beaten, for quotients below 2^49. Not met above: each further
+48 bits of quotient costs one `_resid4` pass (about 20 ns). In those rows
+1.12.0's fast answer has no correct digits, so the comparison is with a result
+that is not a remainder.
