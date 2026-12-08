@@ -39,7 +39,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 14 | Double64 `-` | 0.312 | written |
 | 15 | Double64 `+` | 0.320 | written |
 | 16 | Double32 `-` | 0.337 | written |
-| 17 | Double64 `* word` | 0.341 | pending |
+| 17 | Double64 `* word` | 0.341 | written |
 | 18 | Double32 `+` | 0.344 | pending |
 | 19 | Double32 `*` | 0.575 | pending |
 | 20 | Double64 `/ word` | 0.653 | pending |
@@ -1340,3 +1340,65 @@ pairs for `-`.
 
 Target met on the fast path; exact cancellation lands at the edge of it (10 to
 11% slower than 1.12.0, from 196% slower).
+
+---
+
+## 17. Double64 `* word`
+
+Report row: `x * 1.5` at 0.34 (1.51 ns in 1.12.0, 4.42 ns in 2.0).
+
+### Cause
+
+`mul_dbfp_db` checks its result twice, with two different mechanisms:
+
+```julia
+z = mul_ddfp_dd((x.hi, x.lo), y)          # checked transforms inside
+return _pair(T, _ordinary(z[1]) ? z : _mul_slow(x.hi, x.lo, y, zero(T)))
+```
+
+`mul_ddfp_dd` is built from the *checked* transforms `two_prod` and
+`two_hilo_sum`. Each tests `isfinite` and on failure calls the `@noinline`
+`zero_error_result`. So the kernel carries two branches and two call sites, and
+the operator then adds the `_ordinary` branch and a third call site. The
+compiler keeps all three live, and the loop cannot keep its values in
+registers across them. The pair-times-pair operator does not have this
+problem because `mul_g` uses the branch-free `mul_pair_core`.
+
+The checks inside the kernel are also redundant: any non-finite intermediate
+leaves a non-finite or NaN high word, which `_ordinary` rejects.
+
+### Fix: use the branch-free core that already exists
+
+```julia
+# src/arith/operators.jl
+@inline function mul_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
+    z = mul_pair_word_core((x.hi, x.lo), y)
+    return _pair(T, _ordinary(z[1]) ? z : _mul_slow(x.hi, x.lo, y, zero(T)))
+end
+```
+
+`mul_pair_word_core` (`src/arith/kernels.jl`) is the same schedule as
+`mul_ddfp_dd` with `two_prod_` and `two_hilo_sum_`: one product, two `fma`,
+three additions, no branch. Where every intermediate is finite the two give
+the same words; where one is not, both produce a high word that is infinite or
+NaN and the operator takes `_mul_slow` either way.
+
+Optional, measured separately in entry 11: replace `_mul_slow(...)` by
+`_mul_rare(z, x.hi, x.lo, y, zero(T))` so a zero or certainly infinite product
+does not run the total form.
+
+### Verification
+
+Bit-identical to the current operator on 400,110 (pair, word) inputs: random
+exponents over the whole range for both, products within three binades of
+overflow and 70 of underflow, the word set to ±HI(x), and all combinations of
+±0, ±Inf, NaN, ±`floatmax`, `floatmin`, the least subnormal, 1, 2 and 0.5.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| Double64 `x * 1.5` | 1.51 | 4.42 | 1.03 | 1.47 |
+
+Target met. (Double32 `x * 1.5` was level with 1.12.0 at 1.60 ns and becomes
+1.29 ns with the same change.)
