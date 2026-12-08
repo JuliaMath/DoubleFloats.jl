@@ -2639,10 +2639,12 @@ Target met with the bit-identical step.
 
 | Outcome | Entries |
 |---------|---------|
-| Target met, bit-identical to 2.0 | 6 to 8, 12 to 18, 20 to 22, 24, 25, 27, 29, 30, 33 to 37; 11 and 19 on ordinary operands |
-| Target met on the common path, missed on the rest | 1 to 3 (quotients above 2^49), 9 and 10 (large quotients) |
-| Target met only with a change of results at rounding ties (needs a decision) | 23, 26, 28, 31 |
-| Target missed, best effort recorded | 4 and 5 where stated in the entry, 32 (within 12%, no change recommended) |
+| Target met, bit-identical to 2.0 | 12 to 15, 17 to 22, 24, 25, 27, 29, 30, 33 to 37 |
+| Target met on the fast path, at or past the edge elsewhere | 16 (exact cancellation), 11 (see the entry for its two fixes) |
+| Target met on the common rows, missed for large quotients | 1, 2, 3, 5, 6, 7, 8, 10 |
+| Target missed narrowly | 9 (2 points, first row), 32 (1 to 2 points, no change recommended) |
+| Target missed | 4 (fast path 3.7 times faster than now, still slower than 1.12.0) |
+| Target met only with a change of results at rounding ties (needs a decision) | 23, 26, 28; 31 is expected to meet it without that change once entry 34 is in |
 
 The individual entries are the authority where this table and an entry
 differ; the table is a reading aid.
