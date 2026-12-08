@@ -40,7 +40,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 15 | Double64 `+` | 0.320 | written |
 | 16 | Double32 `-` | 0.337 | written |
 | 17 | Double64 `* word` | 0.341 | written |
-| 18 | Double32 `+` | 0.344 | pending |
+| 18 | Double32 `+` | 0.344 | written |
 | 19 | Double32 `*` | 0.575 | pending |
 | 20 | Double64 `/ word` | 0.653 | pending |
 | 21 | Double32 `/ word` | 0.751 | pending |
@@ -1402,3 +1402,32 @@ overflow and 70 of underflow, the word set to ±HI(x), and all combinations of
 
 Target met. (Double32 `x * 1.5` was level with 1.12.0 at 1.60 ns and becomes
 1.29 ns with the same change.)
+
+---
+
+## 18. Double32 `+`
+
+Report row: exact cancellation (`x + (-x)`) 0.34.
+
+### Cause
+
+The same as entry 14: a sum of exactly zero fails `_ordinary` in `add_g` and
+runs `add_w` out of line (6.0 ns against 2.05 ns).
+
+### Fix
+
+Entry 14's `add_g` and `_add_rare`, which are generic in the word type.
+
+### Verification
+
+The entry 14 comparison for Double32: 0 mismatches of 400,288 pairs for `+`.
+
+### Result for `+`
+
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| 0.5 to 2 | 2.06 | 2.12 | 2.05 | 1.00 |
+| exact cancellation, y = -x | 2.05 | 5.97 | 2.19 | 0.94 |
+| sum overflows | 6.69 | 5.71 | 2.42 | 2.8 |
+
+Target met.
