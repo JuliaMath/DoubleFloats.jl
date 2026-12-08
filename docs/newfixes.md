@@ -33,7 +33,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 8 | Double32 `div` | 0.031 | written |
 | 9 | Double32 `mod` | 0.060 | written |
 | 10 | Double32 `rem` | 0.076 | written |
-| 11 | Double64 `*` | 0.133 | pending |
+| 11 | Double64 `*` | 0.133 | written |
 | 12 | Double32 `/` | 0.138 | pending |
 | 13 | Double64 `/` | 0.270 | pending |
 | 14 | Double64 `-` | 0.312 | pending |
@@ -892,3 +892,119 @@ Covered by entry 9: 0 mismatches.
 
 Target met in the first two rows. Not met in the wide row; the `Float64` `rem`
 option of entry 9 is the next thing to try there.
+
+---
+
+## 11. Double64 `*`
+
+Report rows: product underflows 0.13, operands 0.5 to 2 at 0.69, wide
+magnitudes 0.70, product overflows 0.84.
+
+### Causes
+
+1. **The operator is not inlined into its caller.** `Base.:*` for two pairs is a
+   one-line method without `@inline`. For Double64 its body, after
+   `_ordered_mul_words` and `mul_g` are inlined into it, is over the compiler's
+   inlining budget, so every product is a function call with the result
+   returned through memory. Calling the same kernel through an `@inline`
+   wrapper measured 1.69 ns against 2.48 ns for the operator.
+2. **Operand ordering.** `_ordered_mul_words` puts the operands in a canonical
+   order (two `abs`, a compare, an equality branch, an `isfinite`, four selects)
+   so that Algorithm 11, which treats `x` and `y` differently, gives
+   `x * y === y * x`. 1.12.0 used Algorithm 10, which is symmetric and needs no
+   ordering.
+3. **A zero result takes the out-of-line total form.** `mul_g` returns the bare
+   core only for a finite nonzero high word. A product that underflows to zero
+   calls `_mul_slow`, which runs `mul_w` with its scaling and selections: 12 ns.
+4. **A certain overflow takes it too**, after the bare core has already run:
+   7.8 ns.
+
+### Fix A (bit-identical to 2.0): inline the operator, settle zero and certain overflow in the cold branch
+
+```julia
+# src/arith/totals.jl
+@inline _mul_certain_overflow(::Type{F}) where {F<:IEEEFloat} =
+    ldexp(one(F), exponent(floatmax(F))) * (1 + 8eps(F))
+
+# Reached only when the bare core's high word is zero, infinite or NaN.
+@inline function _mul_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    h0 = xh * yh
+    iszero(z[1]) && return (h0, z[2])
+    t = (xh * F(0.5)) * yh
+    (isfinite(xh) & isfinite(yh) & (abs(t) >= _mul_certain_overflow(F))) &&
+        return (copysign(F(Inf), h0), zero(F))
+    return _mul_slow(xh, xl, yh, yl)
+end
+
+@inline function mul_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    z = mul_pair_core((xh, xl), (yh, yl))
+    return _ordinary(z[1]) ? z : _mul_rare(z, xh, xl, yh, yl)
+end
+
+# src/arith/operators.jl
+@inline (Base.:(*))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = mul_dbdb_db(x, y)
+```
+
+Why the two exits return what `mul_w` returns:
+
+- *Zero.* With a zero core result the high words did not overflow, so `mul_w`
+  does not scale, its core is the same core, and it returns
+  `(ifelse(iszero(rh), h0, rh), rl)`, which is `(xh * yh, z[2])`. The high word
+  must be `xh * yh` and not `z[1]`: the core's final sum can turn `-0.0` into
+  `+0.0`.
+- *Certain overflow.* `0.5·xh` is exact here (a subnormal `xh` cannot overflow a
+  product), so `|t| ≥ 2^emax·(1 + 8ε)` means the product of the high words is at
+  least `2^(emax+1)·(1 + 7ε)`. The low words change the pair product by a factor
+  within `1 ± 2ε`, so it exceeds the largest pair and `mul_w` returns the signed
+  infinity with a zero low word. Products closer to the threshold still go to
+  `_mul_slow`.
+
+The exits add nothing to the hot path: they sit behind the `_ordinary` test
+that is already there.
+
+### Fix B (optional, changes low-order bits): a symmetric core, no ordering
+
+```julia
+# Joldeş, Muller, Popescu (2017), Algorithm 10. Symmetric in x and y.
+@inline function mul_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
+    xhi, xlo = x
+    yhi, ylo = y
+    hi, lo = two_prod_(xhi, yhi)
+    return two_hilo_sum_(hi, lo + (xhi * ylo + xlo * yhi))
+end
+```
+
+Every operation in it is commutative in the operands, so `x * y === y * x`
+holds without `_ordered_mul_words`, which is then deleted from the scalar
+operator and from `_batch_mul`. This is the kernel 1.12.0 used. Before
+adopting it:
+
+- Results differ from 2.0 in the last bits. The measured maximum relative error
+  over 100,000 products was 3.48 u² against 3.78 u² for the current kernel, so
+  accuracy is not worse on that sample. **Confirm the published bound for
+  Algorithm 10** (5u² in Muller and Rideau, 2022, as I recall it; the source
+  comment cites their Theorem 2.7 for Algorithm 11) and update
+  `docs/reports/arithmetic.md`.
+- Any test that pins product bits must be regenerated.
+- Commutativity measured: 0 mismatches of 400,100 pairs for the symmetric core,
+  82,455 for unordered Algorithm 11 (which is why the ordering exists).
+
+### Verification
+
+Fix A is bit-identical to the current operator on 400,100 pairs: random
+exponents over the whole range, products within two binades of overflow and
+within 30 of underflow, and all combinations of ±0, ±Inf, NaN, `floatmax`,
+`floatmin` and the least subnormal.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Fix A | Fix A + B | 1.12 ÷ A |
+|--------|------|---------|-------|-----------|----------|
+| 0.5 to 2 | 1.61 | 2.34 | 1.54 | 1.10 | 1.05 |
+| wide magnitudes, random signs | 1.60 | 2.31 | 1.61 | 1.13 | 0.99 |
+| product overflows | 6.54 | 7.76 | 2.50 | 1.63 | 2.6 |
+| product underflows | 1.60 | 12.01 | 2.03 | 1.26 | 0.79 |
+
+Fix A meets the target on the fast path and on overflow with unchanged results.
+Underflow to zero stays 21% slower with Fix A, because the ordering runs before
+the zero exit; Fix B brings every row under the 1.12.0 time.
