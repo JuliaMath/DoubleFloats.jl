@@ -44,7 +44,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 19 | Double32 `*` | 0.575 | written |
 | 20 | Double64 `/ word` | 0.653 | written |
 | 21 | Double32 `/ word` | 0.751 | written |
-| 22 | Double32 `inv` | 0.794 | pending |
+| 22 | Double32 `inv` | 0.794 | written |
 | 23 | Double32 `log10` | 0.801 | pending |
 | 24 | Double64 `+ word`, `- word` | 0.821 | pending |
 | 25 | Double32 `exp` | 0.822 | pending |
@@ -1592,3 +1592,72 @@ The entry 20 comparison in `Float32`: 0 mismatches of 400,110.
 | branch-free core, integer guard, no upper bound (the fix) | 1.48 |
 
 Target met: 1.7 times faster than 1.12.0.
+
+---
+
+## 22. Double32 `inv`
+
+Report rows: arguments 1e3 to 1e20 at 0.79, 1e-20 to 1e-3 at 0.81. Arguments
+0.1 to 20 are faster than 1.12.0.
+
+### Causes
+
+```julia
+@inline function Base.inv(x::Double32)
+    a = _bounded_float64(x)
+    return a === nothing ? inv_db_db(x) : Double32(inv(a))
+end
+```
+
+1. **Outside the window `0.0625 ≤ |hi| ≤ 32` the window test is paid and then
+   the pair kernel runs anyway.** `_bounded_float64` does two range compares, a
+   normal-or-zero test on the low word, and an exactness test before it
+   returns `nothing`.
+2. **The pair kernel's guard** is `_ordinary(z[1])`, two floating-point
+   compares feeding the branch, in front of an out-of-line `_div_slow`. The
+   kernel itself is the one 1.12.0 runs, operation for operation.
+3. Inside the window, `Double32(::Float64)` is the general constructor (about
+   4 ns where it is not folded); the split it needs here is two conversions.
+
+### Fix
+
+```julia
+# src/arith/totals.jl
+@inline function inv_g(h::F, l::F) where {F<:IEEEFloat}
+    z = unsafe_inv_core(h, l)
+    return _ordinary_bits(z[1]) ? z : _div_slow(one(F), zero(F), h, l)
+end
+
+# src/arith/operators.jl
+@inline function Base.inv(x::Double32)
+    a = _bounded_float64(x)
+    return a === nothing ? inv_db_db(x) : _pair32(inv(a))
+end
+```
+
+`_ordinary_bits` is from entry 12 and `_pair32` from entry 6. Both select and
+return exactly what the current code does.
+
+An option that changes results, for a later decision: widen the `Float64`
+window to every pair that fits a `Float64` (`s = h + l` with `s - h == l`,
+`|hi|` between 2^-100 and 2^100). It measured 2.5 ns on all three rows, and
+its results are the correctly rounded reciprocal, which differs from the pair
+kernel's result in the last bits for 24% of arguments outside the present
+window. It is more accurate, but not bit-identical to 2.0.
+
+### Verification
+
+Bit-identical to the current `inv` on 600,016 arguments: exponents over the
+whole range, the top five binades, 60 binades around the bottom (subnormal
+heads included), zero low words, low words 60 binades below the head, and ±0,
+±Inf, NaN, ±`floatmax`, `floatmin`, ±least subnormal. 0 mismatches.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| 0.1 to 20 | 3.36 | 3.18 | 2.89 | 1.16 |
+| 1e-20 to 1e-3 | 3.37 | 4.16 | 3.56 | 0.95 |
+| 1e3 to 1e20 | 3.36 | 4.24 | 3.62 | 0.93 |
+
+Target met (within 7% outside the window, faster inside it).
