@@ -53,7 +53,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 28 | Double32 `sin` | 0.840 | written |
 | 29 | Double32 `+ word`, `- word` | 0.855 | written |
 | 30 | Double32 `log2` | 0.870 | written |
-| 31 | Double32 `tan` | 0.891 | pending |
+| 31 | Double32 `tan` | 0.891 | written |
 | 32 | Double32 `sqrt` | 0.896 | pending |
 | 33 | Double32 `asinh` | 0.912 | pending |
 | 34 | Double64 `tan` | 0.912 | pending |
@@ -2158,3 +2158,57 @@ and `10 to 1e30` (0 mismatches). Step 2: same words on those 2048.
 | 10 to 1e30 | 32.2 | 31.8 | 28.5 | 20.7 | 1.13 / 1.56 |
 
 Target met with the bit-identical step.
+
+---
+
+## 31. Double32 `tan`
+
+### Cause
+
+Two causes add up for `0.6 ≤ |x| ≤ 1.5`, which lies outside the `Float64`
+route (`|x| ≤ 0.5`):
+
+1. The fallback is `Double32(tan(Double64(x)))`, with the conversion cost of
+   entry 23.
+2. The Double64 tangent on this domain is itself 10% slower than in 1.12.0
+   (entry 34): the sine and cosine reconstruction calls guarded operators.
+
+The domain also includes the band next to π/2 where `|cos x| < 0.1`. There
+both versions evaluate the tangent in extended precision at about 500 ns a
+call; 34 of the 1024 benchmark arguments fall in it and contribute 16 ns to
+the mean in either version.
+
+### Fix
+
+1. The fix of entry 34 (unguarded kernels inside `sincos_circle`), which is
+   bit-identical and removes 9 ns from the Double64 tangent.
+2. **Step 1 of entry 23**, bit-identical: `_double32_widen` in
+   `_double32_fallback`.
+3. **Step 2 of entry 23**, which changes results only at rounding ties:
+
+```julia
+@inline _double32_plain_range(::typeof(tan), h) = 0.5f0 < abs(h) <= 1.5f0
+```
+
+On this range the tangent lies between 0.54 and about 14.2 in magnitude, so
+both words are normal. Beyond 1.5 the pole at π/2 and the roots at multiples
+of π need the bounds worked out before the range is widened.
+
+### Verification
+
+Steps 1 and 2 each returned the same words as the current `tan` on the 1024
+benchmark arguments in `0.6 to 1.5`. Entry 34 gives the verification of the
+kernel change.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | With entry 34 as well |
+|--------|------|---------|--------|---------------|------------------------|
+| -0.5 to 0.5 | 63.9 | 6.6 | 6.6 | 6.6 | 6.6 |
+| 0.6 to 1.5 | 89.5 | 100.5 | 100.5 | 94.5 | about 91 and 85 (estimated) |
+
+The last column subtracts the 9 ns measured for the Double64 tangent in entry
+34; the three changes were not measured together. Entry 34 with step 1 is
+bit-identical and is expected to land within 2% of 1.12.0; with step 2 the
+call is faster than 1.12.0. Target met on the measured combination of steps 1
+and 2 (within 6%).
