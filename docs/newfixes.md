@@ -25,7 +25,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 |---|-----------|-------------|-------|
 | 1 | Double64 `cld` | 0.003 | written |
 | 2 | Double64 `fld` | 0.003 | written |
-| 3 | Double64 `div` | 0.004 | pending |
+| 3 | Double64 `div` | 0.004 | written |
 | 4 | Double64 `mod` | 0.007 | pending |
 | 5 | Double64 `rem` | 0.011 | pending |
 | 6 | Double32 `fld` | 0.022 | pending |
@@ -410,3 +410,49 @@ on the benchmark sets and on the stress set.
 
 Target met for quotients below 2^49 (faster than 1.12.0). Not met above, for
 the reasons given in entry 1; these rows are 117 to 190 times faster than now.
+
+---
+
+## 3. Double64 `div`
+
+### Cause
+
+The same as entry 1. `div(x, y)` is `div(x, y, RoundToZero)` and runs the full
+exact `_quotrem`. 1.12.0 returns `trunc(x / y)` of the rounded pair quotient,
+which the exactness study found wrong for 81 of 2000 pairs with `x` near 1e15
+to 1e18.
+
+### Fix
+
+`_div_exact` from entry 1 with `mode === RoundToZero`, where `up` is always
+false, so every tier returns the truncated quotient directly. Two details:
+
+- `divrem(x, y)` should call `_quotrem_fast(x, y, RoundToZero, true)` (entry 4),
+  which returns both results from one residual. Do not build `divrem` from
+  `_div_exact` plus a separate remainder.
+- `div` is the mode where the quotient above 2^53 is most visible. The quotient
+  pair is the exact integer rounded to a pair. Tier 2 returns
+  `two_sum(floor(zh), floor(zl))`, exact because the quotient is below 2^96 and
+  fits a pair. Above 2^96 the residual tier sums the trial integers and rounds
+  once with `_dr_pair`.
+
+### Verification
+
+Covered by entry 1: bit-identical on the benchmark sets and the stress set,
+through both `_div_exact` and `first(_quotrem_fast(x, y, RoundToZero))`.
+
+### Result for `div`
+
+| Inputs | 1.12 | 2.0 now | Prototype | 1.12 ÷ prototype |
+|--------|------|---------|-----------|------------------|
+| x 0.5 to 20, y 0.5 to 2 (fast-path domain) | 5.52 | 47.20 | 1.27 | 4.3 |
+| same, random signs | 5.85 | 47.82 | 1.33 | 4.4 |
+| x 1e3 to 1e6, y 0.5 to 2 | 5.53 | 487.73 | 1.24 | 4.5 |
+| x 1e6 to 1e12, y 1e-3 to 1 | 5.55 | 1214.19 | 1.41 | 3.9 |
+| x 1e15 to 1e18, y 0.5 to 2 | 6.41 | 1283.43 | 10.94 | 0.59 |
+| x 0.5 to 2, y 1e-20 to 1e-10 | 6.25 | 1458.20 | 6.75 | 0.93 |
+| wide magnitudes, random signs | 5.90 | 1519.16 | 56.28 | 0.10 |
+
+Target met for quotients below 2^49 and, within 8%, for the 1e-20 to 1e-10
+divisor row (half its quotients are below 2^49). Not met for the 1e15 row
+(tier 2, 11 ns) or the wide row (repeated reduction above 2^96).
