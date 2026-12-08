@@ -52,7 +52,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 27 | Double64 `inv` | 0.835 | written |
 | 28 | Double32 `sin` | 0.840 | written |
 | 29 | Double32 `+ word`, `- word` | 0.855 | written |
-| 30 | Double32 `log2` | 0.870 | pending |
+| 30 | Double32 `log2` | 0.870 | written |
 | 31 | Double32 `tan` | 0.891 | pending |
 | 32 | Double32 `sqrt` | 0.896 | pending |
 | 33 | Double32 `asinh` | 0.912 | pending |
@@ -2112,3 +2112,49 @@ drawn as in entry 24. 0 mismatches.
 | `Double32 - 1.5f0` | 1.87 | 2.18 | 1.78 | 1.05 |
 
 Target met.
+
+---
+
+## 30. Double32 `log2`
+
+### Cause
+
+The cause is that of entry 23. The `Float64` route admits
+`0.125 ≤ x ≤ 0.875` and `1.125 ≤ x ≤ 8`. Between them, near one, the
+logarithm is small and its low word finer than a `Float64` holds, so
+`Double32(log2(Double64(x)))` runs: 17.8 ns of kernel and 17 ns of
+conversions and lost overlap.
+
+### Fix
+
+**Step 1, bit-identical.** `_double32_widen` in `_double32_fallback`
+(entry 23). For `log2` this step reaches the target on its own.
+
+**Step 2, changes results only at rounding ties.**
+
+```julia
+@inline _double32_plain_range(::Union{typeof(log),typeof(log2)}, h) =
+    (Float32(0x1p-120) <= h <= 0.875f0) | (h >= 1.125f0)
+```
+
+The band `0.875 < x < 1.125` is left out of step 2 on purpose: next to one
+the logarithm can be as small as 2^-48 and its low word 2^-73 or smaller for
+a pair with a short low word, and at exactly one it is zero. Those results are
+normal, but the band is where the exact narrowing matters most, and step 1
+already meets the target there.
+
+### Verification
+
+Step 1: same words as the current `log2` on 2048 arguments in `0.9 to 1.1`
+and `10 to 1e30` (0 mismatches). Step 2: same words on those 2048.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
+|--------|------|---------|--------|---------------|------------|
+| 0.15 to 0.85 | 32.1 | 6.7 | 6.7 | 6.7 | 4.8 |
+| 0.9 to 1.1 | 30.3 | 34.8 | 31.7 | 31.7 (22.5 if admitted) | 0.96 |
+| 1.2 to 8 | 32.2 | 6.4 | 6.4 | 6.4 | 5.0 |
+| 10 to 1e30 | 32.2 | 31.8 | 28.5 | 20.7 | 1.13 / 1.56 |
+
+Target met with the bit-identical step.
