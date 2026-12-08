@@ -2,9 +2,9 @@
     return unsafe_double(F, hypot_g(HILO(x)..., HILO(y)...)...)
 end
 
-# Julia 1.10.0 can lower the half-word path to contract-marked
+# Julia 1.10 and 1.11 can lower the half-word path to contract-marked
 # Float32 products. Float64 holds both input sums exactly.
-@static if VERSION == v"1.10.0"
+@static if VERSION < v"1.12"
     @inline Base.hypot(x::Double16, y::Double16) = Double16(hypot(Float64(x), Float64(y)))
 end
 
