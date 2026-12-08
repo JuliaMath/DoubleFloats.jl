@@ -31,7 +31,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 6 | Double32 `fld` | 0.022 | written |
 | 7 | Double32 `cld` | 0.023 | written |
 | 8 | Double32 `div` | 0.031 | written |
-| 9 | Double32 `mod` | 0.060 | pending |
+| 9 | Double32 `mod` | 0.060 | written |
 | 10 | Double32 `rem` | 0.076 | pending |
 | 11 | Double64 `*` | 0.133 | pending |
 | 12 | Double32 `/` | 0.138 | pending |
@@ -768,3 +768,87 @@ Covered by entry 6: 0 mismatches against the limb kernel.
 | wide magnitudes, random signs | 4.87 | 140.59 | 17.59 | 0.28 |
 
 Target met in the first two rows. Not met in the wide row, as in entry 6.
+
+---
+
+## 9. Double32 `mod`
+
+### Cause
+
+The same as entry 6: `mod` is `last(_quotrem(x, y, RoundDown))` on the nine-limb
+shift-and-subtract division, then two 288-bit roundings.
+
+### Fix: the remainder in one `fma` when the pairs fit a `Float64`
+
+```julia
+@inline function _quotrem_fast(x::Double32, y::Double32, mode, wantq::Bool)
+    xh, xl = Float64(HI(x)), Float64(LO(x)); yh, yl = Float64(HI(y)), Float64(LO(y))
+    a, ea = two_sum(xh, xl); b, eb = two_sum(yh, yl)
+    xneg, yneg = signbit(xh), signbit(yh)
+    qneg = xneg != yneg
+    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
+    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    aa, bb = abs(a), abs(b)
+    qf = aa / bb
+    if (ea == 0) & (eb == 0) & (qf < 0x1p49) & (aa > 0) & (bb < Inf) & (!up | (qf >= 1))
+        q = floor(qf) + up
+        r = fma(-q, bb, aa); r = up ? 0.0 - r : r
+        if !((r >= 0) & (r < bb))                      # trial quotient off by one
+            q += (r < 0) == up ? 1.0 : -1.0
+            r = fma(-q, bb, aa); r = up ? 0.0 - r : r
+        end
+        if (r >= 0) & (r < bb)
+            return _pair32(qneg ? -q : q), _bounded_remainder(_pair32(rneg ? -r : r), y)
+        end
+    end
+    return _quotrem_fast_words(x, y, mode, wantq)      # the generic entry 4 method
+end
+
+Base.mod(x::Double32, y::Double32) = last(_quotrem_fast(x, y, RoundDown, false))
+```
+
+The generic method of entry 4 keeps its body under another name
+(`_quotrem_fast_words` above) and serves Double32 pairs that do not fit a
+`Float64`, quotients of 2^49 and above, and failed tests.
+
+Why one `fma` is exact:
+
+- `a` and `b` are the exact pair values. With the right `q`, `a - q·b` lies in
+  `[0, b)` and is a multiple of the lower of the two operands' last bits. Since
+  `a ≥ b` implies the top bit of `a` is not below that of `b`, and `a` has at
+  most 53 bits, the difference has at most 53 bits and is representable; `fma`
+  returns it exactly.
+- With a wrong `q` the exact value is negative or at least `b`. Rounding is
+  monotonic, so the computed `r` shows the same, and the second `fma` uses the
+  corrected `q`.
+- **The `(!up | (qf >= 1))` guard is required.** For `|x| < |y|` with the
+  ceiling quotient the result is `|y| - |x|`, and `|x|` may have bits far below
+  the last bit of `|y|`; the `fma` would round silently. Those inputs go to the
+  generic method.
+- `_bounded_remainder` is kept because a remainder that is exact in `Float64`
+  can still round up to `|y|` as a Double32 pair.
+- `0.0 - r` keeps a zero remainder at `+0` before the result sign is applied.
+
+### Verification
+
+Bit-identical to the limb kernel on the benchmark sets, the stress set (1.8
+million comparisons) and the exact-multiple set, for `rem`, `mod`,
+`divrem(·, ·, RoundUp)` and all three quotient modes: 0 mismatches.
+
+### Result for `mod`
+
+| Inputs | 1.12 | 2.0 now | Prototype | 1.12 ÷ prototype |
+|--------|------|---------|-----------|------------------|
+| x 0.5 to 20, y 0.5 to 2 | 8.26 | 63.73 | 9.39 | 0.88 |
+| x 1e3 to 1e6, y 0.5 to 2 | 8.75 | 147.05 | 9.68 | 0.90 |
+| wide magnitudes, random signs | 9.91 | 146.27 | 39.68 | 0.25 |
+
+**Target missed by 2 points in the first row and met in the second**, after two
+attempts; 7 and 15 times faster than now. Not met in the wide row. Untested
+options:
+
+- `_bounded_remainder` is an out-of-line call on every result. Test
+  `abs(z) < abs(y)` inline and call it only on failure.
+- For the wide row: when both pairs fit a `Float64`, `rem(a, b)` on `Float64` is
+  exact for every quotient size. Use it for `rem` and `mod` in place of the
+  repeated reduction when `qf ≥ 2^49`.
