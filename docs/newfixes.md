@@ -32,7 +32,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 7 | Double32 `cld` | 0.023 | written |
 | 8 | Double32 `div` | 0.031 | written |
 | 9 | Double32 `mod` | 0.060 | written |
-| 10 | Double32 `rem` | 0.076 | pending |
+| 10 | Double32 `rem` | 0.076 | written |
 | 11 | Double64 `*` | 0.133 | pending |
 | 12 | Double32 `/` | 0.138 | pending |
 | 13 | Double64 `/` | 0.270 | pending |
@@ -852,3 +852,43 @@ options:
 - For the wide row: when both pairs fit a `Float64`, `rem(a, b)` on `Float64` is
   exact for every quotient size. Use it for `rem` and `mod` in place of the
   repeated reduction when `qf ≥ 2^49`.
+
+---
+
+## 10. Double32 `rem`
+
+### Cause
+
+The same as entry 6: the nine-limb shift-and-subtract division.
+
+### Fix
+
+The entry 9 `_quotrem_fast` with `mode === RoundToZero`:
+
+```julia
+Base.rem(x::Double32, y::Double32) = last(_quotrem_fast(x, y, RoundToZero, false))
+Base.divrem(x::Double32, y::Double32, mode::_DivremModes = RoundToZero) =
+    _quotrem_fast(x, y, mode, true)
+```
+
+`up` is false, so the `(qf >= 1)` guard never applies and every pair that fits
+a `Float64` with a quotient below 2^49 takes the single-`fma` path, including
+`|x| < |y|` (trial quotient zero, remainder `x`). The `GPUDouble32` methods at
+the end of `src/contract/divrem.jl` convert to Double32 and call `_quotrem`;
+point them at `_quotrem_fast` only if the GPU compilation tests accept the
+`Float64` operations, and otherwise leave them on the limb kernel.
+
+### Verification
+
+Covered by entry 9: 0 mismatches.
+
+### Result for `rem`
+
+| Inputs | 1.12 | 2.0 now | Prototype | 1.12 ÷ prototype |
+|--------|------|---------|-----------|------------------|
+| x 0.5 to 20, y 0.5 to 2 | 9.97 | 60.05 | 9.10 | 1.10 |
+| x 1e3 to 1e6, y 0.5 to 2 | 10.41 | 137.93 | 9.31 | 1.12 |
+| wide magnitudes, random signs | 11.29 | 139.66 | 22.24 | 0.51 |
+
+Target met in the first two rows. Not met in the wide row; the `Float64` `rem`
+option of entry 9 is the next thing to try there.
