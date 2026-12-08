@@ -30,7 +30,8 @@ function inputs(::Type{T}, lo, hi, seed = 1) where {T}
 end
 
 function sumover(f::F, xs) where {F}
-    acc = zero(eltype(xs))
+    # Mixed arithmetic can return a wider type than the inputs.
+    acc = zero(Base.promote_op(f, eltype(xs)))
     @inbounds for x in xs
         acc += f(x)
     end

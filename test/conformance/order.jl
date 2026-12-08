@@ -84,8 +84,13 @@
         property("order/pairs of different widths compare exactly/" * name) do
             all(CONFORMANCE_TYPES) do S
                 ys = ordervalues(S)
-                all((a == y) === refeq(a, y) && (a < y) === reflt(a, y) && (a <= y) === (reflt(a, y) || refeq(a, y)) &&
-                    isequal(a, y) === refisequal(a, y) && isless(a, y) === refisless(a, y) for a in xs for y in ys)
+                all(Iterators.product(xs, ys)) do (a, y)
+                    actual = (a == y, a < y, a <= y, isequal(a, y), isless(a, y))
+                    expected = (refeq(a, y), reflt(a, y), reflt(a, y) || refeq(a, y), refisequal(a, y), refisless(a, y))
+                    actual == expected && return true
+                    @info "Different-width pair comparison failed" T S left = HILO(a) right = HILO(y) actual expected
+                    return false
+                end
             end
         end
         property("order/a machine number no pair of this type holds/" * name) do
