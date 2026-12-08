@@ -59,3 +59,16 @@ jobs:
       - uses: julia-actions/cache@v2
       - run: julia --project=test/gpu32 -e 'using Pkg; Pkg.instantiate()'
       - run: julia --project=test/gpu32 test/gpu32/survey.jl --carrier
+
+  cuda5-overrides:
+    name: CUDA 5 overrides on Julia 1.10 (no GPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - uses: julia-actions/cache@v2
+      - run: julia --project=test/cuda5 -e 'using Pkg; Pkg.develop(path=pwd()); Pkg.instantiate()'
+      - run: julia --project=test/cuda5 test/gpu32/survey.jl --overrides
+      - run: julia --project=test/cuda5 test/gpu32/load_order.jl

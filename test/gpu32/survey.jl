@@ -66,8 +66,13 @@ function device_status(f, argtypes, config)
     source = GPUCompiler.methodinstance(typeof(survey_kernel), input)
     job = GPUCompiler.CompilerJob(source, config)
     ir = try
-        GPUCompiler.compile(:llvm, job) do module_ir, _
-            string(module_ir)
+        GPUCompiler.JuliaContext() do _
+            module_ir, _ = GPUCompiler.compile(:llvm, job)
+            try
+                string(module_ir)
+            finally
+                LLVM.dispose(module_ir)
+            end
         end
     catch err
         (err isa GPUCompiler.InvalidIRError || err isa GPUCompiler.KernelError) || rethrow()
@@ -79,8 +84,13 @@ end
 
 function survey(cases = survey_cases())
     :NVPTX in LLVM.backends() || error("The CUDA survey needs LLVM's NVPTX backend")
-    target = GPUCompiler.PTXCompilerTarget(; cap = v"7.5", ptx = v"7.0")
-    params = CUDA.CUDACore.CUDACompilerParams(; sm = CUDA.CUDACore.SMVersion(v"7.5"), ptx = v"7.0")
+    cap, ptx = v"7.5", v"7.0"
+    target = GPUCompiler.PTXCompilerTarget(; cap, ptx)
+    params = if isdefined(CUDA, :CUDACore)
+        CUDA.CUDACore.CUDACompilerParams(; sm = CUDA.CUDACore.SMVersion(cap), ptx)
+    else
+        CUDA.CUDACompilerParams(; cap, ptx)
+    end
     config = GPUCompiler.CompilerConfig(target, params; kernel = true, validate = true)
     return [name => device_status(f, types, config) for (name, f, types) in cases]
 end
@@ -156,6 +166,8 @@ end
 if abspath(PROGRAM_FILE) == @__FILE__
     if "--carrier" in ARGS
         check_carrier_survey()
+        check_cuda_overrides()
+    elseif "--overrides" in ARGS
         check_cuda_overrides()
     else
         check_survey(; write_status = "--write" in ARGS)
