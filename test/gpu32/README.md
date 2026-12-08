@@ -15,20 +15,24 @@ SM 7.5 without launching kernels.
 GPUCompiler 2.24.0, and LLVM 10.7.0. Regenerate it with `--write` after
 verifying that all changed entries improve.
 
-Run the survey followed by the machine-model probe on a CUDA device.
+Run the machine-model probe and arithmetic tests on a CUDA device.
 
     julia --project=test/gpu32 test/gpu32/runtests.jl
 
 ## Gate 4 carrier evidence
 
-Use the carrier-only compilation check for the Gate 4 device scope.
-The full survey above also tracks legacy host-carrier signatures.
+CI runs the Gate 4 carrier compilation checks without a GPU. It also
+checks that the three CUDA-specific `Double32` methods compile without
+`Float64` and that loading CUDA preserves CPU domain errors. The full
+survey above records the compilation status of additional signatures.
 
     julia --project=test/gpu32 test/gpu32/survey.jl --carrier
 
 The on-device run checks the carrier profile, probes the machine
-model, and compares device words with host words. Run it on the same
-CUDA control used for the ratios below.
+model, and compares device words with host words. Run it on the release
+candidate before release, including the complex `atan` cases. Record the
+commit, GPU, driver, Julia and CUDA versions, and underflow mode. Use the
+same CUDA control for the ratios below.
 
     julia --project=test/gpu32 test/gpu32/runtests.jl
     julia benchmark/studies/gpu32/gate4.jl RELEASE_ENV test/gpu32

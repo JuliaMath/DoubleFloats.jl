@@ -35,6 +35,58 @@
     @test ComplexDF16(1//1, -1//1) === ComplexDF16(Float16(1.0), -Float16(1.0))
 end
 
+@testset "Double16 midpoint inputs" begin
+    midpoint = 1 // Int64(2)^25
+    offset = 3 // Int64(2)^50
+    tiny = nextfloat(Float16(0))
+    for source in (identity, BigFloat), sign in (-1, 1)
+        @test Double16(source(sign * (midpoint - offset))) === Double16(sign * Float16(0))
+        @test Double16(source(sign * midpoint)) === Double16(sign * Float16(0))
+        @test Double16(source(sign * (midpoint + offset))) === Double16(sign * tiny)
+        @test Double16(source(sign * (1 + midpoint + offset))) === Double16(sign * Float16(1), sign * tiny)
+        almost_overflow = source(sign * (65520 - 1 // Int64(2)^39))
+        @test HI(Double16(almost_overflow)) === sign * floatmax(Float16)
+        @test Double16(source(sign * 65520 // 1)) === Double16(sign * Float16(Inf))
+    end
+end
+
+@testset "Float precision" begin
+    for (T, bits, digits) in ((Double16, 22, 6), (Double32, 48, 14), (Double64, 106, 31), (GPUDouble32, 48, 14))
+        @test precision(T) == precision(T(1)) == bits
+        @test precision(T; base = 10) == precision(T(1); base = 10) == digits
+    end
+end
+
+@testset "Double16 with lower ambient precision" begin
+    a, b = setprecision(BigFloat, 256) do
+        (-BigFloat(65520) + big"0x1p-80", -big"0x1p-25" - big"0x1p-90")
+    end
+    setprecision(BigFloat, 32) do
+        @test isfinite(Double16(a))
+        @test HI(Double16(a)) === -floatmax(Float16)
+        @test Double16(b) === Double16(-nextfloat(Float16(0)))
+    end
+end
+
+@testset "Exact BigFloat conversion preserves thread precision" begin
+    x = Double64(1, nextfloat(0.0))
+    expected = setprecision(BigFloat, 1200) do
+        BigFloat(1) + BigFloat(nextfloat(0.0))
+    end
+    before = precision(BigFloat)
+    jobs = map(1:2) do _
+        Threads.@spawn begin
+            exact = true
+            for _ in 1:5000
+                exact &= BigFloat(x) == expected
+            end
+            (exact, precision(BigFloat))
+        end
+    end
+    @test fetch.(jobs) == fill((true, before), 2)
+    @test precision(BigFloat) == before
+end
+
 @testset "Int128" begin
     a = 3503844571120554610950
     @test Int128(Double64(a)) == a

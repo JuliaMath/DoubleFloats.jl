@@ -891,5 +891,7 @@ end
 # two-limb corrections. The exponent cannot take the integer branch.
 @inline _batch_pow_range(x, y) = _batch_bounded(x, 1.1, 1.5) & _batch_bounded(y, 0.2, 0.9)
 @inline _batch_pow(x, y) = _batch_exp(unsafe_double(Float64, mul_pair_core(HILO(y), HILO(_batch_log_table(x)))...))
-routes(::typeof(^), ::Type{Double64}, ::_BatchCall{Double64,Double64}) =
-    _BatchKernel(_batch_pow_range, _batch_pow)
+# On Julia 1.10 use scalar power to preserve the result's low word.
+@static if VERSION >= v"1.11"
+    routes(::typeof(^), ::Type{Double64}, ::_BatchCall{Double64,Double64}) = _BatchKernel(_batch_pow_range, _batch_pow)
+end

@@ -27,3 +27,11 @@ Base.round(::Type{I}, x::DoubleFloat) where {I<:Integer} = _toint(I, round(x, Ro
 Base.round(::Type{I}, x::DoubleFloat, r::RoundingMode) where {I<:Integer} = _toint(I, round(x, r))
 @inline _toint(::Type{I}, x::DoubleFloat) where {I<:Integer} = I(x)
 @inline _toint(::Type{Integer}, x::DoubleFloat) = Int(x)
+
+# Julia 1.10 defines Bool-specific methods for AbstractFloat.
+@static if VERSION < v"1.11"
+    Base.floor(::Type{Bool}, x::DoubleFloat) = Bool(floor(x))
+    Base.ceil(::Type{Bool}, x::DoubleFloat) = Bool(ceil(x))
+    Base.trunc(::Type{Bool}, x::DoubleFloat) = Bool(trunc(x))
+    Base.round(::Type{Bool}, x::DoubleFloat) = Bool(round(x, RoundNearest))
+end

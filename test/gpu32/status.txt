@@ -54,7 +54,7 @@ abs2(Double32)	native
 acos(Complex{Double32})	does not compile
 acos(Double32)	does not compile
 acos(GPUDouble32)	native
-acosh(Double32)	uses Float64
+acosh(Double32)	native
 acosh(GPUDouble32)	native
 acot(Double32)	does not compile
 acot(GPUDouble32)	native
@@ -66,14 +66,15 @@ acsch(Double32)	uses Float64
 acsch(GPUDouble32)	native
 asec(Double32)	does not compile
 asec(GPUDouble32)	native
-asech(Double32)	uses Float64
+asech(Double32)	native
 asech(GPUDouble32)	native
 asin(Complex{Double32})	does not compile
 asin(Double32)	does not compile
 asin(GPUDouble32)	native
 asinh(Double32)	uses Float64
 asinh(GPUDouble32)	native
-atan(Complex{Double32})	uses Float64
+atan(Complex{Double32})	native
+atan(Complex{GPUDouble32})	native
 atan(Double32)	uses Float64
 atan(Double32,Double32)	does not compile
 atan(GPUDouble32)	native
@@ -96,7 +97,7 @@ cos(GPUDouble32)	native
 cosh(Complex{Double32})	does not compile
 cosh(Double32)	does not compile
 cosh(GPUDouble32)	native
-cospi(Double32)	does not compile
+cospi(Double32)	uses Float64
 cospi(GPUDouble32)	native
 cot(Double32)	does not compile
 cot(GPUDouble32)	native
@@ -183,7 +184,7 @@ sincospi(GPUDouble32)	native
 sinh(Complex{Double32})	does not compile
 sinh(Double32)	does not compile
 sinh(GPUDouble32)	native
-sinpi(Double32)	does not compile
+sinpi(Double32)	uses Float64
 sinpi(GPUDouble32)	native
 sqrt(Complex{Double32})	uses Float64
 sqrt(Double32)	native
@@ -195,7 +196,7 @@ tan(GPUDouble32)	native
 tanh(Complex{Double32})	does not compile
 tanh(Double32)	does not compile
 tanh(GPUDouble32)	native
-tanpi(Double32)	does not compile
+tanpi(Double32)	uses Float64
 tanpi(GPUDouble32)	native
 trunc(Double32)	native
 trunc(Int32,Double32)	uses Float64

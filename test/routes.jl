@@ -18,6 +18,11 @@ const TOY_ROUTES = (
 const TOY_BATCH = (Route("small", _BatchKernel(x -> abs(HI(x)) <= 1, abs),
     (-1.0, 1.0), (-1.0, 1.0), exact, forward, 0.0, true, "", "absolute value"),)
 
+@testset "Available Double64 batch power routes" begin
+    names = map(r -> r.name, routes(^, Double64, Batch()))
+    @test names == (VERSION < v"1.11" ? ("fifth power",) : ("positive real power", "fifth power"))
+end
+
 toy(x::Double64) = evaluate(routes(toy, Double64), x)
 DoubleFloats.routes(::typeof(toy), ::Type{Double64}) = TOY_ROUTES
 DoubleFloats.routes(::typeof(toy), ::Type{Double64}, ::Batch) = TOY_BATCH

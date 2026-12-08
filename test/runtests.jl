@@ -38,6 +38,13 @@ include("unit/modrem.jl")
 include("unit/functions.jl")
 include("unit/trigpi.jl")
 
+include("gpu32/complex_atan.jl")
+@testset "Complex GPUDouble32 atan" begin
+    cases = GPUComplexAtanTests.atan_cases()
+    GPUComplexAtanTests.check_atan(cases, atan.(cases))
+    GPUComplexAtanTests.check_atan_flush(cases)
+end
+
 module RealPowerTests
 include("gpu32/power.jl")
 assess_power(2_000)

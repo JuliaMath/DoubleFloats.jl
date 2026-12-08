@@ -2,7 +2,7 @@
 
 ## 2.0.0 (in development)
 
-Requires Julia 1.12.
+Requires Julia 1.10.
 
 See the [upgrade guide](docs/src/upgrade.md) for tested migration examples
 and the [device manual](docs/src/device.md) for `GPUDouble32` usage and
@@ -18,6 +18,11 @@ recorded backend support.
   when the hypotenuse is nonzero.
 - `GPUDouble32` real powers use a scaled three-word logarithm and
   exponential on Float32 words.
+- CUDA kernels can call `acosh(::Double32)`, `asech(::Double32)`, and
+  `atan(::Complex{Double32})` using the Float32-word device methods.
+  These calls preserve their result types. See the
+  [device manual](docs/src/device.md#existing-double32-calls-on-cuda)
+  for the domain behavior.
 - Load `GenericLinearAlgebra` and `GenericSchur` for Schur-based matrix
   operations. Load `SpecialFunctions` for the Bessel, elliptic, gamma,
   and error functions.

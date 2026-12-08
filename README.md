@@ -12,7 +12,7 @@ complex counterparts, and the Float32-only device type `GPUDouble32`.
 
 ## Installation
 
-DoubleFloats 2.0 requires Julia 1.12 or later.
+DoubleFloats 2.0 requires Julia 1.10 or later.
 
 ```julia
 using Pkg
@@ -39,6 +39,10 @@ literal `0.2`. Use the string literal above when you intend the decimal value.
   scalar calculations, vector batches, and matrix functions.
 - [Choosing and checking precision](https://juliamath.github.io/DoubleFloats.jl/dev/appropriate/)
   for a worked accuracy check with a higher-precision reference.
+- [Computing on devices](docs/src/device.md) for supported CUDA calls
+  and two-word GPU arithmetic.
+- [Upgrading from DoubleFloats 1.13](docs/src/upgrade.md) for changes to
+  the package API and optional dependencies.
 - [Accuracy measurements](https://juliamath.github.io/DoubleFloats.jl/dev/accuracy_report/)
   and [benchmark results](https://juliamath.github.io/DoubleFloats.jl/dev/benchmark_report/)
   for the tested functions and input ranges.

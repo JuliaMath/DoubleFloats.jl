@@ -1,14 +1,14 @@
 # User Guide
 
-Start with [Construct values](construction.md) if you are preparing inputs.
-This guide moves from operations on one value to elementwise operations
-on vectors and functions of whole matrices.
+Prepare inputs at the precision you want to use in the calculation.
+[Construct values](construction.md)
 
 ## Scalar calculations
 
-Use ordinary Julia arithmetic and functions with the extended types.
-[Scalar operations](capabilities.md) summarizes available operations and
-[Special Functions](special.md) covers Bessel, gamma, and other functions.
+Use Julia's usual arithmetic and function calls. For small `x`,
+`log1p(x)` computes `log(1 + x)` and `expm1(x)` computes `exp(x) - 1`
+while retaining the small correction. [Scalar operations](capabilities.md) ·
+[Special Functions](special.md)
 
 ```@example scalar_functions
 using DoubleFloats
@@ -18,39 +18,19 @@ println("log1p(x) = ", string(log1p(x)))
 println("expm1(x) = ", string(expm1(x)))
 ```
 
-Use [`log1p(x)`](glossary.md#glossary-offset-functions) for [`log(1 + x)`](glossary.md#glossary-exp-log) and [`expm1(x)`](glossary.md#glossary-offset-functions) for `exp(x) - 1`
-when [`x`](glossary.md#glossary-function-notation) is small. These scalar functions avoid rounding away the
-small difference in the intermediate result. For a worked validation,
-see [Choosing and checking precision](appropriate.md).
-
-For `Double64`, `exp` [overflows](glossary.md#glossary-overflow) near an input of 709.78 and rounds
-to zero near −745.13. The exponential kernels account for [subnormal](glossary.md#glossary-subnormal)
-rounding. Near a [rounding midpoint](glossary.md#glossary-rounding) they may use a higher-precision
-[fallback](glossary.md#glossary-kernel). A `Double32` result can have a subnormal low component
-even when its high component is normal. The
-[Accuracy Report](accuracy_report.md) shows when this absolute
-rounding step dominates the [relative working-precision score](glossary.md#glossary-working-unit).
-See the [Technical Guide](technicalguide.md#Elementary-function-algorithms)
-for details and the [Benchmark Report](benchmark_report.md) for timings.
-
-For supported operations, `DoubleFloats.route(f, x)` identifies the
-declared scalar path for a particular input. `DoubleFloats.guarantee(f, T)`
-reports the scalar accuracy contract. See the
-[Technical Guide](technicalguide.md#Inspect-a-route) for how to read it.
+Compare small results with a higher-precision reference and use the route
+queries to check the scope of a function's accuracy guarantee.
+[Choosing and checking precision](appropriate.md) ·
+[Inspect a route](technicalguide.md#Inspect-a-route)
 
 ## Elementwise operations on vectors
 
-Ordinary [Julia broadcasting](glossary.md#glossary-broadcast) applies a [scalar function](glossary.md#glossary-scalar-vector-matrix) to each element.
-Use [`y = sin.(x)`](glossary.md#glossary-broadcast) to [allocate](glossary.md#glossary-allocation) a result, or [`y .= sin.(x)`](glossary.md#glossary-broadcast) to write into
-an existing array. For [vector batches](glossary.md#glossary-batch) try `DoubleFloats.simdmap!`, which
-reuses a [destination](glossary.md#glossary-destination) and can use [specialized kernels](glossary.md#glossary-kernel). It returns the
-destination.
-
-Call `DoubleFloats.simdmap` when the batch should allocate its destination.
-Use `DoubleFloats.route(f, x)` to inspect which batch kernels admit a
-unary input vector.
-
-See the [API reference](api.md) for batch and route signatures.
+Broadcasting applies the scalar function to each element. Use
+`y = sin.(x)` to allocate a result or `y .= sin.(x)` to reuse an array.
+For vector batches, `DoubleFloats.simdmap!` returns the supplied
+destination and can use specialized kernels. `DoubleFloats.simdmap`
+allocates its destination. For a unary batch, use
+`DoubleFloats.route(f, x)` to inspect kernel eligibility. [API reference](api.md)
 
 ### Evaluate a batch of angles
 
@@ -77,9 +57,8 @@ println("Processed ", length(angles), " angles")
 
 ### Inputs, outputs, and execution order
 
-The batch API takes one or two input vectors. Power also accepts a
-single scalar exponent for the whole batch. With `angles` and `pairs`
-from above, related calls include these.
+The batch API takes one or two input vectors. Power also accepts one
+scalar exponent for the whole batch.
 
 ```@example evaluate_angles
 values = similar(angles)
@@ -91,22 +70,21 @@ DoubleFloats.simdmap!(hypot, values, angles, other)
 nothing
 ```
 
-Every vector must have the same [axes](glossary.md#glossary-axes) (valid indices) as the destination.
-A mismatch throws `DimensionMismatch` before any writes. The operation
-uses elementwise indexing without broadcast expansion. Assignment uses the destination's
-usual conversion rules. For example, a [`cis`](glossary.md#glossary-paired-trig) call on a real [NaN](glossary.md#glossary-nan) produces
-a real NaN, which is then converted if the destination holds complex values.
-[Overlapping inputs](glossary.md#glossary-aliasing), including exact in-place and shifted overlaps, are
-read from their values at entry. [Snapshots](glossary.md#glossary-aliasing) can
-allocate. Custom vector storage also uses snapshots when overlap cannot be
-ruled out.
+All input vectors must have the same axes as the destination. An axes
+mismatch throws `DimensionMismatch` before any writes. The batch uses
+elementwise indexing and the destination's usual conversion rules. For
+example, `cis` on a real NaN produces a real NaN, which assignment
+converts if the destination holds complex values. [Axes and indices](glossary.md#glossary-axes)
 
-By default the operation is [serial](glossary.md#glossary-threading). If a scalar call or assignment throws,
-earlier elements have been written and later elements keep their original
-values. [Dense, disjoint](glossary.md#glossary-dense-storage) `Double64`, `ComplexDF64`, and `Double32` vectors
-can use [SIMD](glossary.md#glossary-simd) for supported operations and input ranges. For example,
-dense `Double32` input with angles between 0.125 and 0.5 radians can use
-a native `tan` kernel.
+Exact in-place and shifted overlaps both read the input values at entry.
+The implementation can allocate snapshots for overlapping inputs or
+custom storage where overlap is uncertain. [Aliasing and snapshots](glossary.md#glossary-aliasing)
+
+By default, the operation runs serially. If a scalar call or assignment
+throws, earlier elements have been written and later elements keep
+their original values. Dense, disjoint `Double64`, `ComplexDF64`, and
+`Double32` vectors can use SIMD for supported inputs. For example, the
+`Double32` angles below qualify for a native `tan` kernel.
 
 ```julia
 angles32 = Double32.(range(0.125, 0.5; length=4096))
@@ -130,15 +108,8 @@ and measured performance.
 
 ## Work with matrices
 
-Load `LinearAlgebra` for standard operations such as `norm` and
-[matrix factorizations](glossary.md#glossary-factorization). Load
-`GenericLinearAlgebra` and `GenericSchur` for the extension-backed
-eigenvalue and Schur methods. Use [`A \ b`](glossary.md#glossary-linear-system) to solve a system and `A * B`
-for matrix multiplication.
-
-A dot changes the operation. [`exp.(A)`](glossary.md#glossary-broadcast) applies the scalar exponential
-to each entry, while `exp(A)` computes the exponential of the matrix
-using matrix algebra. For example, `exp.(A)` replaces every zero entry
-with one, while the [matrix exponential](glossary.md#glossary-matrix-function) of a [triangular matrix](glossary.md#glossary-triangular) retains
-its triangular structure. See [Linear Algebra](linearalgebra.md) for a
-worked example and the supported function families.
+Use `A \ b` to solve a system and `A * B` for matrix multiplication.
+On a triangular matrix, `exp(A)` preserves triangular structure.
+`exp.(A)` applies the scalar exponential to every entry, including
+zeros. The linear algebra guide covers package imports, function
+domains, and worked examples. [Linear Algebra](linearalgebra.md)

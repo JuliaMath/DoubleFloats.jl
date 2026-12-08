@@ -2,6 +2,47 @@ module CUDAElementaryTests
 
 using CUDA, DoubleFloats, Test
 
+include("complex_atan.jl")
+
+@testset "Double32 CUDA overrides preserve storage types" begin
+    offset = eps(1.0f0) / 8.0f0
+    near_one = (Double32(1.0f0, -offset), Double32(1.0f0, offset))
+    for (f, input) in (
+        (acosh, (0.0f0, 1.0f0, 2.0f0, Inf32, NaN32)),
+        (asech, (-1.0f0, -0.0f0, 0.5f0, 1.0f0, 2.0f0, nextfloat(0.0f0), Inf32, NaN32)),
+    )
+        x = Double32[input..., near_one...]
+        out = Array(f.(CuArray(x)))
+        @test eltype(out) === Double32
+        @test isnan(first(out))
+        @test isequal(HILO.(out), HILO.(Double32.(f.(GPUDouble32.(x)))))
+    end
+
+    function write_domain_results!(out)
+        @inbounds out[1] = acosh(Double32(0.0f0))
+        @inbounds out[2] = asech(Double32(-1.0f0))
+        return nothing
+    end
+    domain_results = CuArray{Double32}(undef, 2)
+    @cuda write_domain_results!(domain_results)
+    @test all(isnan, Array(domain_results))
+
+    cases = GPUComplexAtanTests.atan_cases()
+    x = [complex(Double32(real(z)), Double32(imag(z))) for z in cases]
+    out = Array(atan.(CuArray(x)))
+    words(w) = (HILO(real(w)), HILO(imag(w)))
+    @test eltype(out) === Complex{Double32}
+    @test isequal(words.(out), words.(atan.(cases)))
+end
+
+@testset "Complex GPUDouble32 atan on CUDA" begin
+    cases = GPUComplexAtanTests.atan_cases()
+    out = Array(atan.(CuArray(cases)))
+    words(w) = (HILO(real(w)), HILO(imag(w)))
+    @test isequal(words.(out), words.(atan.(cases)))
+    GPUComplexAtanTests.check_atan(cases, out)
+end
+
 @testset "Float32 elementary reciprocal boundaries on CUDA" begin
     T = GPUDouble32
     witness = T(reinterpret(Float32, 0x3c23d70a), reinterpret(Float32, 0x2f000000))

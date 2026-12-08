@@ -16,15 +16,15 @@ println(string(x))
 showtyped(x)
 ```
 
-These helpers also accept the complex counterparts. For exact access to
-the stored components of a real value, use [`HILO(x)`](glossary.md#glossary-components). For a complex value,
-apply `HILO` to its [real and imaginary parts](glossary.md#glossary-complex) separately.
+These helpers also accept complex values. To retrieve the stored words,
+use `HILO(x)` on a real value or apply it separately to the real and
+imaginary parts of a complex value. [High and low components](glossary.md#glossary-components)
 
 ## Read numeric text
 
-Use `Double64(text)` or [`parse(Double64, text)`](glossary.md#glossary-construction) for a decimal number.
-Use `ComplexDF64(text)` for complex numeric text. The text passed to
-`parse` is a [numeric literal](glossary.md#glossary-construction). `stringtyped` instead returns Julia
+Use `Double64(text)` or `parse(Double64, text)` for a decimal number and
+`ComplexDF64(text)` for complex numeric text. For exchange, feed the
+numeric text from `string(x)` to the parser. `stringtyped(x)` returns
 constructor syntax for inspection.
 
 ```@example parse_value

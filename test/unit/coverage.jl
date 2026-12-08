@@ -206,3 +206,35 @@ end
     # @test_broken count(a .== zero(T)) > 0
 end
 =#
+@testset "Float stepping at boundaries" begin
+    for (T, F) in ((Double16, Float16), (Double32, Float32), (Double64, Float64))
+        @test nextfloat(T(-Inf)) === -floatmax(T)
+        @test prevfloat(T(Inf), 1) === floatmax(T)
+        @test nextfloat(T(-Inf), 1) === -floatmax(T)
+        @test nextfloat(T(Inf), -1) === floatmax(T)
+        @test nextfloat(T(Inf), typemax(Int)) === T(Inf)
+        @test nextfloat(T(-Inf), typemin(Int)) === T(-Inf)
+        low = eps(F) / F(8)
+        cases = (
+            T(-Inf),
+            T(Inf),
+            T(-0.0),
+            T(0),
+            T(1),
+            T(1, prevfloat(low)),
+            T(1, -nextfloat(low)),
+            T(1, -nextfloat(zero(F))),
+        )
+        for x in cases, n in (0, 1, 2, 5, 33), step in (nextfloat, prevfloat)
+            y = x
+            for _ in 1:n
+                y = step(y)
+            end
+            @test step(x, n) === y
+            opposite = step === nextfloat ? prevfloat : nextfloat
+            @test opposite(x, -n) === y
+        end
+    end
+    x = Double64(1.0, 0x1p-55)
+    @test HILO(nextfloat(x, 1_000_000)) === (1.0, nextfloat(LO(x), 1_000_000))
+end

@@ -1,4 +1,8 @@
-Base._precision_with_base_2(::Type{DoubleFloat{F}}) where {F<:IEEEFloat} = 2 * precision(F)
+@static if isdefined(Base, :_precision_with_base_2)
+    Base._precision_with_base_2(::Type{DoubleFloat{F}}) where {F<:IEEEFloat} = 2 * precision(F)
+else
+    Base._precision(::Type{DoubleFloat{F}}) where {F<:IEEEFloat} = 2 * precision(F)
+end
 Base.precision(::DoubleFloat{F}) where {F<:IEEEFloat} = 2 * precision(F)
 
 """
@@ -123,7 +127,7 @@ end
 @inline function Base.nextfloat(x::DoubleFloat{T}) where {T<:IEEEFloat}
     if !isfinite(x)
         isnan(x) && return x
-        signbit(x) ? floatmin(DoubleFloat{T}) : x
+        signbit(x) ? -floatmax(DoubleFloat{T}) : x
     elseif !iszero(LO(x))
         DoubleFloat{T}(HI(x)) + nextfloat(LO(x))
     else
@@ -142,22 +146,57 @@ end
     end
 end
 
-function Base.nextfloat(x::DoubleFloat{T}, n::Int) where {T<:IEEEFloat}
-    (iszero(n) || !isfinite(x)) && return x
-    if !iszero(LO(x))
-        x + n*ulp(LO(x))
-    else
-        _step_pair(HI(x), n * ulp(ulp(HI(x))))
-    end
+Base.nextfloat(x::DoubleFloat, n::Int) = _step_many(x, n, true)
+Base.prevfloat(x::DoubleFloat, n::Int) = _step_many(x, n, false)
+
+@inline function _step_low_word(hi, lo, n)
+    w = nextfloat(lo, n)
+    # A zero low word starts on the nominal pair grid. Leave that step
+    # to the single-step method, as well as any change of high word.
+    return !iszero(w) && signbit(w) == signbit(lo) && hi + w === hi ? w : lo
 end
 
-function Base.prevfloat(x::DoubleFloat{T}, n::Int) where {T<:IEEEFloat}
-    (iszero(n) || !isfinite(x)) && return x
-    if !iszero(LO(x))
-        x - n*ulp(LO(x))
-    else
-        _step_pair(HI(x), -(n * ulp(ulp(HI(x)))))
+function _step_many(x::DoubleFloat, n::Int, forward::Bool)
+    iszero(n) && return x
+    forward = n > 0 ? forward : !forward
+    step = forward ? nextfloat : prevfloat
+    remaining = n > 0 ? UInt(n) : UInt(-(n + 1)) + one(UInt)
+    while remaining > 1 && isfinite(x)
+        hi, lo = HILO(x)
+        if !iszero(lo)
+            count = Int(min(remaining, UInt(typemax(Int))))
+            w = _step_low_word(hi, lo, forward ? count : -count)
+            if w == lo
+                # Jump to the last step that preserves this high word
+                # and stays on the same side of a zero low word.
+                left, right = 0, count - 1
+                while left < right
+                    mid = left + (right - left) ÷ 2 + 1
+                    if _step_low_word(hi, lo, forward ? mid : -mid) == lo
+                        right = mid - 1
+                    else
+                        left = mid
+                    end
+                end
+                count = left
+                w = _step_low_word(hi, lo, forward ? count : -count)
+            end
+            if count > 0
+                x = unsafe_double(typeof(hi), hi, w)
+                remaining -= UInt(count)
+                continue
+            end
+        end
+        x = step(x)
+        remaining -= one(UInt)
     end
+    if !iszero(remaining)
+        y = step(x)
+        # A single step can leave the starting infinity. An infinity
+        # reached by stepping away from finite values is absorbing.
+        return remaining == 1 || y === x ? y : _step_many(y, Int(remaining - one(UInt)), forward)
+    end
+    return x
 end
 
 @inline function intpart(x::Tuple{T,T}) where {T<:AbstractFloat}

@@ -16,6 +16,9 @@
         @test Core.eval(@__MODULE__, lowered) == expected
     end
     for name in (:⊕, :⊖, :⊗, :⊘)
-        @test Base.ispublic(DoubleFloats, name) && !Base.isexported(DoubleFloats, name)
+        @test isdefined(DoubleFloats, name) && !Base.isexported(DoubleFloats, name)
+        @static if isdefined(Base, :ispublic)
+            @test Base.ispublic(DoubleFloats, name)
+        end
     end
 end

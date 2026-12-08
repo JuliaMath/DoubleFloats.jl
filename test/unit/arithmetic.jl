@@ -32,6 +32,14 @@
     @test DoubleFloats.:(⊘)(x, y) == (Double64(x) / Double64(y))
 end
 
+@testset "rounding to Bool" begin
+    @test floor(Bool, Double64(1.75)) === true
+    @test ceil(Bool, Double64(0.25)) === true
+    @test trunc(Bool, Double64(-0.75)) === false
+    @test round(Bool, Double64(0.5)) === false
+    @test_throws InexactError floor(Bool, Double64(2.5))
+end
+
 @testset "div,rem,.." begin
     a = 17.0
     b = 5.0

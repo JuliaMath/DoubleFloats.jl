@@ -9,6 +9,23 @@ using TOML
 
 include("golden/subjects.jl")
 
+# These four cases use LinearAlgebra's generic matrix kernels. Their low
+# words vary on Julia 1.10, so check their accuracy against BigFloat there.
+const MATRIX_ACCURACY_KEYS = ("matmul5/Double32", "matmul8/Double32", "matexp5/Double32", "matexp8/Double32")
+
+function matrix_reference(args)
+    A = BigFloat.(first(args))
+    length(args) == 2 && return A * BigFloat.(last(args))
+    term = Matrix{BigFloat}(I, size(A))
+    result = copy(term)
+    # The golden inputs are small enough for this direct Taylor series.
+    for k in 1:100
+        term = (term * A) ./ k
+        result += term
+    end
+    return result
+end
+
 @testset "golden corpus" begin
     expected = TOML.parsefile(joinpath(@__DIR__, "golden", "corpus.toml"))
     actual = golden()
@@ -16,6 +33,7 @@ include("golden/subjects.jl")
     different = String[]
     for key in sort!(collect(keys(expected)))
         haskey(actual, key) || continue
+        VERSION < v"1.11" && key in MATRIX_ACCURACY_KEYS && continue
         if actual[key] != expected[key]
             blocks = findall(
                 i -> get(actual[key], i, "") != get(expected[key], i, ""),
@@ -26,4 +44,16 @@ include("golden/subjects.jl")
     end
     isempty(different) || println("golden corpus differs:\n  ", join(different, "\n  "))
     @test isempty(different)
+
+    if VERSION < v"1.11"
+        setprecision(BigFloat, 256) do
+            for subject in matrixsubjects!(Subject[], Double32, "Double32")
+                @testset "$(subject.key) accuracy" begin
+                    reference = vec(matrix_reference(only(subject.arguments)))
+                    output = BigFloat.(subject.results())
+                    @test maximum(abs, output - reference) <= big"0x1p-44" * maximum(abs, reference)
+                end
+            end
+        end
+    end
 end

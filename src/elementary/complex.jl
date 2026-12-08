@@ -841,11 +841,26 @@ end
     return combined, combined - high == low
 end
 
+@static if VERSION < v"1.12"
+    const _COMPLEX_BIG_PRECISION_LOCK = ReentrantLock()
+
+    # Base's complex MPFR operations allocate at the current precision.
+    # Protect these package fallbacks from one another on older Julia,
+    # where that setting is process-wide.
+    function _with_complex_big_precision(f, p)
+        return lock(_COMPLEX_BIG_PRECISION_LOCK) do
+            setprecision(f, BigFloat, p)
+        end
+    end
+else
+    _with_complex_big_precision(f, p) = setprecision(f, BigFloat, p)
+end
+
 @noinline function _complex_big(f, x::Complex{T}) where {T<:DoubleFloat}
     a, b = reim(x)
     p = max(256, _exact_precision(a) + 64, _exact_precision(b) + 64)
-    return setprecision(BigFloat, p) do
-        result = f(complex(BigFloat(a), BigFloat(b)))
+    return _with_complex_big_precision(p) do
+        result = f(complex(_exactbig(a, p), _exactbig(b, p)))
         complex(T(real(result)), T(imag(result)))
     end
 end
@@ -880,11 +895,18 @@ const _COMPLEX_WIDE_HALF = (log, sin, tan, tanh)
 
 @inline function _complex_routes(f, ::Type{T}) where {T<:DoubleFloat}
     band = (-0.75, 0.75)
-    scalar_band = f in (csch, coth) && T === Double64 ? (-5.0, 5.0) : band
+    scalar_band = (f === csch || f === coth) && T === Double64 ? (-5.0, 5.0) : band
     scalar = _host_elementary_route("scalar complex kernel", Returns(true), _ComplexScalar(f), (-Inf, Inf), scalar_band)
-    if f in _COMPLEX_WIDE || (T !== Double64 && f === atan) || (T === Double16 && f in _COMPLEX_WIDE_HALF)
-        wide = _host_elementary_route("wide principal complex kernel", x -> _complex_wide_admits(f, x),
-            _ComplexWide(f), (-Inf, Inf), band)
+    if any(g -> f === g, _COMPLEX_WIDE) ||
+       (T !== Double64 && f === atan) ||
+       (T === Double16 && any(g -> f === g, _COMPLEX_WIDE_HALF))
+        wide = _host_elementary_route(
+            "wide principal complex kernel",
+            x -> _complex_wide_admits(f, x),
+            _ComplexWide(f),
+            (-Inf, Inf),
+            band,
+        )
         return wide, scalar
     end
     return (scalar,)

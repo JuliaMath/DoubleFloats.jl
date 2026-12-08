@@ -6,11 +6,14 @@ using DoubleFloats, InteractiveUtils, Test
 # Julia argument's type annotation. Record operands separately from results.
 const LLVM_VALUE = r"%(?:\"[^\"]*\"|[-a-zA-Z$._0-9]+)"
 const LLVM_RESULT = r"^\s*(%(?:\"[^\"]*\"|[-a-zA-Z$._0-9]+))\s*=\s*(.*)$"
+const LLVM_HALF_EXTENSION = r"^fpext (?:half .+ to float|<\d+ x half> .+ to <\d+ x float>)$"
+const LLVM_FLOAT_PRODUCT = r"^fmul contract (?:float|<\d+ x float>) %"
 
 function contractible_products(ir)
     products = Pair{String,String}[]
     uses = Dict{String,Vector{String}}()
     half_extensions = Set{String}()
+    half_lane_zero = Set{String}()
     for line in eachline(IOBuffer(ir))
         instruction = strip(line)
         (isempty(instruction) || startswith(instruction, ';') || startswith(instruction, "define ")) && continue
@@ -18,15 +21,28 @@ function contractible_products(ir)
         rhs = isnothing(assignment) ? instruction : assignment.captures[2]
         opcode = first(split(rhs; limit = 2))
         operands = unique(m.match for m in eachmatch(LLVM_VALUE, rhs))
-        if startswith(rhs, "fpext half ") && endswith(rhs, " to float") && !isnothing(assignment)
+        if occursin(LLVM_HALF_EXTENSION, rhs) && !isnothing(assignment)
+            push!(half_extensions, assignment.captures[1])
+        elseif occursin(r"^insertelement <\d+ x float> (?:poison|undef), float %.+, i\d+ 0$", rhs) &&
+               length(operands) == 1 &&
+               only(operands) in half_extensions &&
+               !isnothing(assignment)
+            push!(half_lane_zero, assignment.captures[1])
+        elseif occursin(
+                   r"^shufflevector <\d+ x float> %.+, <\d+ x float> (?:poison|undef), <\d+ x i32> zeroinitializer$",
+                   rhs,
+               ) &&
+               length(operands) == 1 &&
+               only(operands) in half_lane_zero &&
+               !isnothing(assignment)
             push!(half_extensions, assignment.captures[1])
         end
         if opcode == "fmul" && !isnothing(assignment)
-            # Julia 1.12 lowers Float16 fma without native half FMA to
+            # Julia can lower Float16 fma without native half FMA to
             # contract-marked Float32 arithmetic. A product of two promoted
             # half words is exact in Float32, so fusing it discards no bit.
-            exact_half_product = startswith(rhs, "fmul contract float %") &&
-                occursin(", %", rhs) && all(in(half_extensions), operands)
+            exact_half_product =
+                occursin(LLVM_FLOAT_PRODUCT, rhs) && occursin(", %", rhs) && all(in(half_extensions), operands)
             exact_half_product || push!(products, assignment.captures[1] => instruction)
         end
         for operand in operands
@@ -68,6 +84,17 @@ end
           ret float %15
         """
         @test contractible_products(ir) == ["%1 = fmul float %x, %y", "%10 = fmul float %x, %z"]
+        vector_ir = """
+          %a = fpext half %x to float
+          %b = fpext <2 x half> %y to <2 x float>
+          %c = insertelement <2 x float> poison, float %a, i64 0
+          %d = shufflevector <2 x float> %c, <2 x float> poison, <2 x i32> zeroinitializer
+          %p = fmul contract <2 x float> %d, %b
+          %q = fadd contract <2 x float> %p, %z
+          %r = fmul contract <2 x float> %d, %z
+          %s = fadd contract <2 x float> %r, %b
+        """
+        @test contractible_products(vector_ir) == ["%r = fmul contract <2 x float> %d, %z"]
         @test !isempty(contractible_products(optimized_ir((x, y, z) -> x * y + z, Tuple{Float32,Float32,Float32})))
         @test isempty(contractible_products(optimized_ir(fma, Tuple{Float32,Float32,Float32})))
         @test isempty(contractible_products(optimized_ir(fma, Tuple{Float16,Float16,Float16})))

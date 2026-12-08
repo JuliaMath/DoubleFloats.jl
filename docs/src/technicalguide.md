@@ -1,9 +1,7 @@
 # Technical Guide
 
-The guide starts with the two-word representation and arithmetic,
-then follows that arithmetic into scalar functions, vector evaluation,
-and linear algebra. See [Adding New Functions](addingfunctions.md) for
-guidance on extending the package.
+See the contributor guide for guidance on adding routes, tests, and
+benchmarks for new operations. [Adding New Functions](addingfunctions.md)
 
 ## Number representation and arithmetic
 
@@ -19,30 +17,22 @@ has the nearest underlying word as its high component.
 \qquad \mathrm{hi} = \operatorname{RN}_{T}(\mathrm{value}).
 ```
 
-`hi` is the value rounded to `T`; `lo` is the leading part of the
-[rounding](glossary.md#glossary-rounding) error.  For [`Double64`](glossary.md#glossary-doublefloat) this gives a nominal 106-bit [significand](glossary.md#glossary-significand)
-(2 × 53), about 32 decimal digits. The reports use [`2^-104`](glossary.md#glossary-working-unit) as a
-relative working-precision unit. See
-[Representation and precision](characteristics.md) for the supported types.
-
-Two structural consequences matter throughout the package:
-
-- The underlying word sets the scale of the exponent range.
-- The storage lattice limits precision near underflow. The
-  [precision floors](characteristics.md#Precision-near-underflow) give
-  the limits for gradual and flushed underflow.
+`hi` is the sum rounded to `T` and `lo` is the represented sum minus
+`hi`. The underlying word sets the exponent scale. Near underflow,
+spacing limits the bits a low word can
+retain. For `Double64`, the nominal precision is 106 bits and the
+accuracy reports use `2^-104` as the relative working unit.
+[Representation and precision](characteristics.md)
 
 ### Error-free transformations
 
-Scalar arithmetic uses building blocks from `src/eft/errorfree.jl`.
-Their error-free identities assume finite inputs and representable
-intermediate results and residuals.
-
-- [`two_sum(a, b)`](glossary.md#glossary-error-free) / `two_hilo_sum(a, b)`: `hi + lo == a + b` exactly.
-- [`two_prod(a, b)`](glossary.md#glossary-error-free): `hi + lo == a * b` exactly, using [`fma`](glossary.md#glossary-fma).
-- Division and square root use these plus one [Newton-like correction](glossary.md#glossary-newton)
-  (`src/arith/`) to recover low bits. Operations returning one
-  DoubleFloat can still round.
+Scalar arithmetic uses `two_sum` and `two_hilo_sum` for sums and
+`two_prod` with `fma` for products. These transformations return the
+rounded word and its residual when the inputs are finite and the
+intermediates and residuals are representable. Division and square
+root also use a Newton-like correction to recover low bits. A result
+stored as a single DoubleFloat can still round.
+[Error-free transformations](glossary.md#glossary-error-free)
 
 A zero low word describes the input pair. The output can still need a
 low word, as happens when taking the [reciprocal](glossary.md#glossary-reciprocal) of `Double64(3.0)`.
@@ -61,8 +51,9 @@ The [guarded](glossary.md#glossary-kernel) Double64 paths
 are described [below](#Faster-Double64-elementary-kernels). The other
 exponential paths use either the 16-entry base-2 table or a reduction
 with three squarings. Arguments safely past the zero-rounding
-threshold skip the polynomial. For subnormal output, both components
-determine the nearest point on the underlying grid. Directed
+threshold skip the polynomial. For `Double64`, `exp` overflows near
+709.78 and rounds to zero near −745.13. For subnormal output, both
+components determine the nearest point on the underlying grid. Directed
 [MPFR](glossary.md#glossary-bigfloat) bounds refine a rounding decision
 near a midpoint. Ordinary `Double32 exp` uses the guarded Float64 route
 when it can represent the input exactly. Its fallback preserves the
@@ -73,8 +64,9 @@ Outside the guarded Double64 log ranges, the 32-center table path
 rescales tiny inputs and checks both source and destination exponent
 fields before shifting the low component. `log10` also uses this
 base-2 kernel and converts its result to base ten.
-The [Accuracy Report](accuracy_report.md) presents ordinary error and
-[lattice rounding](glossary.md#glossary-rounding-grid) separately.
+A pair can have a subnormal low word with a normal high word. When
+word spacing dominates the relative error, assess rounding against the
+available grid. [Accuracy Report](accuracy_report.md)
 
 #### Cube root and fused multiply-add
 
@@ -97,23 +89,28 @@ Each Taylor kernel has a bounded interval `|r| ≤ π/32`.
 
 #### Hyperbolic and inverse hyperbolic functions
 
-The general hyperbolic kernels use `exp(±x)`. The `sinh` and `cosh`
-kernels switch to a [`Float128`](glossary.md#glossary-float128) route above 709. Their results remain
-finite through `ln(2·floatmax) ≈ 710.476`, beyond the overflow
-threshold of the intermediate `exp`.
+The general hyperbolic kernels use exponentials. Near overflow,
+`Double64` `sinh` and `cosh` evaluate the exponential in `Float128` and
+scale before converting the result. This extends their finite range to
+about 710.476 in input magnitude. [Float128 and Quadmath](glossary.md#glossary-float128)
 
 The inverse hyperbolic kernels in `src/elementary/archyperbolic.jl` preserve relative
 precision near sensitive points and avoid squaring large arguments.
 
-| function | small/near-1 form | large-argument form (`≥ 4/eps`) |
-|:---------|:------------------|:--------------------------------|
-| `asinh` | `log1p(x + x²/(1+√(1+x²)))` | `log(x) + ln2` |
-| `acosh` | `log1p(u + √(u(2+u)))`, `u = x-1` exact | `log(x) + ln2` |
-| `atanh` | `½·log1p(2x/(1-x))` | `½·(log1p(x) - log1p(-x))` for `x > ½` |
+For the odd functions `asinh` and `atanh`, evaluate at `a = abs(x)`
+and restore the sign.
 
-`acsch`, `asech`, `acoth` delegate with exactly-formed intermediates
-(e.g. `acoth = ½·log1p(2/(x-1))`), never through a bare `inv(x)` where
-that would lose `1/x - 1`.
+| Function | Central form or form near 1 | Other route |
+|:---------|:----------------------------|:------------|
+| `asinh` | `log1p(a + a²/(1+√(1+a²)))` | `log(a) + ln2` for large magnitudes |
+| `acosh` | `log1p(u + √(u(2+u)))`, with `u = x - 1` exact near 1 | `log(x) + ln2` for large arguments |
+| `atanh` | `½·log1p(2a/(1-a))` for heads through `½` in magnitude | `½·(log1p(a) - log1p(-a))` beyond that split on the real domain |
+
+`asinh` and `acosh` switch to the logarithmic form at a head magnitude
+of `4 / eps(T)`, where `T` is the word type. To retain small offsets
+from a unit magnitude, `asech` forms `(1-x)/x` and `acoth` forms
+`2/(abs(x)-1)`. `acsch` normally evaluates `asinh(inv(x))`. For
+subnormal `Double64` inputs, it uses a scaled logarithm.
 
 #### Special functions
 

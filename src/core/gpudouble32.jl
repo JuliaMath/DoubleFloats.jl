@@ -85,7 +85,11 @@ end
 @inline Base.isinteger(x::GPUDouble32) = isfinite(x) & (trunc(HI(x)) == HI(x)) & (trunc(LO(x)) == LO(x))
 @inline isnormalized(x::GPUDouble32) = !isfinite(x) | (HI(x) + LO(x) == HI(x))
 
-Base._precision_with_base_2(::Type{GPUDouble32}) = 48
+@static if isdefined(Base, :_precision_with_base_2)
+    Base._precision_with_base_2(::Type{GPUDouble32}) = 48
+else
+    Base._precision(::Type{GPUDouble32}) = 48
+end
 Base.precision(::GPUDouble32) = 48
 Base.eps(::Type{GPUDouble32}) = GPUDouble32(Float32(0x1p-46))
 Base.floatmin(::Type{GPUDouble32}) = GPUDouble32(floatmin(Float32))

@@ -51,7 +51,23 @@ export DoubleFloat,
     agm,
     agm1
 
-public devicecheck, floatmin_full, guarantee, isnormalized, route, simdmap, simdmap!, ⊕, ⊖, ⊗, ⊘
+# Build the declaration as an expression so Julia 1.10 can parse this file.
+@static if VERSION >= v"1.11.0-DEV.0"
+    @eval $(Expr(
+        :public,
+        :devicecheck,
+        :floatmin_full,
+        :guarantee,
+        :isnormalized,
+        :route,
+        :simdmap,
+        :simdmap!,
+        :⊕,
+        :⊖,
+        :⊗,
+        :⊘,
+    ))
+end
 
 """
     devicecheck(backend)

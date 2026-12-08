@@ -52,6 +52,7 @@ function survey_cases()
         push!(cases, (string(name, "(GPUDouble32)"), resolve(name), Tuple{GPUDouble32}))
     end
     push!(cases, ("atan(GPUDouble32,GPUDouble32)", atan, Tuple{GPUDouble32,GPUDouble32}))
+    push!(cases, ("atan(Complex{GPUDouble32})", atan, Tuple{Complex{GPUDouble32}}))
     push!(cases, ("^(GPUDouble32,GPUDouble32)", ^, Tuple{GPUDouble32,GPUDouble32}))
     return sort!(cases; by = first)
 end
@@ -111,6 +112,24 @@ function check_carrier_survey()
     end
 end
 
+function check_cuda_overrides()
+    @testset "Double32 CUDA overrides" begin
+        @test Base.get_extension(DoubleFloats, :DoubleFloatsCUDAExt) !== nothing
+        cases = [
+            ("acosh", acosh, Tuple{Double32}),
+            ("asech", asech, Tuple{Double32}),
+            ("complex atan", atan, Tuple{Complex{Double32}}),
+        ]
+        for (name, status) in survey(cases)
+            @testset "$name" begin
+                @test status == "native"
+            end
+        end
+        @test_throws DomainError acosh(Double32(0))
+        @test_throws DomainError asech(Double32(-1))
+    end
+end
+
 function check_survey(; write_status = false)
     path = joinpath(@__DIR__, "status.txt")
     results = survey()
@@ -135,5 +154,10 @@ function check_survey(; write_status = false)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    "--carrier" in ARGS ? check_carrier_survey() : check_survey(; write_status = "--write" in ARGS)
+    if "--carrier" in ARGS
+        check_carrier_survey()
+        check_cuda_overrides()
+    else
+        check_survey(; write_status = "--write" in ARGS)
+    end
 end

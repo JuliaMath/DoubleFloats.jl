@@ -2,9 +2,10 @@
 
 ## Choose a type
 
-Each real type stores two floats of the same [underlying type](glossary.md#glossary-underlying-type). The number
-of [significand bits](glossary.md#glossary-significand) reported by `precision(T)` describes the [nominal precision](glossary.md#glossary-precision). The significand is the part of the number that carries its
-digits. The [exponent](glossary.md#glossary-exponent) sets their scale.
+Each real type stores two words of the same floating-point type.
+`precision(T)` reports the nominal number of significand bits. The
+word type sets the exponent scale. [Significand](glossary.md#glossary-significand) ·
+[Exponent range](glossary.md#glossary-exponent)
 
 | Real type | Underlying pair | Nominal significand | Approximate decimal digits | Complex type |
 |:----------|:----------------|--------------------:|---------------------------:|:-------------|
@@ -25,12 +26,8 @@ digits and the low component carries a correction. Arithmetic uses both
 components. Adding them in the underlying type ordinarily rounds away
 the correction.
 
-The underlying float sets the exponent scale. As a result approaches the
-smallest representable magnitude, the low component can become
-[subnormal](glossary.md#glossary-subnormal) or round to zero, reducing
-the effective precision.
-The [Technical Guide](technicalguide.md) explains how the representation
-affects the algorithms.
+At small magnitudes the low word can become subnormal or round to zero,
+reducing the effective precision. [Technical Guide](technicalguide.md)
 
 The [Accuracy Report](accuracy_report.md) uses a [relative working-precision
 unit](glossary.md#glossary-working-unit) of `2^-104` for `Double64`. This is a scale for comparing measured

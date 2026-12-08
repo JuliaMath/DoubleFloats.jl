@@ -1,10 +1,11 @@
 # 2.0 release candidate readiness
 
-Audit date 2026-12-02. The downstream tests used candidate source at
+The 2026-12-02 audit used candidate
 `bbfe898886adcd8173d1ca79a4a969eed57da6d3` on Julia 1.13.3, x86-64 Linux.
-The working tree adds the release documentation and updates route evidence
-links after the planning document move. The prior
-[Gate 4 qualification](gate4-closure.md) remains the record for `2.0.0-beta.2`.
+It records the downstream results at that revision. For subsequent
+compatibility fixes and device testing, see the
+[2026-12-07 follow-up](#2026-12-07-compatibility-and-device-follow-up).
+The [Gate 4 qualification](gate4-closure.md) records `2.0.0-beta.2`.
 
 ## Release rulings
 
@@ -133,3 +134,30 @@ A clean downstream run remains open. Address the conversion regression,
 investigate the real-harmonic word differences, and resolve the
 KernelAbstractions and BAT compat constraints before retrying the
 affected 2.0 tests. Upstream issue filing remains open.
+
+## 2026-12-07 compatibility and device follow-up
+
+The working candidate now declares Julia 1.10 as its minimum and
+supports Julia 1.11. Exact pair conversion no longer changes the
+ambient `BigFloat` precision. Test runs on Julia 1.10 and 1.11
+preserved the low word under concurrent conversions. Those versions
+still use Base's process-wide precision inside some complex fallbacks.
+DoubleFloats serializes its calls to those fallbacks, and the
+[compatibility guide](../src/index.md#compatibility-with-julia-110-and-111)
+explains the remaining restriction on concurrent external
+`BigFloat` calculations.
+
+The driverless CUDA carrier check passed all 78 signatures and is now
+part of CI. CI also verifies that the CUDA-only `Double32` overrides
+compile without `Float64` and preserve CPU domain errors. The full
+compilation survey passed all 204 checks. The RTX 5090 suite passed the
+`Double32` override checks and all 962 assertions for complex
+`GPUDouble32` `atan` with Julia 1.13.3 and CUDA.jl 6.5.1. The elementary
+CUDA tests also passed with Julia 1.10.14 and CUDA.jl 5.11.3 on the same
+GPU. [CUDA test guide](../../test/gpu32/README.md)
+
+The checks above used the working candidate. Run the named hardware
+release check again on the release commit. The downstream table is
+historical and its unresolved cases have not been rerun in this
+follow-up. See the [source review corrections](../newreview.md#correction-results)
+for the conversion, stepping, and device-test changes.

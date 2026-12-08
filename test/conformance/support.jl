@@ -124,9 +124,9 @@ end
 # more than any value used here needs to round as the exact value does.
 function nearestpair(::Type{T}, r::Rational{BigInt}) where {T}
     F = wordof(T)
-    hi = F(BigFloat(r; precision = 4096))
+    hi = nearestword(F, r)
     isfinite(hi) || return T(hi)
-    lo = F(BigFloat(r - Rational{BigInt}(hi); precision = 4096))
+    lo = nearestword(F, r - Rational{BigInt}(hi))
     iszero(lo) && return T(hi)             # a remainder that underflows is a zero low word, stored as +0
     # Below the overflow threshold the remainder can round up to half a unit
     # of the largest word; the nearest pair then has the low word next below.
@@ -145,6 +145,33 @@ end
 
 # A value correctly rounded to a machine float.
 nearestword(::Type{F}, r::Rational{BigInt}) where {F} = F(BigFloat(r; precision = 4096))
+
+# Compare exact distances to adjacent half words on Julia versions whose
+# BigFloat conversion can misround. Positive half words are ordered by bits.
+@static if VERSION < v"1.11"
+    function nearestword(::Type{Float16}, r::Rational{BigInt})
+        a = abs(r)
+        a >= 65520 && return r < 0 ? Float16(-Inf) : Float16(Inf)
+        lo, hi = 0, Int(reinterpret(UInt16, floatmax(Float16)))
+        while lo < hi
+            mid = (lo + hi + 1) ÷ 2
+            word = reinterpret(Float16, UInt16(mid))
+            if Rational{BigInt}(word) <= a
+                lo = mid
+            else
+                hi = mid - 1
+            end
+        end
+        word = reinterpret(Float16, UInt16(lo))
+        if word < floatmax(Float16)
+            upper = nextfloat(word)
+            down = a - Rational{BigInt}(word)
+            up = Rational{BigInt}(upper) - a
+            (up < down || (up == down && isodd(lo))) && (word = upper)
+        end
+        return r < 0 ? -word : word
+    end
+end
 
 # Pairs of a wider type chosen to try a narrower word type `F`: high words
 # on and beside the midpoints of `F`, low words of both signs and zero;

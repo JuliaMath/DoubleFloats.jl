@@ -109,3 +109,76 @@ routes(::typeof(atan), ::Type{GPUDouble32}, ::Type{GPUDouble32}) = (
 )
 @inline Base.atan(y::GPUDouble32, x::GPUDouble32) =
     evaluate(routes(atan, GPUDouble32, GPUDouble32), y, x)
+
+const _GPU32_ATAN_LIFT_EXPONENT = Int32(100)
+const _FLOAT32_SUBNORMAL_EXPONENT = Int32(-149)
+const _GPU32_ATAN_LN2 = pack(GPUDouble32, (_GPU32_LN2[1], _GPU32_LN2[2]))
+
+# Lift the coordinates near a pole without arithmetic on a subnormal word.
+@inline function _gpu32_atan_lift(x)
+    bits = _gpu32_abs_bits(x)
+    if bits < 0x00800000
+        lifted = ldexp(Float32(bits), _GPU32_ATAN_LIFT_EXPONENT + _FLOAT32_SUBNORMAL_EXPONENT)
+        return copysign(GPUDouble32(lifted), x)
+    end
+    return ldexp(x, _GPU32_ATAN_LIFT_EXPONENT)
+end
+
+function Base.atan(z::Complex{GPUDouble32})
+    x, y = reim(z)
+    iszero(_gpu32_abs_bits(y)) && return complex(atan(x), y)
+    if isinf(x) || isinf(y)
+        return complex(isnan(x) ? x : copysign(_GPU32_HALF_PI, x), copysign(zero(y), y))
+    end
+    (isnan(x) || isnan(y)) && return complex(_GPU32_NAN, _GPU32_NAN)
+
+    a, b = abs(x), abs(y)
+    h = max(HI(a), HI(b))
+    # Cubic terms are below working precision.
+    h < Float32(0x1p-26) && return z
+    if h >= Float32(0x1p60)
+        # The leading imaginary term is b/(a²+b²). Scale before squaring
+        # and scale the ratio back so large inputs retain small results.
+        _, e = frexp(h)
+        sa, sb = ldexp(a, -e), ldexp(b, -e)
+        v = ldexp(sb / fma(sa, sa, square(sb)), -e)
+        return complex(copysign(_GPU32_HALF_PI, x), copysign(v, y))
+    end
+
+    # Preserve a subnormal distance from one stored in the low word.
+    d = HI(b) == 1.0f0 ? GPUDouble32(-LO(b)) : _GPU32_ONE - b
+    radius = max(HI(a), abs(HI(d)))
+    if radius <= Float32(0x1p-52)
+        if iszero(_gpu32_abs_bits(a) | _gpu32_abs_bits(d))
+            return complex(x, copysign(GPUDouble32(Inf32), y))
+        end
+        # Near a pole, use half the log of the ratio of the two distances.
+        # The far distance is two to working precision. The real angle
+        # reduces to half atan2(a, d) at the same precision.
+        sa, sd = _gpu32_atan_lift(a), _gpu32_atan_lift(d)
+        u = ldexp(_gpu32_atan2(sa, sd), Int32(-1))
+        log_scale = GPUDouble32(_GPU32_ATAN_LIFT_EXPONENT + Int32(1)) * _GPU32_ATAN_LN2
+        v = ldexp(log_scale - log(hypot(sa, sd)), Int32(-1))
+    else
+        q = fma(-a, a, d * (_GPU32_ONE + b))
+        # A small numerator can give a normal angle that still needs all
+        # the quotient bits. Scale both coordinates before dividing.
+        p = a
+        if HI(a) < Float32(0x1p-102) && abs(HI(q)) <= Float32(0x1p25)
+            p, q = _gpu32_atan_lift(a), _gpu32_atan_lift(q)
+        end
+        u = ldexp(_gpu32_atan2(ldexp(p, Int32(1)), q), Int32(-1))
+        if radius <= Float32(0x1p-32)
+            # A squared distance can have too few residual bits under
+            # flushing even when the logarithm is normal. Form the
+            # ratio in log space using a lifted, unsquared distance.
+            near = hypot(_gpu32_atan_lift(a), _gpu32_atan_lift(d))
+            far = hypot(a, _GPU32_ONE + b)
+            log_scale = GPUDouble32(_GPU32_ATAN_LIFT_EXPONENT) * _GPU32_ATAN_LN2
+            v = ldexp(log_scale + log(far) - log(near), Int32(-1))
+        else
+            v = ldexp(log1p(ldexp(b, Int32(2)) / fma(d, d, square(a))), Int32(-2))
+        end
+    end
+    return complex(copysign(u, x), copysign(v, y))
+end

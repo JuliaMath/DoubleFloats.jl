@@ -33,9 +33,10 @@ depends on, including input corrections near [roots](glossary.md#glossary-sensit
   `src/special/`), included from `src/DoubleFloats.jl`.
 - Qualify `Base` methods or import the function in the module that
   defines the method. Define SpecialFunctions methods in
-  `ext/DoubleFloatsSpecialFunctionsExt/`. Use `public` for a qualified
-  package API and `export` for names users should receive from
-  `using DoubleFloats`.
+  `ext/DoubleFloatsSpecialFunctionsExt/`. For a qualified package API,
+  add the name to the version-gated `Expr(:public, ...)` in
+  `src/DoubleFloats.jl` so Julia 1.10 can parse the file. Use `export`
+  for names users should receive from `using DoubleFloats`.
 - Write for the generic signature
   `fn(x::DoubleFloat{T}) where {T<:IEEEFloat}`.  `Double32`/`Double16`
   variants of many functions are forwarded through `Double64` by
@@ -48,23 +49,21 @@ depends on, including input corrections near [roots](glossary.md#glossary-sensit
 
 ### Preserve relative accuracy at sensitive points
 
-Identify where the function's value is small while its argument is not
-degenerate — that is where naïve formulas collapse:
+Keep small corrections explicit near roots and branch boundaries.
 
 - Use `log1p(small)` to keep the small argument available to the
   logarithm. Forming `1 + small` first can round part or all of the
   correction away, which matters when the result is of order `small`.
-- **Form differences exactly.**  `x - 1` is exact for
-  [`x ∈ [0.5, 2]`](glossary.md#glossary-relations) ([Sterbenz](glossary.md#glossary-sterbenz)); `(1-x)/x` has an exact numerator; algebraic
-  rearrangement (`1 + 2/(x-1) == (x+1)/(x-1)`) can turn a [cancelling](glossary.md#glossary-cancellation)
-  formulation into an exact one.  The inverse hyperbolics in
-  `archyperbolic.jl` are worked examples.
-- **Beware `inv` and squaring as information destroyers**: `1/x - 1`
-  computed from `inv(x)` has already lost the digits that matter near
-  `x = 1`; `square(x)` overflows for `|x| > ~1e154` even when the final
-  result is modest (`asinh(2^520)` is ≈ 361).  Provide a large-argument
-  branch (`√(x²+1) → x` for `x ≥ 4/eps(T)` is exact at working
-  precision).
+- Form a small difference before division. Near `x = 1`, use
+  `(1 - x) / x` to compute the reciprocal offset needed by `asech`.
+  A rounded `inv(x)` can lose the digits that matter. See
+  `src/elementary/archyperbolic.jl` for examples.
+  [Sterbenz's lemma](glossary.md#glossary-sterbenz)
+- Provide a large-argument path when an intermediate can overflow.
+  For example, the double-precision square in an `asinh(2^520)`
+  calculation overflows even though the answer is about 361.
+  The large-argument `asinh` kernel uses `log(abs(x)) + ln2` and
+  restores the sign.
 
 ### Bound series and choose coefficients
 
@@ -87,34 +86,35 @@ degenerate — that is where naïve formulas collapse:
 
 ### Handle termination and special values
 
-- Handle [`NaN`](glossary.md#glossary-nan), [`±Inf`](glossary.md#glossary-infinity), [`±0.0`](glossary.md#glossary-signed-zero) (preserve the sign of zero), and domain
-  errors ([`DomainError`](glossary.md#glossary-domain) for out-of-domain reals, matching `Base`), and
-  the exact endpoints, *before* the general path.
-- **No fixed [convergence tolerances](glossary.md#glossary-convergence) derived from inputs.**  An
-  iteration's achievable floor depends on the *result's* scale; a
-  tolerance computed from the initial operands can be unattainable and
-  loop forever (`agm` once did).  Prefer structural stopping rules: stop
-  when the error measure stops decreasing.
-- Comparisons used to exit loops must be NaN-safe: every comparison with
-  NaN is false, so `while err > tol` exits on NaN but
-  `stop when dnew >= d` does not.  Check `isnan` explicitly if an
-  intermediate can [overflow](glossary.md#glossary-overflow).
-- Respect representation limits honestly: if the result's `lo` word
-  would be [subnormal](glossary.md#glossary-subnormal) (result magnitude below ~`4e-292` for `Double64`),
-  full precision is impossible — do not chase it, and do not let an
-  internal intermediate with that problem contaminate a result that *is*
-  representable (rescale by exact powers of two instead; see `log`).
+- Handle NaN, infinities, signed zeros, and exact endpoints before the
+  general path. For host real operations, match Base's domain errors.
+  Check the device contract when writing a device kernel.
+  [Device support](device.md#Support)
+- Base convergence tests on progress at the scale of the result.
+  A tolerance derived from the initial operands may be unattainable.
+  The AGM algorithm stops when the error measure stops decreasing.
+  [Convergence and termination](glossary.md#glossary-convergence)
+- Check `isnan` explicitly when an intermediate may become NaN and the
+  exit test relies on an ordered comparison such as `dnew >= d`.
+- Use the precision available at the result's scale. If an intermediate
+  would lose low-word bits prematurely, rescale it by exact powers of
+  two, as in the logarithm kernels. [Precision floors](characteristics.md#Precision-near-underflow)
 
 ### Test against a higher-precision reference
 
-Compare with a [`BigFloat`](glossary.md#glossary-bigfloat) reference computed at 256 bits or more.
-For nonzero references, this snippet measures [relative error](glossary.md#glossary-relative-error) in units
-of [`2^-104`](glossary.md#glossary-working-unit). Use [absolute error](glossary.md#glossary-absolute-error) for an expected zero.
+Compare with a `BigFloat` reference at 256 bits or more and choose a
+bound for the operation and input range. This example measures relative
+error for a nonzero reference in Double64 working units (`2^-104`).
+Use absolute error for a zero reference.
+[Working-precision error unit](glossary.md#glossary-working-unit)
 
 ```julia
-setprecision(BigFloat, 512)
-ulps(got, want) = Float64(abs(BigFloat(got) - want) / abs(want) / big"2.0"^-104)
-@test ulps(myfn(x), reffn(BigFloat(x))) < 2
+got = myfn(x)
+setprecision(BigFloat, 512) do
+    want = reffn(BigFloat(x))
+    error = abs(BigFloat(got) - want) / abs(want)
+    @test error <= bound * 0x1p-104
+end
 ```
 
 Sample every region with its own tolerance:
@@ -208,7 +208,7 @@ reference = inv.(x)
 println("Checked reciprocal batch, including scalar fallback")
 ```
 
-- Extend `test/simd_elementary.jl`. Test eligible inputs, mixed blocks,
+- Extend `test/unit/simd_elementary.jl`. Test eligible inputs, mixed blocks,
   boundary points with both signs of the low component, and lengths
   around the 64-element minimum for the native route. Check the
   operation's special values, branches, output conversions, and

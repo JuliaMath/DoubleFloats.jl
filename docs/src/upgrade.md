@@ -1,8 +1,8 @@
 # Upgrading from DoubleFloats 1.13
 
-DoubleFloats 2.0 requires Julia 1.12. This guide covers the changes most
-likely to affect existing code. The examples under **In 2.0** run as part
-of the documentation build.
+DoubleFloats 2.0 requires Julia 1.10 or later. The examples show how to
+update code written for DoubleFloats 1.13. They run as doctests when
+the manual builds. [Julia compatibility](@ref "Compatibility with Julia 1.10 and 1.11")
 
 ## Use literals that give the intended result type
 
@@ -25,8 +25,8 @@ true
 ```
 
 Review element types in arrays that use expressions such as `2.0 .* v`.
-Write `2 .* v` for a scale by an integer. See [Computing on devices](@ref)
-for `GPUDouble32` constants and typed upload.
+Write `2 .* v` for a scale by an integer.
+[Computing on devices](@ref)
 
 ## Construct pairs with two floating-point arguments
 
@@ -246,9 +246,10 @@ true
 low word.
 
 **In 2.0**, use `string(x)` for decimal exchange and `repr(x)` for a Julia
-expression with the pair's string macro. Use `Printf` or compact display
-when you want a fixed number of digits. If a parser formerly caught errors
-from `parse` to test for valid input, `tryparse` returns `nothing`.
+expression with the pair's string macro. Compact display shows up to six
+significant digits. Use `Printf` to specify the format and precision.
+Use `tryparse` to check input without catching an exception. Invalid text
+returns `nothing`. [Display and parse values](stringshowparse.md)
 
 ```jldoctest
 julia> using DoubleFloats, Printf
@@ -285,8 +286,11 @@ julia> DoubleFloats.simdmap(sqrt, xs) == Double32[1, 2, 3]
 true
 ```
 
-For random-number tests, reseed and re-record expected streams. Pair
+### Update stored random samples
+
+For random-number tests, reseed and update expected samples. Pair
 sampling now draws fixed-point values from integer bits.
+[Random numbers](random.md)
 
 ```jldoctest
 julia> using DoubleFloats, Random

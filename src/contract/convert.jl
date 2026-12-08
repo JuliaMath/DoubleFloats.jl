@@ -62,21 +62,35 @@ end
 # high word to the last bit of the low word, and one more for a carry.
 function _exact_precision(x::DoubleFloat{F}) where {F<:IEEEFloat}
     hi, lo = HILO(x)
-    (iszero(lo) | !isfinite(hi)) && return precision(F)
+    (iszero(lo) | iszero(hi) | !isfinite(hi)) && return precision(F)
     return exponent(hi) - exponent(lo) + precision(F) + 1
 end
 
-# The exact value of a pair, at the precision it needs. The precision is set
-# for this task alone and for the one addition.
+# Set the precision on the result itself, including on Julia versions
+# where changing the default would affect other threads.
 function _exactbig(x::DoubleFloat)
-    p = _exact_precision(x)
-    if !isfinite(HI(x)) || iszero(LO(x))
-        return BigFloat(HI(x); precision = max(p, precision(BigFloat)))
+    return _exactbig(x, precision(BigFloat))
+end
+
+function _exactbig(x::DoubleFloat, min_precision::Integer)
+    hi, lo = HILO(x)
+    p = max(min_precision, _exact_precision(x))
+    if iszero(hi) && !iszero(lo)
+        return BigFloat(_mpfr_word(lo); precision = p)
     end
-    # At the current precision the sum is exact for all but pairs with a
-    # remote low word, and setting a precision costs four times the sum.
-    p <= precision(BigFloat) && return BigFloat(HI(x)) + BigFloat(LO(x))
-    return setprecision(() -> BigFloat(HI(x)) + BigFloat(LO(x)), BigFloat, p)
+    result = BigFloat(_mpfr_word(hi); precision = p)
+    if isfinite(hi) && !iszero(lo)
+        ccall(
+            (:mpfr_add_d, Base.MPFR.libmpfr),
+            Cint,
+            (Ref{BigFloat}, Ref{BigFloat}, Cdouble, Base.MPFR.MPFRRoundingMode),
+            result,
+            result,
+            _mpfr_word(lo),
+            Base.MPFR.MPFRRoundNearest,
+        )
+    end
+    return result
 end
 
 """

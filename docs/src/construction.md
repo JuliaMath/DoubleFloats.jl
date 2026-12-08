@@ -2,9 +2,9 @@
 
 ## Decimals, integers, and fractions
 
-Use a [string literal](glossary.md#glossary-construction) for a decimal constant, the [constructor](glossary.md#glossary-construction) for text read at
-runtime, and a [rational](glossary.md#glossary-rational) for an exact fraction. The result is represented as a
-[DoubleFloat](glossary.md#glossary-doublefloat) in each case.
+Use a string literal for a decimal constant, a constructor for text
+read at runtime, or a rational for an exact fraction. Each is rounded
+directly to the chosen pair type. [Construction and parsing](glossary.md#glossary-construction)
 
 ```@example construct
 using DoubleFloats
@@ -19,9 +19,10 @@ from_float = Double64(0.2)
 nothing
 ```
 
-Julia rounds an ordinary decimal literal to [`Float64`](glossary.md#glossary-binary-formats) before calling the
-constructor. [Widening](glossary.md#glossary-widening) is appropriate for data that already consists of
-`Float64` values. For smaller types, use `df32"…"` or `df16"…"`.
+Julia rounds an ordinary decimal literal such as `0.2` to `Float64`
+before calling `Double64(0.2)`. Use this constructor to widen existing
+`Float64` data. To read a decimal constant at a smaller precision, use
+`df32"…"` or `df16"…"`. [Widening and narrowing](glossary.md#glossary-widening)
 
 The integer constructor computes the low component from the original
 integer. It preserves integers the pair can represent exactly, including
@@ -29,17 +30,17 @@ integer. It preserves integers the pair can represent exactly, including
 back to `Int` or `BigInt`. A fractional or nonfinite pair raises
 `InexactError`.
 
-Create a [complex number](glossary.md#glossary-complex) from two values of the same precision, for
-example `ComplexDF64(df64"0.2", df64"0.3")`. Julia's exact constants also
-work directly, for example `Double64(pi)`.
+Construct a complex value from two values of the same precision, as in
+`ComplexDF64(df64"0.2", df64"0.3")`. To round Julia's `pi` directly to
+`Double64`, use `Double64(pi)`.
 
 ## Working with two components
 
-Use [`DoubleFloat(hi, lo)`](glossary.md#glossary-components) to represent the sum of two floats of the same
-type in [normalized form](glossary.md#glossary-normalized-pair). [`HILO(x)`](glossary.md#glossary-components) retrieves the stored pair. The
-two-component constructor `Double64(hi, lo)` also normalizes its input.
-Already normalized finite components keep their words. A nonfinite head
-or sum is stored with a zero low word.
+Use `DoubleFloat(hi, lo)` to normalize the sum of two floats of the same
+type, or call the corresponding constructor such as `Double64(hi, lo)`.
+Finite, normalized inputs keep both words. A nonfinite head or sum is
+stored with a zero low word. Use `HILO(x)` to retrieve the stored pair.
+[Normalized pairs](glossary.md#glossary-normalized-pair)
 
 ```@example construct_pair
 using DoubleFloats

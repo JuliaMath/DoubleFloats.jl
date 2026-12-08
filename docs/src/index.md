@@ -1,22 +1,23 @@
 # DoubleFloats.jl
 
-DoubleFloats adds real and [complex](glossary.md#glossary-complex) [floating-point types](glossary.md#glossary-floating-point) for Julia. Start
-with [`Double64`](glossary.md#glossary-doublefloat) when [`Float64`](glossary.md#glossary-binary-formats) loses too many digits in a calculation and
-the values fit within the `Float64` [exponent range](glossary.md#glossary-exponent). `Double64` represents
-a number using two `Float64` [components](glossary.md#glossary-components) and provides about 32 decimal
-digits of [working precision](glossary.md#glossary-precision) in ordinary ranges.
+DoubleFloats provides extended-precision real and complex numbers for
+Julia. `Double64` stores two `Float64` words and provides about 32 decimal
+digits of working precision in ordinary ranges. Use it when `Float64`
+arithmetic loses too many digits and the values fit within its exponent
+range. [Representation and precision](characteristics.md)
 
 ## Install and try it
 
-DoubleFloats 2.0 requires Julia 1.12 or later. Run this in your Julia project.
+DoubleFloats 2.0 requires Julia 1.10 or later. To install the registered
+release, run this in your Julia project.
 
 ```julia
 using Pkg
 Pkg.add("DoubleFloats")
 ```
 
-Use a [decimal string literal](glossary.md#glossary-construction) to create the number directly at the working
-precision. Here `string` exposes the extra digits of the square root.
+The string literal creates the input at `Double64` precision.
+`string` returns the full round-trip decimal.
 
 ```@example first_value
 using DoubleFloats
@@ -25,18 +26,37 @@ x = df64"2"
 string(sqrt(x))
 ```
 
+## Compatibility with Julia 1.10 and 1.11
+
+While the current implementation was designed for Julia 1.12, it also
+supports Julia 1.10 and 1.11.
+
+On all supported versions, use qualified names such as
+`DoubleFloats.simdmap` for public functions that the package does not
+export.
+
+- On Julia 1.10, batch calls for `Double64` bases and `Double64`
+  exponents use the scalar power implementation. Julia 1.11 and later
+  can use the optimized batch kernel for eligible inputs.
+- On Julia 1.10 and 1.11, Base's default `BigFloat` precision is
+  process-wide. Some host complex functions temporarily set it for
+  inputs with widely separated words. Avoid running those fallbacks
+  concurrently with unrelated `BigFloat` calculations on these versions.
+
 ## Find the right guide
 
-- [Construct values](construction.md) from decimal text, integers, fractions,
-  or existing floating-point data. [Display and parse values](stringshowparse.md)
-  explains how to inspect and exchange them.
-- [Compute with scalars, vectors, and matrices](userguide.md) shows how to apply
-  functions, reuse output arrays, and choose between `exp(A)` and `exp.(A)`.
-- [Choose a precision and check your results](appropriate.md) explains how to
-  measure error and includes a reference calculation with [`BigFloat`](glossary.md#glossary-bigfloat).
-- [Read the implementation and performance details](technicalguide.md) for
-  algorithm choices, [SIMD](glossary.md#glossary-simd), and matrix eligibility.
-- [Compute on devices](device.md) with the two-`Float32` type `GPUDouble32`.
+- Create values from text, integers, fractions, or existing floats.
+  [Construct values](construction.md)
+- Apply scalar functions, reuse vector outputs, and work with matrices.
+  [User Guide](userguide.md)
+- Convert `Float32` inputs on the GPU or run supported `Double32` calls
+  on CUDA. [Computing on devices](device.md)
+- Check errors against a higher-precision reference.
+  [Choosing and checking precision](appropriate.md)
+- Read how the package chooses scalar, SIMD, and matrix kernels.
+  [Technical Guide](technicalguide.md)
+- Find replacements for changed interfaces.
+  [Upgrading from DoubleFloats 1.13](upgrade.md)
 
 ## Questions and contributions
 

@@ -1,5 +1,10 @@
 # The value: one invariant, exact construction, exact views.
 
+function integer_constructor_allocations(::Type{T}, n::Int64) where {T}
+    T(n)
+    return @allocated T(n)
+end
+
 @testset "construction" begin
     for T in CONFORMANCE_TYPES
         name = typename(T)
@@ -108,9 +113,7 @@
             all(x -> normalized(T(x)), (1 // 3, big(1) / 3, pi, 2^40 + 1, 0.1, 0.1f0, Float16(0.1), big(10)^30, -7 // 11))
         end
         property("construct/from Int64 does not allocate/" * name) do
-            f(n) = T(n)
-            f(3)
-            (@allocated f(Int64(2)^40 + 1)) == 0
+            integer_constructor_allocations(T, Int64(2)^40 + 1) == 0
         end
         property("construct/just below the overflow threshold is the largest pair/" * name) do
             top = Rational{BigInt}(floatmax(F)) + Rational{BigInt}(eps(floatmax(F))) / 2    # rounds to Inf

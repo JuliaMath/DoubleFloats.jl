@@ -3,31 +3,26 @@
 ## Decide where to widen
 
 Convert existing inputs before a numerically sensitive calculation.
-If the input is decimal text, read it directly into the chosen type.
-[Higher-precision arithmetic](glossary.md#glossary-precision) can reduce rounding during the calculation.
-Any rounding in the original inputs is already part of the problem you
-are solving.
+Read decimal text directly into the chosen type to avoid rounding it
+first to a narrower type. Converting existing floating-point data
+preserves the rounding already present in that data. [Construct values](construction.md)
 
 Keep values at the working precision through subsequent sensitive steps.
-Convert back to [`Float64`](glossary.md#glossary-binary-formats) at an interface that needs it, such as a storage
-format or downstream routine. For a large workload, measure the accuracy
-and cost of [widening](glossary.md#glossary-widening) the part where it makes a difference.
+Convert back to `Float64` at an interface that needs it. For a large
+workload, measure accuracy and cost where widening affects the result.
+[Widening and narrowing](glossary.md#glossary-widening)
 
 ## Measure the error you care about
 
-[Absolute error](glossary.md#glossary-absolute-error) is the [magnitude](glossary.md#glossary-magnitude) of the difference from a [reference result](glossary.md#glossary-reference-result). [Relative error](glossary.md#glossary-relative-error)
-measures that distance as a fraction of the reference magnitude. Use an
-[absolute tolerance](glossary.md#glossary-tolerance) near an expected zero, and a [relative tolerance](glossary.md#glossary-tolerance) when
-the scale of a nonzero answer matters. For a [linear system](glossary.md#glossary-linear-system), a small
-[residual](glossary.md#glossary-residual) [`A*x - b`](glossary.md#glossary-linear-system) shows that the computed solution nearly satisfies the
-equations. How close it is to the desired solution also depends on the
-problem’s [conditioning](glossary.md#glossary-conditioning), meaning its sensitivity to changes in the data.
+Absolute error is the distance from a reference result. Relative error
+divides that distance by the magnitude of a nonzero reference. In
+`isapprox`, supply `atol` near an expected zero and `rtol` when the scale
+of a nonzero answer matters. With a positive `atol`, Julia defaults
+`rtol` to zero. [Tolerance and approximate equality](glossary.md#glossary-tolerance)
 
-Scalar [`isapprox`](glossary.md#glossary-tolerance) uses Julia's default
-tolerance rules. Give an explicit `atol` when comparing with zero and
-an explicit `rtol` when the default is too loose for the calculation.
-Supply both when you need both. The example below measures the error
-against a higher-precision reference.
+A small residual `A * x - b` shows that the computed solution nearly
+satisfies a linear system. The solution's accuracy also depends on how
+sensitive the system is to changes in the data. [Conditioning](glossary.md#glossary-conditioning)
 
 ## Keep a small correction
 
@@ -47,10 +42,10 @@ text = "1e-20"
 result = log1p(δ)
 
 input_errors, relative_error = setprecision(BigFloat, 256) do
-    exact_input = parse(BigFloat, text)
-    reference = log1p(exact_input)
-    input_errors = abs.((BigFloat(parse(Float64, text)) - exact_input,
-                         BigFloat(δ) - exact_input))
+    reference_input = parse(BigFloat, text)
+    reference = log1p(reference_input)
+    input_errors = abs.((BigFloat(parse(Float64, text)) - reference_input,
+                         BigFloat(δ) - reference_input))
     input_errors, abs(BigFloat(result) - reference) / abs(reference)
 end
 

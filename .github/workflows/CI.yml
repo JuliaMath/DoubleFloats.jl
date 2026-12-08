@@ -16,6 +16,8 @@ jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ github.event_name }}
     runs-on: ${{ matrix.os }}
+    env:
+      JULIA_NUM_THREADS: '2'
     # A failure on the Julia pre-release is reported and does not block.
     continue-on-error: ${{ matrix.version == 'pre' }}
     strategy:
@@ -23,6 +25,8 @@ jobs:
       matrix:
         version:
           - 'min'   # the lowest Julia that Project.toml admits
+          - '1.11'
+          - '1.12'
           - '1'     # the current release
         os:
           - ubuntu-latest
@@ -43,3 +47,15 @@ jobs:
         with:
           files: lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  cuda-carrier:
+    name: CUDA carrier compilation (no GPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v2
+      - run: julia --project=test/gpu32 -e 'using Pkg; Pkg.instantiate()'
+      - run: julia --project=test/gpu32 test/gpu32/survey.jl --carrier

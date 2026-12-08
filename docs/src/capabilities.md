@@ -20,9 +20,7 @@ The package also exports `ispositive` and `isnegative`. To compare computed answ
 
 ## Widen an arithmetic operation
 
-For two inputs of the same underlying float type, [`add2`](glossary.md#glossary-widened-operators), `sub2`,
-`mul2`, and `div2` perform arithmetic and return the corresponding
-DoubleFloat type. The Unicode equivalents are public qualified names.
-For example, use `DoubleFloats.:(⊕)(1.0, 2.0^-60)` for addition.
-For example, `add2(1.0, 2.0^-60)` retains the small addend in the
-low component. See [Representation and precision](characteristics.md).
+For two floats of the same type, `add2`, `sub2`, `mul2`, and `div2` return
+the corresponding DoubleFloat type. For example, `add2(1.0, 2.0^-60)`
+retains the small addend in the low word. The equivalent Unicode call
+is `DoubleFloats.:(⊕)(1.0, 2.0^-60)`. [Widened arithmetic](glossary.md#glossary-widened-operators)

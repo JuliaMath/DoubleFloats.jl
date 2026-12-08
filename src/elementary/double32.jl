@@ -39,7 +39,7 @@ end
 @inline function _double32_fallback(f, x)
     h, l = HILO(x)
     # Narrowing through Double64 can lose the sign of an exact zero.
-    if f in (expm1, log1p, atan, tan, sinh, tanh) && (iszero(h) & iszero(l))
+    if any(g -> f === g, (expm1, log1p, atan, tan, sinh, tanh)) && (iszero(h) & iszero(l))
         return x
     end
     return Double32(f(Double64(x)))

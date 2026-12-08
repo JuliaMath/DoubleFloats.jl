@@ -54,8 +54,11 @@ end
 function routes(::typeof(^), ::Type{Double64}, ::Batch)
     pair = routes(^, Double64, _BatchCall(Double64, Double64))
     fifth = routes(^, Double64, _BatchCall(Double64, 5))
-    pair_kernel = _BatchKernel((x, y) -> y isa Double64 && pair.eligible(x, y), pair.evaluate)
     fifth_kernel = _BatchKernel((x, y) -> y isa Int && y == 5 && fifth.eligible(x, y), fifth.evaluate)
+    if pair === nothing
+        return _describe_batch(fifth_kernel, ("fifth power",), (0.5, 1.5), (0.5, 1.5))
+    end
+    pair_kernel = _BatchKernel((x, y) -> y isa Double64 && pair.eligible(x, y), pair.evaluate)
     return _describe_batch((pair_kernel, fifth_kernel), ("positive real power", "fifth power"), (0.5, 1.5), (0.5, 1.5))
 end
 

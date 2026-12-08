@@ -103,31 +103,85 @@ DoubleFloat(x::Int64) = DoubleFloat{Float64}(x)
 DoubleFloat(x::Int32) = DoubleFloat{Float32}(x)
 DoubleFloat(x::Int16) = DoubleFloat{Float16}(x)
 
+@inline _nearest_word(::Type{F}, x::BigFloat) where {F<:IEEEFloat} = F(x, RoundNearest)
+@inline _nearest_word(::Type{F}, x::Rational{BigInt}) where {F<:IEEEFloat} = F(x)
+
+@static if VERSION < v"1.11"
+    # Older Julia can misround BigFloat and Rational inputs to Float16.
+    # Every half-precision midpoint is exact in Float64. Only when the
+    # Float64 approximation lands on one does the original input decide.
+    _nearest_word(::Type{Float16}, x::BigFloat) = _nearest_half(Float64(x, RoundNearest), x)
+
+    function _nearest_word(::Type{Float16}, x::Rational{BigInt})
+        # Every midpoint is a multiple of 2^-25. Use the exact quotient
+        # on that grid and place any remainder halfway to the next point.
+        # The resulting Float64 lies on the correct side of every midpoint.
+        negative = x < 0
+        abs(x) >= 65520 && return negative ? Float16(-Inf) : Float16(Inf)
+        steps, remainder = divrem(abs(numerator(x)) << 25, denominator(x))
+        approx = ldexp(Float64(steps) + (iszero(remainder) ? 0.0 : 0.5), -25)
+        return _nearest_half(negative ? -approx : approx)
+    end
+
+    function _nearest_half(approx::Float64, x = approx)
+        a = abs(approx)
+        negative = signbit(approx)
+        rounded = Float16(a)
+        overflow_midpoint = Float64(floatmax(Float16)) + Float64(eps(floatmax(Float16))) / 2
+        if a == overflow_midpoint
+            below = negative ? x > -overflow_midpoint : x < overflow_midpoint
+            rounded = below ? floatmax(Float16) : Float16(Inf)
+        elseif !isfinite(rounded) && a < overflow_midpoint
+            rounded = floatmax(Float16)
+        elseif isfinite(rounded) && a != Float64(rounded)
+            lo = a < Float64(rounded) ? prevfloat(rounded) : rounded
+            hi = a < Float64(rounded) ? rounded : nextfloat(rounded)
+            midpoint = isinf(hi) ? overflow_midpoint : (Float64(lo) + Float64(hi)) / 2
+            if a < midpoint
+                rounded = lo
+            elseif a > midpoint
+                rounded = hi
+            else
+                side = negative ? cmp(-midpoint, x) : cmp(x, midpoint)
+                rounded = side < 0 ? lo : side > 0 ? hi : rounded
+            end
+        end
+        return copysign(rounded, Float16(approx))
+    end
+end
+
 function DoubleFloat{F}(x::BigFloat) where {F<:IEEEFloat}
-    hi = F(x, RoundNearest)
+    hi = _nearest_word(F, x)
     isfinite(hi) || return unsafe_double(F, hi, zero(F))
     # Subtract at the input precision and round the exact residual to
     # the low word. Allocate one MPFR result with explicit precision.
     remainder = BigFloat(; precision = precision(x))
-    head = if F === Float32 && issubnormal(hi)
-        bits = reinterpret(UInt32, hi) & 0x007fffff
-        copysign(ldexp(Float64(bits), -149), hi)
-    else
-        Float64(hi)
-    end
     ccall((:mpfr_sub_d, Base.MPFR.libmpfr), Cint,
         (Ref{BigFloat}, Ref{BigFloat}, Cdouble, Base.MPFR.MPFRRoundingMode),
-        remainder, x, head, Base.MPFR.MPFRRoundNearest)
-    lo = F(remainder, RoundNearest)
+        remainder,
+        x,
+        _mpfr_word(hi),
+        Base.MPFR.MPFRRoundNearest,
+    )
+    lo = _nearest_word(F, remainder)
     return _nearest_pair(F, hi, lo)
+end
+
+# Use the bits when widening a subnormal Float32 word so DAZ hardware
+# cannot turn it into zero on the way to MPFR.
+@inline _mpfr_word(x::Union{Float16,Float64}) = Float64(x)
+@inline function _mpfr_word(x::Float32)
+    bits = reinterpret(UInt32, x) & 0x7fffffff
+    bits >= 0x00800000 && return Float64(x)
+    return copysign(ldexp(Float64(bits), -149), x)
 end
 
 # Use the same Rational{I} signature as Base's AbstractFloat constructor.
 function DoubleFloat{F}(x::Rational{I}) where {F<:IEEEFloat,I}
     r = Rational{BigInt}(x)
-    hi = F(r)
+    hi = _nearest_word(F, r)
     isfinite(hi) || return unsafe_double(F, hi, zero(F))
-    return _nearest_pair(F, hi, F(r - Rational{BigInt}(hi)))
+    return _nearest_pair(F, hi, _nearest_word(F, r - Rational{BigInt}(hi)))
 end
 
 # 4p + 64 bits: twice the precision of the pair, and a margin against a
