@@ -28,7 +28,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 3 | Double64 `div` | 0.004 | written |
 | 4 | Double64 `mod` | 0.007 | written |
 | 5 | Double64 `rem` | 0.011 | written |
-| 6 | Double32 `fld` | 0.022 | pending |
+| 6 | Double32 `fld` | 0.022 | written |
 | 7 | Double32 `cld` | 0.023 | pending |
 | 8 | Double32 `div` | 0.031 | pending |
 | 9 | Double32 `mod` | 0.060 | pending |
@@ -626,3 +626,84 @@ Target met, and beaten, for quotients below 2^49. Not met above: each further
 48 bits of quotient costs one `_resid4` pass (about 20 ns). In those rows
 1.12.0's fast answer has no correct digits, so the comparison is with a result
 that is not a remainder.
+
+---
+
+## 6. Double32 `fld`
+
+### Cause
+
+Double32 does not use the `UInt128` or BigInt routes. `_exact_divrem` in
+`src/arith/divrem_words.jl` places each pair on the Float32 subnormal lattice as
+nine `UInt32` limbs (288 bits) and `_limb_divrem` divides by **binary shift and
+subtract: one nine-limb compare, subtract and shift per quotient bit**. A
+quotient near 10 already costs 60 ns, one near 2^20 costs 145 ns, and
+`_pack_lattice` then rounds two 288-bit results. `fld` discards the remainder.
+1.12.0 returns `floor(x / y)` of the rounded pair quotient in 3 ns.
+
+### Fix
+
+The entry 1 kernel is generic in the word type and was verified for `Float32`
+as written (thresholds derive from `precision(F)`: tier 1 below 2^20, tier 2
+below 2^38). Double32 gets one more tier that Double64 cannot have: **most
+Double32 pairs fit one `Float64` exactly**, and there the hardware does the
+exact work.
+
+```julia
+@inline _pair32(v::Float64) =
+    (h = Float32(v); _nearest_pair(Float32, h, Float32(v - Float64(h))))
+
+@inline function _div_exact(x::Double32, y::Double32, mode)
+    xh, yh = HI(x), HI(y)
+    qf = abs(xh) / abs(yh)
+    qneg = signbit(xh) != signbit(yh)
+    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    q = floor(qf); frac = qf - q; d = qf * Float32(0x1p-21)
+    if (qf < Float32(0x1p20)) & (frac > d) & (1 - frac > d)      # tier 1, Float32
+        q += up
+        return Double32(qneg ? -q : q, 0.0f0)
+    end
+    return _div_wide(x, y, mode, qneg, up)
+end
+
+@noinline function _div_wide(x::Double32, y::Double32, mode, qneg, up)
+    xh, xl = Float64(HI(x)), Float64(LO(x)); yh, yl = Float64(HI(y)), Float64(LO(y))
+    a, ea = two_sum(xh, xl); b, eb = two_sum(yh, yl)             # exact iff ea == eb == 0
+    qf = abs(a) / abs(b)
+    q = floor(qf); frac = qf - q; d = qf * 0x1p-51
+    if (ea == 0) & (eb == 0) & (qf < 0x1p49) & (frac > d) & (1 - frac > d)
+        q += up
+        return _pair32(qneg ? -q : q)                            # tier 2, Float64
+    end
+    return first(_quotrem_fast(x, y, mode, true))                # entry 9
+end
+```
+
+- Tier 1 is the entry 1 test in `Float32`: the true quotient is within
+  `3·2^-24·qf` of `qf`, and the margin is `2^-21·qf`.
+- In tier 2 both operands are exact `Float64` values, so the only error is the
+  one division: within `2^-53·qf`, against a margin of `2^-51·qf`.
+- `_pair32` is the nearest pair of an exactly known `Float64`, which is what
+  `_pack_lattice` returns for the same integer. A quotient below 2^49 can need
+  more than the 48 bits of a tight pair, so the rounding in `_pair32` matters;
+  do not replace it with a plain split.
+- `Double32(::Float64)` costs about 4 ns in the current tree and must not be
+  used here: with it this path measured 5.3 ns instead of 1.3 ns.
+
+### Verification
+
+Bit-identical to the current limb kernel on the three benchmark sets, the
+200,000-pair stress set (1.8 million comparisons, 0 mismatches) and 360,000
+exact-multiple comparisons.
+
+### Result for `fld`
+
+| Inputs | 1.12 | 2.0 now | Prototype | 1.12 ÷ prototype |
+|--------|------|---------|-----------|------------------|
+| x 0.5 to 20, y 0.5 to 2 | 2.93 | 62.96 | 1.27 | 2.3 |
+| x 1e3 to 1e6, y 0.5 to 2 | 3.24 | 147.62 | 3.20 | 1.01 |
+| wide magnitudes, random signs | 3.83 | 145.66 | 17.77 | 0.22 |
+
+Target met in the first two rows. Not met in the wide row (quotients up to
+2^100), where a third of the inputs need repeated reduction; it is 8 times
+faster than now.
