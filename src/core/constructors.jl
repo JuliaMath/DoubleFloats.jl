@@ -171,9 +171,11 @@ end
 # cannot turn it into zero on the way to MPFR.
 @inline _mpfr_word(x::Union{Float16,Float64}) = Float64(x)
 @inline function _mpfr_word(x::Float32)
-    bits = reinterpret(UInt32, x) & 0x7fffffff
-    bits >= 0x00800000 && return Float64(x)
-    return copysign(ldexp(Float64(bits), -149), x)
+    bits = reinterpret(UInt32, x)
+    mag = bits & 0x7fffffff
+    raw = Float64(mag & 0x007fffff) * 0x1p-149
+    signed = reinterpret(Float64, reinterpret(UInt64, raw) | (UInt64(bits & 0x80000000) << 32))
+    return ifelse(mag < 0x00800000, signed, Float64(x))
 end
 
 # Use the same Rational{I} signature as Base's AbstractFloat constructor.
@@ -201,6 +203,15 @@ end
 # what is left, formed exactly in the wider type and rounded, as the low
 # word.
 @inline function DoubleFloat{F}(x::DoubleFloat{W}) where {F<:IEEEFloat,W<:IEEEFloat}
+    if W === Float32 && F === Float64
+        hi, lo = HILO(x)
+        # One cold path keeps subnormal words even in flushing mode.
+        if ((_word_magnitude_bits(hi) >= 0x00800000) | iszero(_word_magnitude_bits(hi))) &
+           ((_word_magnitude_bits(lo) >= 0x00800000) | iszero(_word_magnitude_bits(lo)))
+            return unsafe_double(F, _normalize_widened_words(Float64(hi), Float64(lo))...)
+        end
+        return unsafe_double(F, _normalize_widened_words(_mpfr_word(hi), _mpfr_word(lo))...)
+    end
     precision(W) <= precision(F) && return DoubleFloat{F}(F(HI(x)), F(LO(x)))
     isfinite(HI(x)) || return unsafe_double(F, F(HI(x)), zero(F))
     hi = _round_to(F, HI(x), LO(x))
@@ -217,3 +228,9 @@ end
 end
 
 Complex{DoubleFloat{F}}(x::AbstractIrrational) where {F<:IEEEFloat} = Complex(DoubleFloat{F}(x))
+
+@inline function _normalize_widened_words(h::Float64, l::Float64)
+    s, e = two_hilo_sum_(h, l)
+    return ifelse(iszero(l) | !isfinite(h), h, s),
+           ifelse(iszero(l), l, ifelse(isfinite(h) & isfinite(s), e, 0.0))
+end

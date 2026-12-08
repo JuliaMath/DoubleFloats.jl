@@ -74,3 +74,25 @@
     @test DC1FC2 isa Array{Complex{DoubleFloat{Float64}},1}
     @test FC1DC2 isa Array{Complex{DoubleFloat{Float64}},1}
 end
+
+@testset "Guarded dense CPU matrix kernels" begin
+    rng = MersenneTwister(343)
+    for T in (Double16, Double32, Double64)
+        A = rand(rng, T, 16, 16) .- T(0.5)
+        B = rand(rng, T, 16, 16) .- T(0.5)
+        x = rand(rng, T, 16) .- T(0.5)
+        wideA, wideB, widex = BigFloat.(A), BigFloat.(B), BigFloat.(x)
+        tolerance = 32 * BigFloat(eps(T))
+        product = wideA * wideB
+        @test maximum(abs, BigFloat.(A * B) - product) <= tolerance * maximum(abs, product)
+        @test maximum(abs, BigFloat.(A * x) - wideA * widex) <= tolerance * maximum(abs, wideA * widex)
+        if T !== Double16
+            F = lu(A)
+            @test maximum(abs, BigFloat.(F.L) * BigFloat.(F.U) - wideA[F.p, :]) <= tolerance
+            @test maximum(abs, wideA * BigFloat.(A \ x) - widex) <= tolerance
+            singular = fill(one(T), 16, 16)
+            @test_throws SingularException lu(singular)
+            @test !issuccess(lu(singular; check = false))
+        end
+    end
+end

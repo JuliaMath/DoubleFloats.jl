@@ -252,6 +252,7 @@ function fixture(f::WidenedOnlyOp, ::Type{T}, mode...) where {T<:Union{Double16,
     rng = SplitMix64(0x613c + sizeof(F))
     bands = f in (log, log2, log10) ? ((0.125, 0.875), (0.9, 1.1), (1.125, 8.0)) :
             f === log1p ? ((-0.75, -0.07), (-0.06, 0.06), (0.07, 8.0)) :
+            f === exp10 && T === Double16 ? ((-4.0, -3.25), (-2.0, 2.0), (3.25, 4.0)) :
             ((-2.0, -0.5), (-0.49, 0.49), (0.5, 2.0))
     inputs = Tuple{T}[]
     for (a, b) in bands, _ in 1:2_000

@@ -274,3 +274,112 @@ function _root_subproduct!(F, A, B, C, ::Type{ComplexDF64})
     end
     return F
 end
+
+# Exponent room for the unscaled Float64 accumulator and for all possible
+# partial sums. Reject flushing mode before converting Float32 words.
+const _NarrowPair = Union{Double16,Double32}
+const _MatrixVectorPair = Union{Double32,Double64}
+
+@inline function _packed_operand(x::DoubleFloat)
+    h, l = HILO(x)
+    return (abs(h) <= 0x1p200) & (abs(l) <= 0x1p200) &
+           ((abs(h) >= 0x1p-200) | iszero(h)) &
+           ((abs(l) >= 0x1p-200) | iszero(l))
+end
+
+@inline _narrow_matrix_operand(x) = abs(HI(x)) <= 8 && _packed_operand(x)
+@inline _matvec_operand(x::Double32) = abs(HI(x)) <= 0x1p30 && _packed_operand(x)
+@inline _matvec_operand(x::Double64) = _packed_operand(x)
+
+function Base.:*(A::Matrix{T}, B::Matrix{T}) where {T<:_NarrowPair}
+    m, k = size(A)
+    kb, n = size(B)
+    if k == kb && m >= 4 && n >= 4 && 4 <= k <= 256 && m * n * k >= 4096 &&
+       !Base.get_zero_subnormals() && all(_narrow_matrix_operand, A) && all(_narrow_matrix_operand, B)
+        return T.(Double64.(A) * Double64.(B))
+    end
+    return invoke(*, Tuple{AbstractMatrix,AbstractMatrix}, A, B)
+end
+
+function Base.:*(A::Matrix{T}, x::Vector{T}) where {T<:_MatrixVectorPair}
+    m, n = size(A)
+    if n != length(x) || m < 8 || n < 8 || Base.get_zero_subnormals() ||
+       !all(_matvec_operand, A) || !all(_matvec_operand, x)
+        return invoke(*, Tuple{AbstractMatrix,AbstractVector}, A, x)
+    end
+    heads, tails = zeros(m), zeros(m)
+    @inbounds for j in 1:n
+        bh, bl = _matvec_words(x[j])
+        @simd for i in 1:m
+            ah, al = _matvec_words(A[i, j])
+            heads[i], tails[i] = _dd_fma_acc(ah, al, bh, bl, heads[i], tails[i])
+        end
+    end
+    return [T(unsafe_double(Float64, heads[i], tails[i])) for i in 1:m]
+end
+
+@inline _matvec_words(x::Double64) = HILO(x)
+@inline _matvec_words(x::Double32) = two_hilo_sum_(Float64(HI(x)), Float64(LO(x)))
+
+@inline _lu_head_admitted(h) = 0x1p-20 <= abs(h) <= 0x1p12
+
+function _packed_lu!(A::Matrix{T}) where {F,T<:DoubleFloat{F}}
+    m, n = size(A)
+    H = Matrix{F}(undef, m, n)
+    L = similar(H)
+    @inbounds for i in eachindex(A)
+        h, l = HILO(A[i])
+        _lu_head_admitted(h) && isfinite(l) || return nothing
+        H[i], L[i] = h, l
+    end
+    pivots = Vector{Int}(undef, min(m, n))
+    @inbounds for k in eachindex(pivots)
+        pivot = k
+        for i in (k + 1):m
+            h, best = H[i, k], H[pivot, k]
+            lo = ifelse(signbit(h), -L[i, k], L[i, k])
+            bestlo = ifelse(signbit(best), -L[pivot, k], L[pivot, k])
+            if (abs(h) > abs(best)) | ((abs(h) == abs(best)) & (lo > bestlo))
+                pivot = i
+            end
+        end
+        pivots[k] = pivot
+        iszero(H[pivot, k]) && return nothing
+        if k != pivot
+            for j in 1:n
+                H[k, j], H[pivot, j] = H[pivot, j], H[k, j]
+                L[k, j], L[pivot, j] = L[pivot, j], L[k, j]
+            end
+        end
+        ih, il = HILO(inv(unsafe_double(F, H[k, k], L[k, k])))
+        for i in (k + 1):m
+            H[i, k], L[i, k] = _panel_product(H[i, k], L[i, k], ih, il)
+            _lu_head_admitted(H[i, k]) || return nothing
+        end
+        for j in (k + 1):n
+            bh, bl = H[k, j], L[k, j]
+            good = true
+            @simd for i in (k + 1):m
+                ah, al = _panel_product(H[i, k], L[i, k], bh, bl)
+                h, l = sub_pair_core((H[i, j], L[i, j]), (ah, al))
+                H[i, j], L[i, j] = h, l
+                good &= _lu_head_admitted(h)
+            end
+            good || return nothing
+        end
+    end
+    @inbounds for i in eachindex(A)
+        A[i] = unsafe_double(F, H[i], L[i])
+    end
+    return LinearAlgebra.LU{T}(A, pivots, 0)
+end
+
+function LinearAlgebra.lu!(A::Matrix{T}, pivot::LinearAlgebra.RowMaximum; kwargs...) where {T<:_MatrixVectorPair}
+    supported = VERSION < v"1.11" ? (:check,) : (:check, :allowsingular)
+    if all(k -> k in supported && kwargs[k] isa Bool, keys(kwargs)) &&
+       all(n -> 8 <= n <= 64, size(A)) && !Base.get_zero_subnormals()
+        factors = _packed_lu!(A)
+        factors === nothing || return factors
+    end
+    return invoke(LinearAlgebra.lu!, Tuple{AbstractMatrix,LinearAlgebra.RowMaximum}, A, pivot; kwargs...)
+end

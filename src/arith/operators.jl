@@ -293,3 +293,73 @@ true
 function two_cbrt(a::T) where {T<:FloatWithFMA}
     return HILO(unsafe_double(T, a, zero(T))^(one(T)/3))
 end
+
+# A Float64 holds the exact value of any finite half pair.
+@inline _half_value(x::Double16) = Float64(HI(x)) + Float64(LO(x))
+@inline _half_arith_range(x::Double16) = Float16(0.0625) <= abs(HI(x)) <= Float16(8)
+@noinline _half_add_fallback(x, y) = add_dbdb_db(x, y)
+@noinline _half_mul_fallback(x, y) = mul_dbdb_db(x, y)
+@noinline _half_div_fallback(x, y) = dvi_dbdb_db(x, y)
+@inline function Base.:+(x::Double16, y::Double16)
+    if _half_arith_range(x) & _half_arith_range(y)
+        return Double16(_half_value(x) + _half_value(y))
+    end
+    return _half_add_fallback(x, y)
+end
+@inline function Base.:*(x::Double16, y::Double16)
+    if _half_arith_range(x) & _half_arith_range(y)
+        return Double16(_half_value(x) * _half_value(y))
+    end
+    return _half_mul_fallback(x, y)
+end
+@inline function Base.:/(x::Double16, y::Double16)
+    if _half_arith_range(x) & _half_arith_range(y)
+        return Double16(_half_value(x) / _half_value(y))
+    end
+    return _half_div_fallback(x, y)
+end
+
+@inline function _half_root_argument(x::Double16)
+    a, b = Float32(HI(x)), Float32(LO(x))
+    s = a + b
+    return (0.0625f0 <= s <= 32f0) & (s - a == b) & (s - b == a) ? s : nothing
+end
+
+@inline function _half_root_split(x::Float32)
+    root = Core.Intrinsics.sqrt_llvm(x)
+    hi = Float16(root)
+    lo = Float16(root - Float32(hi))
+    s = Float16(Float32(hi) + Float32(lo))
+    return unsafe_double(Float16, s, Float16(Float32(lo) - (Float32(s) - Float32(hi))))
+end
+
+@inline function Base.sqrt(x::Double16)
+    a = _half_root_argument(x)
+    return a === nothing ? sqrt_db_db(x) : _half_root_split(a)
+end
+
+# Recover both addends to exclude exponent gaps where the low word would
+# disappear. Callers either widen subnormals from bits or exclude them.
+@inline function _exact_float64_pair(hi::Float64, lo::Float64)
+    s = hi + lo
+    return (s - hi == lo) & (s - lo == hi) ? s : nothing
+end
+
+@inline function _bounded_float64(x::Double32)
+    h, l = HILO(x)
+    if (0.0625f0 <= abs(h) <= 32f0) & _normal_or_zero(l)
+        return _exact_float64_pair(Float64(h), Float64(l))
+    end
+    return nothing
+end
+
+@inline function _normal_or_zero(x::F) where {F<:IEEEFloat}
+    bits = _word_magnitude_bits(x)
+    return iszero(bits) | ((reinterpret(_uinttype(F), floatmin(F)) <= bits) &
+                          (bits < reinterpret(_uinttype(F), F(Inf))))
+end
+
+@inline function Base.inv(x::Double32)
+    a = _bounded_float64(x)
+    return a === nothing ? inv_db_db(x) : Double32(inv(a))
+end

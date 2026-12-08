@@ -22,13 +22,16 @@ using Aqua, ExplicitImports, JET
 # - Cartesian: unroll the fixed-width trigonometric limb arithmetic
 # - Experimental, register_error_hint: optional linear algebra dependency hints
 # - tofloat: Printf tests for all three widths
+# - Broadcasted, DefaultArrayStyle: dense CPU broadcast dispatch and fallback
 const NONPUBLIC_QUALIFIED_NAMES = (
     :AdjointQ,
     :Algorithm,
     :BitInteger,
     :BitInteger64,
+    :Broadcasted,
     :Cartesian,
     :CloseOpen01,
+    :DefaultArrayStyle,
     :Experimental,
     :Intrinsics,
     :LQPackedQ,

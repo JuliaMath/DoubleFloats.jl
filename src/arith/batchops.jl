@@ -55,3 +55,18 @@ end
     h, l = two_sum_(x, s)
     return unsafe_double(Float64, two_sum_(h, l + t)...)
 end
+
+# Called only for admitted operands. Keep the canonical order of Double64
+# multiplication when the magnitudes tie.
+@inline function _panel_product(ah::Float64, al::Float64, bh::Float64, bl::Float64)
+    ax, bx = abs(ah), abs(bh)
+    alo = ifelse(signbit(ah), -al, al)
+    blo = ifelse(signbit(bh), -bl, bl)
+    swap = (bx < ax) | ((bx == ax) & (blo < alo))
+    a = (ifelse(swap, bh, ah), ifelse(swap, bl, al))
+    b = (ifelse(swap, ah, bh), ifelse(swap, al, bl))
+    return mul_pair_core(a, b)
+end
+
+@inline _panel_product(ah::Float32, al::Float32, bh::Float32, bl::Float32) =
+    mul_pair_core((ah, al), (bh, bl))

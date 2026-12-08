@@ -50,3 +50,41 @@ routes(::typeof(_unit_pair), ::Type{Double64}, ::_BatchCall{Tuple{Double64,Doubl
         _BatchKernel(_batch_positive_hypot_range, (x, y) -> _batch_normalize(x, y, _batch_positive_hypot)),
         _BatchKernel(_batch_hypot_range, (x, y) -> _batch_normalize(x, y, _batch_hypot)),
     )
+
+@inline function Base.hypot(x::Double16, y::Double16)
+    if _half_arith_range(x) & _half_arith_range(y)
+        a, b = _half_value(x), _half_value(y)
+        return Double16(_bounded_hypot(a, b))
+    end
+    return unsafe_double(Float16, hypot_g(HILO(x)..., HILO(y)...)...)
+end
+
+@inline function Base.hypot(x::Double32, y::Double32)
+    a, b = _bounded_float64(x), _bounded_float64(y)
+    if a !== nothing && b !== nothing
+        return Double32(_bounded_hypot(a, b))
+    end
+    return unsafe_double(Float32, hypot_g(HILO(x)..., HILO(y)...)...)
+end
+
+@inline function Base.hypot(x::Double16, y::Float16)
+    pair = Double16(y)
+    if _half_arith_range(x) & _half_arith_range(pair)
+        return hypot(x, pair)
+    end
+    return invoke(hypot, Tuple{Number,Number}, x, y)
+end
+
+@inline function Base.hypot(x::Float16, y::Double16)
+    pair = Double16(x)
+    if _half_arith_range(pair) & _half_arith_range(y)
+        return hypot(pair, y)
+    end
+    return invoke(hypot, Tuple{Number,Number}, x, y)
+end
+
+@inline function _bounded_hypot(a::Float64, b::Float64)
+    a, b = abs(a), abs(b)
+    large, small = max(a, b), min(a, b)
+    return sqrt(fma(large, large, small * small))
+end

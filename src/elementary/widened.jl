@@ -13,6 +13,35 @@ end
         (-Inf, Inf), (-64.0, 64.0)),
 )
 
+const _HALF_MACHINE_FUNCTIONS = (:sin, :cos, :tan, :log, :log2, :log10, :log1p, :exp10)
+const _SINGLE_MACHINE_FUNCTIONS = (:sin, :cos, :log10)
+
+@inline _machine_range(::Union{typeof(sin),typeof(cos),typeof(tan)}, h) = 0x1p-10 <= abs(h) <= 4
+@inline _machine_range(::Union{typeof(log),typeof(log2),typeof(log10)}, h) = 0.0625 <= h <= 32
+@inline _machine_range(::typeof(log1p), h) = 0x1p-10 <= abs(h) <= 0.5
+@inline _machine_range(::typeof(exp10), h) = -3 <= h <= 3
+
+@inline _machine_eligible(f, x::Double16) = _machine_range(f, HI(x))
+
+@inline function _machine_eligible(f, x::Double32)
+    hi, lo = HILO(x)
+    return _machine_range(f, hi) && _normal_or_zero(lo) &&
+           _exact_float64_pair(Float64(hi), Float64(lo)) !== nothing
+end
+
+struct _MachineScalar{F}
+    operation::F
+end
+
+@inline (k::_MachineScalar)(x::Double16) = Double16(k.operation(_half_value(x)))
+@inline (k::_MachineScalar)(x::Double32) = Double32(k.operation(Float64(HI(x)) + Float64(LO(x))))
+
+@inline _machine_scalar_routes(f) = (
+    _host_elementary_route("Float64 evaluation and narrowing", x -> _machine_eligible(f, x),
+        _MachineScalar(f), (-32.0, 32.0), (-4.0, 4.0)),
+    only(_widened_scalar_routes(f)),
+)
+
 for F in (
     :exp,
     :exp2,
@@ -44,10 +73,10 @@ for F in (
 )
     @eval begin
         if $(F ∉ (:exp, :exp2, :exp10) && F ∉ _DOUBLE32_WIDENED)
-            @inline routes(::typeof($F), ::Type{Double32}) = _widened_scalar_routes($F)
+            @inline routes(::typeof($F), ::Type{Double32}) = $(F in _SINGLE_MACHINE_FUNCTIONS ? :_machine_scalar_routes : :_widened_scalar_routes)($F)
             @inline Base.$F(x::Double32) = evaluate(routes($F, Double32), x)
         end
-        @inline routes(::typeof($F), ::Type{Double16}) = _widened_scalar_routes($F)
+        @inline routes(::typeof($F), ::Type{Double16}) = $(F in _HALF_MACHINE_FUNCTIONS ? :_machine_scalar_routes : :_widened_scalar_routes)($F)
         @inline Base.$F(x::Double16) = evaluate(routes($F, Double16), x)
     end
 end

@@ -184,6 +184,10 @@ function Base.exp(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat}
         F = _herm_eigen(m)
         F !== nothing && return _herm_apply(exp, F)
     end
+    if eltype(m) <: _NarrowPair && size(m, 1) >= 6 && size(m, 1) == size(m, 2) &&
+       !Base.get_zero_subnormals() && all(x -> _packed_operand(x) && abs(HI(x)) <= 2, m)
+        return eltype(m).(_matexp(Double64.(m)))
+    end
     return _matexp(m)
 end
 

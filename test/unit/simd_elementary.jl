@@ -448,3 +448,20 @@ Base.setindex!(x::ShiftedVector, v, i::Int) = (x.storage[i + 1] = v)
 end
 
 end
+
+@testset "Plain CPU broadcasts preserve fallback semantics" begin
+    for T in (Double16, Double32, Double64)
+        x = fill(T(3), 300)
+        x[257] = T(-0.0)
+        for f in (sqrt, floor, inv)
+            @test isequal(f.(x), map(f, x))
+        end
+        @test isequal(Float64.(x), map(Float64, x))
+        y = copy(x)
+        y .= sqrt.(y)
+        @test isequal(y, map(sqrt, x))
+        @test isequal(x ./ x, map(/, x, x))
+        @test isequal(x .* x, map(*, x, x))
+        @test_throws DimensionMismatch copyto!(similar(x), Base.Broadcast.broadcasted(sqrt, x[1:2]))
+    end
+end

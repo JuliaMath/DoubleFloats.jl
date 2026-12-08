@@ -58,7 +58,7 @@ low word is stored as zero. So is a sum that is not finite.
 end
 
 @inline function _normalize_words(hi::T, lo::T) where {T<:IEEEFloat}
-    s, e = two_sum(hi, lo)
+    s, e = T === Float16 ? two_sum_ord_(hi, lo) : two_sum(hi, lo)
     # Leave the words as given when the low word is zero: adding it would
     # turn a high word of -0.0 into 0.0 and discard the sign of the low word.
     asgiven = iszero(lo) | !isfinite(hi)

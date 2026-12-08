@@ -91,6 +91,16 @@ function _fma_refined(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFl
 end
 
 @inline function Base.fma(x::DoubleFloat{F}, y::DoubleFloat{F}, z::DoubleFloat{F}) where {F<:IEEEFloat}
+    if F !== Float64
+        xh, xl = HILO(x)
+        yh, yl = HILO(y)
+        zh, zl = HILO(z)
+        p = xh * yh
+        if (_small(F) <= p <= _big(F)) & (zero(F) < zh <= _big(F)) & (xh > zero(F)) & (yh > zero(F))
+            pe = fma(xh, yh, -p)
+            return unsafe_double(F, _fma_pair(xh, xl, yh, yl, zh, zl, p, pe, two_sum_, two_hilo_sum_)...)
+        end
+    end
     return unsafe_double(F, fma_g(HILO(x)..., HILO(y)..., HILO(z)...)...)
 end
 
