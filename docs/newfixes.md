@@ -36,7 +36,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 11 | Double64 `*` | 0.133 | written |
 | 12 | Double32 `/` | 0.138 | written |
 | 13 | Double64 `/` | 0.270 | written |
-| 14 | Double64 `-` | 0.312 | pending |
+| 14 | Double64 `-` | 0.312 | written |
 | 15 | Double64 `+` | 0.320 | pending |
 | 16 | Double32 `-` | 0.337 | pending |
 | 17 | Double64 `* word` | 0.341 | pending |
@@ -1196,3 +1196,87 @@ Target met on every row except small numerators (below 1e-291), where the
 recommended layout stays 31% slower; the alternative meets it there and misses
 the fast path by 2 points. The small-numerator results are also more accurate
 than 1.12.0's, which has no lift.
+
+---
+
+## 14. Double64 `-`
+
+Report row: exact cancellation (`x - x`) 0.31. Every other row is level with
+1.12.0.
+
+### Cause
+
+`x - y` is `add_g(x.hi, x.lo, -y.hi, -y.lo)`. `add_g` returns the bare core
+only when its high word is "ordinary", meaning finite **and nonzero**:
+
+```julia
+z = add_pair_core((xh, xl), (yh, yl))
+return _ordinary(z[1]) ? z : _add_slow(xh, xl, yh, yl)
+```
+
+A difference of exactly zero is not ordinary, so it calls `_add_slow`, which
+runs `add_w` out of line: a second core on rescaled operands, four multiplies
+by the scale and five selections, all to choose the sign of the zero. That is
+7.1 ns against 2.2 ns. Exact cancellation is not rare in practice (`x - x`,
+residuals of exactly representable data, loop counters reaching zero).
+
+### Fix: settle a zero result, and a certain overflow, in the cold branch
+
+```julia
+# src/arith/totals.jl
+# Reached only when the bare core's high word is zero, infinite or NaN.
+@inline function _add_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    h0 = xh + yh
+    iszero(z[1]) && return (h0, z[2])
+    t = xh * F(0.5) + yh * F(0.5)
+    (isfinite(xh) & isfinite(yh) & (abs(t) >= _mul_certain_overflow(F))) &&
+        return (copysign(F(Inf), h0), zero(F))
+    return _add_slow(xh, xl, yh, yl)
+end
+
+@inline function add_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    z = add_pair_core((xh, xl), (yh, yl))
+    return _ordinary(z[1]) ? z : _add_rare(z, xh, xl, yh, yl)
+end
+```
+
+`_mul_certain_overflow(F)` is `2^emax·(1 + 8ε)` from entry 11; rename it if it
+is shared.
+
+Why the words are the same as `add_w`'s:
+
+- *Zero.* A zero result means the high words did not overflow, so `add_w` does
+  not scale and returns `(ifelse(iszero(rh), h0, rh), rl)` with `h0 = xh + yh`.
+  Its core (`add_core`, ordered) and `add_g`'s (`add_pair_core`) agree bit for
+  bit when nothing overflows, as the comment in `add_g` already states, so
+  `rl` is `z[2]`. The high word must be `h0`, which carries the sign rule for a
+  zero sum (`+0`, or `-0` when both operands are `-0`), not `z[1]`.
+- *Certain overflow.* Halving is exact for operands this large. `|t|` at least
+  `2^emax·(1 + 8ε)` puts the sum of the high words at least `2^(emax+1)·(1 + 7ε)`;
+  the low words move the sum by less than `2ε` of that, so the pair overflows
+  and `add_w` returns the signed infinity with a zero low word. Sums nearer the
+  threshold go to `_add_slow`.
+- The overflow exit is required, not an extra: with the zero exit alone, the
+  overflow row of Double64 `+` rose from 7.1 to 10.8 ns in the prototype
+  (the cold branch grew and the slow call lost its register arguments). With
+  both exits it is 2.5 ns.
+
+The hot path is unchanged: both exits are behind the existing test.
+
+### Verification
+
+Bit-identical to the current `+` and `-` on 400,288 pairs: 120,061 with a zero
+result (exact cancellation of tight pairs, of pairs whose low words differ in
+the last place, and of unnormalized pairs whose words cancel across), sums at
+the top two binades, and all combinations of ±0, ±Inf, NaN, ±`floatmax`,
+`floatmin`, ±least subnormal, ±1, with both signs of a zero low word.
+
+### Result for `-`
+
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| 0.5 to 2 | 2.21 | 2.16 | 1.97 | 1.12 |
+| exact cancellation, y = x | 2.21 | 7.08 | 2.18 | 1.01 |
+| difference overflows | 7.82 | 7.28 | 2.5 (measured on `+`) | 3.1 |
+
+Target met.
