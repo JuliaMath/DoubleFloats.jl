@@ -1,12 +1,10 @@
 module CUDAExpLogTests
 
-using CUDA, DoubleFloats, GPUCompiler, Test
-using ..Main: device_status
+using CUDA, DoubleFloats, Test
+using ..Main: device_status, survey_config
 
 @testset "Native Float32 exponential and logarithmic kernels" begin
-    target = GPUCompiler.PTXCompilerTarget(; cap = v"7.5", ptx = v"7.0")
-    params = CUDA.CUDACore.CUDACompilerParams(; sm = CUDA.CUDACore.SMVersion(v"7.5"), ptx = v"7.0")
-    config = GPUCompiler.CompilerConfig(target, params; kernel = true, validate = true)
+    config = survey_config()
     T = GPUDouble32
     xs = [T(0.125f0 + Float32(i) / 128f0, eps(Float32) / 16f0) for i in 1:256]
     cu = CuArray{T}(xs)

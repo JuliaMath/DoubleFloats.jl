@@ -82,7 +82,7 @@ function device_status(f, argtypes, config)
     return occursin(r"\bdouble\b", ir) ? "uses Float64" : "native"
 end
 
-function survey(cases = survey_cases())
+function survey_config()
     :NVPTX in LLVM.backends() || error("The CUDA survey needs LLVM's NVPTX backend")
     cap, ptx = v"7.5", v"7.0"
     target = GPUCompiler.PTXCompilerTarget(; cap, ptx)
@@ -91,7 +91,11 @@ function survey(cases = survey_cases())
     else
         CUDA.CUDACompilerParams(; cap, ptx)
     end
-    config = GPUCompiler.CompilerConfig(target, params; kernel = true, validate = true)
+    return GPUCompiler.CompilerConfig(target, params; kernel = true, validate = true)
+end
+
+function survey(cases = survey_cases())
+    config = survey_config()
     return [name => device_status(f, types, config) for (name, f, types) in cases]
 end
 
