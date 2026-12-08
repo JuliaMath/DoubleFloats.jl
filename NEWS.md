@@ -2,9 +2,9 @@
 
 ## 2.0.0
 
-Requires Julia 1.10.
+Requires Julia 1.10 or later. Julia 1.12 or later is recommended.
 
-See the [upgrade guide](docs/src/upgrade.md) for tested migration examples
+See [Upgrading from DoubleFloats 1.12.0 to 2.0](docs/src/upgrade.md) for tested migration examples
 and the [device manual](docs/src/device.md) for `GPUDouble32` usage and
 recorded backend support.
 
@@ -241,7 +241,8 @@ recorded backend support.
 
 ### Performance
 
-The comparison uses DoubleFloats 1.13.3 as the baseline. The table marks
+The comparison uses the `release-1.13` development branch (version 1.13.3)
+as the performance baseline. The table marks
 measurements from hosted CI. The other entries are from local Julia
 1.13.3 runs.
 

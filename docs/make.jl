@@ -52,6 +52,7 @@ makedocs(
     # `page/index.html`.  Use direct HTML links for locally opened builds,
     # while retaining pretty URLs for hosted CI deployments.
     format = Documenter.HTML(
+        edit_link = "main",
         prettyurls = get(ENV, "CI", "false") == "true",
         assets = [
             "assets/sidebar-subsections.css",
@@ -66,12 +67,11 @@ makedocs(
     pagesonly = true,
     pages = Any[
         "Overview" => "index.md",
-        "API reference" => "api.md",
         "Getting started" => Any[
             "Construct values" => "construction.md",
             "Display and parse values" => "stringshowparse.md",
             "Representation and precision" => "characteristics.md",
-            "Upgrade to 2.0" => "upgrade.md",
+            "Upgrade from 1.12.0" => "upgrade.md",
         ],
         "Computing" => Any[
             "User Guide" => "userguide.md",
@@ -81,16 +81,17 @@ makedocs(
             "Linear Algebra" => "linearalgebra.md",
             "Random numbers" => "random.md",
         ],
-        "Accuracy and implementation" => Any[
+        "Accuracy and performance" => Any[
             "Choosing and checking precision" => "appropriate.md",
             "Accuracy Report" => "accuracy_report.md",
             "Benchmark Report" => "benchmark_report.md",
-            "Technical Guide" => "technicalguide.md",
-            "Adding New Functions" => "addingfunctions.md",
-            "Glossary" => "glossary.md",
-            "References" => "references.md",
         ],
+        "Technical Guide" => "technicalguide.md",
+        "Adding New Functions" => "addingfunctions.md",
+        "API reference" => "api.md",
+        "Glossary" => "glossary.md",
+        "References" => "references.md",
     ],
 )
 
-deploydocs(repo = "github.com/JuliaMath/DoubleFloats.jl.git", target = "build")
+deploydocs(repo = "github.com/JuliaMath/DoubleFloats.jl.git", devbranch = "main", target = "build")

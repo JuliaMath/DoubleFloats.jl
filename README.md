@@ -2,7 +2,7 @@
 
 [![Stable documentation](https://img.shields.io/badge/docs-stable-blue.svg)](https://juliamath.github.io/DoubleFloats.jl/stable/)
 [![Development documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://juliamath.github.io/DoubleFloats.jl/dev/)
-[![Coverage](https://codecov.io/gh/JuliaMath/DoubleFloats.jl/branch/master/graph/badge.svg)](https://codecov.io/gh/JuliaMath/DoubleFloats.jl)
+[![Coverage](https://codecov.io/gh/JuliaMath/DoubleFloats.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/JuliaMath/DoubleFloats.jl)
 
 DoubleFloats provides extended-precision real and complex types for Julia.
 `Double64` uses two `Float64` components to provide about 32 decimal digits
@@ -12,12 +12,15 @@ complex counterparts, and the Float32-only device type `GPUDouble32`.
 
 ## Installation
 
-DoubleFloats 2.0 requires Julia 1.10 or later.
+DoubleFloats 2.0 requires Julia 1.10 or later. Julia 1.12 or later is
+recommended. Install DoubleFloats 2.0 from `main`.
 
 ```julia
 using Pkg
-Pkg.add("DoubleFloats")
+Pkg.add(url = "https://github.com/JuliaMath/DoubleFloats.jl.git", rev = "main")
 ```
+
+Use `Pkg.add("DoubleFloats")` for the latest compatible registered version.
 
 ## First calculation
 
@@ -41,7 +44,7 @@ literal `0.2`. Use the string literal above when you intend the decimal value.
   for a worked accuracy check with a higher-precision reference.
 - [Computing on devices](docs/src/device.md) for supported CUDA calls
   and two-word GPU arithmetic.
-- [Upgrading to DoubleFloats 2.0](docs/src/upgrade.md) for changes to
+- [Upgrading from DoubleFloats 1.12.0 to 2.0](docs/src/upgrade.md) for changes to
   the package API and optional dependencies.
 - [Accuracy measurements](https://juliamath.github.io/DoubleFloats.jl/dev/accuracy_report/)
   and [benchmark results](https://juliamath.github.io/DoubleFloats.jl/dev/benchmark_report/)

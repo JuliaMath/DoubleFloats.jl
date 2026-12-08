@@ -8,13 +8,15 @@ range. [Representation and precision](characteristics.md)
 
 ## Install and try it
 
-DoubleFloats 2.0 requires Julia 1.10 or later. To install the registered
-release, run this in your Julia project.
+DoubleFloats 2.0 requires Julia 1.10 or later. Install it from `main` in
+your Julia project.
 
 ```julia
 using Pkg
-Pkg.add("DoubleFloats")
+Pkg.add(url = "https://github.com/JuliaMath/DoubleFloats.jl.git", rev = "main")
 ```
+
+Use `Pkg.add("DoubleFloats")` for the latest compatible registered version.
 
 The string literal creates the input at `Double64` precision.
 `string` returns the full round-trip decimal.
@@ -29,7 +31,8 @@ string(sqrt(x))
 ## Compatibility with Julia 1.10 and 1.11
 
 While the current implementation was designed for Julia 1.12, it also
-supports Julia 1.10 and 1.11.
+supports Julia 1.10 and 1.11. Julia 1.12 or later is recommended for
+the full set of optimized kernels and scoped BigFloat precision.
 
 On all supported versions, use qualified names such as
 `DoubleFloats.simdmap` for public functions that the package does not
@@ -56,7 +59,10 @@ export.
 - Read how the package chooses scalar, SIMD, and matrix kernels.
   [Technical Guide](technicalguide.md)
 - Find replacements for changed interfaces.
-  [Upgrading to DoubleFloats 2.0](upgrade.md)
+  [Upgrading from DoubleFloats 1.12.0 to 2.0](upgrade.md)
+- Look up package types and functions. [API reference](api.md)
+- Look up numerical terms or their sources. [Glossary](glossary.md) ·
+  [References](references.md)
 
 ## Questions and contributions
 

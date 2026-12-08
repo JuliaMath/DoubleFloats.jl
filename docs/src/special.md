@@ -2,7 +2,8 @@
 
 These functions accept real `Double64`, `Double32`, and `Double16`
 arguments. Load `DoubleFloats` for `agm` and `agm1`. Load
-`SpecialFunctions` as well for the elliptic, Bessel, gamma, and error functions.
+SpecialFunctions 2 as well for the elliptic, Bessel, gamma, and error
+functions.
 
 | Family | Calls |
 |:-------|:------|

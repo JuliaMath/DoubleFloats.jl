@@ -1,13 +1,12 @@
-# Upgrading to DoubleFloats 2.0
+# Upgrading from DoubleFloats 1.12.0 to 2.0
 
-DoubleFloats 2.0 requires Julia 1.10 or later. This guide covers the
-changes to check when moving from the registered 1.x series. The
-comparisons use the 1.13 development line as a reference. The 2.0
-examples run as doctests when the manual builds. [Julia compatibility](@ref "Compatibility with Julia 1.10 and 1.11")
+This guide compares DoubleFloats 2.0 with 1.12.0, the previous registered
+release. DoubleFloats 2.0 requires Julia 1.10 or later. Julia 1.12
+or later is recommended. [Julia compatibility](@ref "Compatibility with Julia 1.10 and 1.11")
 
 ## Use literals that give the intended result type
 
-**In 1.13**, `0.5 * x` could keep a `Double32` result by narrowing the
+**In 1.12.0**, `0.5 * x` could keep a `Double32` result by narrowing the
 `Float64` operand.
 
 **In 2.0**, it promotes to `Double64`. Use a Float32 literal or an integer
@@ -31,7 +30,7 @@ Write `2 .* v` for a scale by an integer.
 
 ## Construct pairs with two floating-point arguments
 
-**In 1.13**, pair construction accepted `Double64((hi, lo))`, and
+**In 1.12.0**, pair construction accepted `Double64((hi, lo))`, and
 `DoubleFloat(m, n)` accepted two integers. Pairs could also be compared
 directly with tuples of words.
 
@@ -62,7 +61,7 @@ canonicalizes the low word to zero.
 
 ## Request integer rounding explicitly
 
-**In 1.13**, integer conversion rounded some fractional pairs.
+**In 1.12.0**, `Int(Double64(2.5))` returned `2`.
 
 **In 2.0**, integer conversion requires an exact integer in range. Use
 `round(Int, x)`, `trunc(Int, x)`, `floor(Int, x)`, or `ceil(Int, x)` to
@@ -105,7 +104,7 @@ true
 
 ## Use Base comparisons and explicit tolerances
 
-**In 1.13**, the package supplied an implicit absolute tolerance for
+**In 1.12.0**, the package supplied an implicit absolute tolerance for
 `isapprox`, and mixed-type comparisons could round an operand or fail.
 
 **In 2.0**, use an explicit tolerance for comparisons with zero. Exact
@@ -133,8 +132,8 @@ zero. Supply both if your application needs both tolerances.
 
 ## Use the value-level arithmetic methods
 
-**In 1.13**, callers could pass the words directly to `fma`. Some exact
-remainders fell outside their prescribed range.
+**In 1.12.0**, `fma` had overloads that accepted the individual
+words of its operands.
 
 **In 2.0**, call `fma(x, y, z)` on the values. Keep using Base's
 `divrem`, `fldmod`, and `modf` interfaces. They now derive their results
@@ -168,13 +167,13 @@ comparison or an error bound when a previous low word was approximate.
 
 ## Update legacy names
 
-**In 1.13**, `⊕`, `⊖`, `⊗`, and `⊘` were exported, and the
+**In 1.12.0**, `⊕`, `⊖`, `⊗`, and `⊘` were exported, and the
 `@via_df32` and `@via_df64` macros provided shorthand for conversion
 and broadcasting.
 
 **In 2.0**, qualify the Unicode operators or use `add2`, `sub2`, `mul2`,
 and `div2`. Write the conversion and broadcast directly in new code.
-The macros and the old special-value helpers are deprecated through 2.x.
+The macros and the old special-value helpers are deprecated in 2.0.
 
 ```jldoctest
 julia> using DoubleFloats
@@ -225,11 +224,11 @@ true
 
 ## Load optional integrations
 
-**In 1.13**, loading DoubleFloats also loaded the optional linear algebra
-and special-function dependencies.
+**In 1.12.0**, DoubleFloats loaded GenericLinearAlgebra, GenericSchur,
+and SpecialFunctions as dependencies.
 
 **In 2.0**, add and load `GenericLinearAlgebra` and `GenericSchur` for
-Schur-based matrix operations. Add and load `SpecialFunctions` for its
+Schur-based matrix operations. Add and load SpecialFunctions 2 for its
 methods on pairs.
 
 ```jldoctest
@@ -246,7 +245,7 @@ true
 
 ## Exchange values as round-trip text
 
-**In 1.13**, the default display could omit digits needed to recover the
+**In 1.12.0**, the default display could omit digits needed to recover the
 low word.
 
 **In 2.0**, use `string(x)` for decimal exchange and `repr(x)` for a Julia
@@ -273,9 +272,9 @@ julia> tryparse(Double64, "invalid") === nothing
 true
 ```
 
-## Keep batch evaluation explicit
+## Choose scalar or batch evaluation
 
-Ordinary broadcast still uses scalar dispatch. Call
+Ordinary broadcast uses scalar dispatch. Call
 `DoubleFloats.simdmap!` to use admitted batch kernels, or
 `DoubleFloats.simdmap` to allocate a destination. Check
 `DoubleFloats.route(f, inputs)` for a unary batch. Some declared batch
