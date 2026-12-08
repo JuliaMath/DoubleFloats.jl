@@ -213,6 +213,10 @@ end
         return unsafe_double(F, _normalize_widened_words(_mpfr_word(hi), _mpfr_word(lo))...)
     end
     precision(W) <= precision(F) && return DoubleFloat{F}(F(HI(x)), F(LO(x)))
+    if W === Float64 && F === Float32
+        z = _narrow_pair_fast(HI(x), LO(x))
+        z === nothing || return z
+    end
     isfinite(HI(x)) || return unsafe_double(F, F(HI(x)), zero(F))
     hi = _round_to(F, HI(x), LO(x))
     isfinite(hi) || return unsafe_double(F, hi, zero(F))
@@ -225,6 +229,25 @@ end
     (_rounds_alone(F, a, lo) | iszero(a)) && return _nearest_pair(F, hi, lo)
     a, b = two_sum(d, LO(x))
     return _nearest_pair(F, hi, _round_to(F, a, b))
+end
+
+# The common narrowing of a Float64 pair to a Float32 pair, without a branch
+# before the end. It computes what the general method below computes, and
+# returns `nothing` where that method takes a rare path: a high word that is
+# a midpoint of Float32, a subnormal or overflowing result, a remainder that
+# does not round to the same Float32 word on its own, or a sum that overflows.
+@inline function _narrow_pair_fast(h::Float64, l::Float64)
+    r = Float32(h)
+    dropped = reinterpret(UInt64, h) & 0x000000001fffffff
+    ok = (dropped != 0x0000000010000000) & (abs(r) >= floatmin(Float32)) & isfinite(r)
+    a = (h - Float64(r)) + l
+    lo = Float32(a)
+    ok &= _rounds_alone(Float32, a, lo) | iszero(a)
+    s = r + lo
+    ok &= isfinite(s)
+    zero_lo = iszero(lo)
+    ok || return nothing
+    return unsafe_double(Float32, ifelse(zero_lo, r, s), ifelse(zero_lo, 0.0f0, lo - (s - r)))
 end
 
 Complex{DoubleFloat{F}}(x::AbstractIrrational) where {F<:IEEEFloat} = Complex(DoubleFloat{F}(x))

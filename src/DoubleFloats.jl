@@ -203,6 +203,7 @@ include("batch/double32.jl")
 include("batch/records.jl")
 
 # 9. Text
+include("io/ryu.jl")
 include("io/digits.jl")
 include("io/string.jl")
 include("io/show.jl")

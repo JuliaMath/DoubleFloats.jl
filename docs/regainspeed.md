@@ -159,19 +159,14 @@ policy. The timing covers the candidate route before that rendering
 step. The candidate can add significant digits while preserving the
 documented round trip.
 
-For a compact implementation with the current notation policy,
-construct the decimal acceptance interval directly. Intersect the
-high-word nearest-even interval with the low-word nearest-even
-interval shifted by the high word. Track open and closed midpoint
-endpoints, and handle carries into an adjacent high word using the
-existing renderer as the fallback. Search for the smallest decimal
-coefficient within that interval using cached powers of five and
-integer scaling. The common half and single paths fit fixed-width
-integer intermediates with suitable range guards. Use a wider integer
-product or the exact fallback for double pairs and distant low words.
-This avoids repeatedly allocating a string and parsing it just to
-check the interval. The interval printer itself still needs timing and
-midpoint verification.
+The Ryū-style formatter intersects the high-word rounding interval
+with the low-word rounding interval shifted by the high word. It
+leaves clearance from the binary midpoints for the parser's initial
+rounding. It scales the interval with integer powers of ten, then
+removes trailing decimal places while the interval still contains a
+candidate. The existing renderer handles fixed and scientific
+notation. Values outside the fixed-width integer range use the
+general formatter. [Integer formatter](../src/io/ryu.jl)
 
 ## 3. Comparisons, sorting, and abs
 
@@ -539,10 +534,9 @@ host routes.
 | Double32 string conversion, 64 values | 234.860 | 149.158 |
 | Double32 mixed Float64 addition, 1,024 values | 7.932 | 6.760 |
 
-The decimal route verifies a single candidate before using the existing
-renderer. The exact decimal-interval printer in section 2 remains a
-separate design. The allocating dense matrix products use guarded
-packing. Explicit `mul!` calls with scaling continue to use the
+The formatting timings in this CPU comparison precede the integer
+formatter in section 2. The allocating dense matrix products use
+guarded packing. Explicit `mul!` calls with scaling continue to use the
 existing methods. The in-place LU path stages its word planes
 before committing successful factors and falls back through the
 version's LinearAlgebra implementation if admission fails.

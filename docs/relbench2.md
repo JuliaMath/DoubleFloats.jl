@@ -99,3 +99,27 @@ No change: `acos`, `asin` and `atan(y, x)`, about 600 μs, 600 μs and 400 μs f
 | sqrt | 6.73 | 5.76 | 0.86 |
 | tan | 88.05 | 77.97 | 0.89 |
 | tanh | 81.09 | 50.37 | 0.62 |
+
+## Follow-up: sin and cos single-output route, Double64-to-Double32 narrowing
+
+Microbenchmarks in a loop over 1024 inputs, same machine and core as above (ns per call, 1.12.0 / v2 before / v2 after):
+
+| Operation | 1.12.0 | v2 before | v2 after |
+|:--|--:|--:|--:|
+| Double64 `sin` | 63.3 | 68.6 | 58.8 |
+| Double64 `cos` | 63.6 | 68.9 | 61.7 |
+| `Double32(::Double64)` | 0.35 | 3.86 | 3.10 |
+
+- `sin` and `cos` formed both functions in `sincos_kernel` and dropped one. `_sincos_part` in `src/elementary/trig.jl` forms only the requested one, with the same operations. Results were bit-identical to the old path on 11,000,006 inputs, including inputs near multiples of π/2.
+- `_narrow_pair_fast` in `src/core/constructors.jl` handles the ordinary case and returns `nothing` for midpoints, subnormal or overflowing results and other rare cases, which take the unchanged general path. Results were bit-identical to the general path on 21,988,989 inputs, including midpoints and extremes.
+- `Pkg.test()` passes.
+- The narrowing still costs about 9 times the 1.12.0 time, because 1.12.0 did not round to the nearest pair at midpoints. A much faster version needs a SIMD-friendly form with no early return.
+- Not yet addressed: `inv` (about 1 ns slower, cause not found) and the guarded multiply, divide and `sqrt` helpers that `asinh` uses.
+
+## Follow-up: Double64 `inv`
+
+Loop over 1024 inputs, ns per call: 1.12.0 3.65, v2 before 4.8, v2 after 4.35.
+
+- `inv_g` in `src/arith/totals.jl` inlined the whole branch-free `div_w` fallback next to the hot path. The fallback now goes through `_div_slow`, which is `@noinline`, as in `add_g`, `mul_g` and `div_g`. Results were bit-identical to `inv_w` on 5,997,060 inputs, including zeros, infinities, NaN, subnormals and the extremes of the range. `Pkg.test()` passes.
+- 0.45 ns of the 1.15 ns gap is closed. The remaining gap is not explained. The same arithmetic chain runs at 4.4 ns when compiled in the 1.12.0 environment, and the 1.12.0 `inv` runs at 3.65 ns, so it is code layout or scheduling, not the kernel. Removing the guard, the call, or the vectorizer did not change it (the `-vectorize-slp=false` setting may not have taken effect).
+- Double64 `*` costs about 1 ns more than in 1.12.0 because `mul_dbdb_db(::Double64, ::Double64)` orders its operands before multiplying, so that `x * y` and `y * x` agree bit for bit. A cheaper symmetric form is possible but changes the last bit of results, so it is a decision for the maintainers, not a drop-in speedup.

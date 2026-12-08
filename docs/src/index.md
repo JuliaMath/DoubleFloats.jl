@@ -56,7 +56,7 @@ export.
 - Read how the package chooses scalar, SIMD, and matrix kernels.
   [Technical Guide](technicalguide.md)
 - Find replacements for changed interfaces.
-  [Upgrading from DoubleFloats 1.13](upgrade.md)
+  [Upgrading from DoubleFloats 1.12](upgrade.md)
 
 ## Questions and contributions
 

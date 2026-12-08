@@ -225,6 +225,45 @@ end
     return s, c
 end
 
+# One of sin or cos of w for |w| <= π/4 + eps. The Taylor pair is the
+# same; the circle reconstruction forms only the requested combination, with
+# the same operations as `sincos_circle`, so the value is bit-identical to
+# the corresponding element of `sincos_quadrant`.
+@inline function _circle_part(w::DoubleFloat{T}, ::Val{wantsine}) where {T<:IEEEFloat,wantsine}
+    idx = index_npio32(w)
+    rest = w - npio32[idx]
+    sin_rest, cos_rest = sincos_taylor(rest)
+    return wantsine ? sin_npio32[idx] * cos_rest + cos_npio32[idx] * sin_rest :
+                      cos_npio32[idx] * cos_rest - sin_npio32[idx] * sin_rest
+end
+
+@inline function _quadrant_part(w::DoubleFloat{T}, v::Val{wantsine}) where {T<:IEEEFloat,wantsine}
+    if abs(HI(w)) <= _trig_taylor_cutoff
+        return sincos_taylor(w)[wantsine ? 1 : 2]
+    elseif signbit(HI(w))
+        z = _circle_part(-w, v)
+        return wantsine ? -z : z
+    end
+    return _circle_part(w, v)
+end
+
+# sin (wantsine) or cos of x for 0 <= x < 6.28125, as `sincos_kernel`
+# computes it but without the other function's circle reconstruction.
+@inline function _sincos_part(x::DoubleFloat{T}, v::Val{wantsine}) where {T<:IEEEFloat,wantsine}
+    !isfinite(x) && return _special_value(typeof(x), NaN)
+    q = unsafe_trunc(Int, _trig_quadrant_value(HI(x)))
+    if q == 0
+        return _quadrant_part(x, v)
+    elseif q == 1
+        return wantsine ? _quadrant_part(x_minus_halfpi(x), Val(false)) : -_quadrant_part(x_minus_halfpi(x), Val(true))
+    elseif q == 2
+        return -_quadrant_part(x_minus_onepi(x), v)
+    elseif q == 3
+        return wantsine ? -_quadrant_part(x_minus_threehalfpi(x), Val(false)) : _quadrant_part(x_minus_threehalfpi(x), Val(true))
+    end
+    return _quadrant_part(x_minus_twopi(x), v)
+end
+
 function Base.cos(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
     _trig_domain(x, "cos(x) is defined only for finite x")
@@ -285,12 +324,12 @@ const _TRIG_ROOT_LIMIT = 0x1p-45
 
 @inline function _cos_circular(x)
     ax = abs(x)
-    return _trig_root(cos, last(sincos_kernel(ax)), ax)
+    return _trig_root(cos, _sincos_part(ax, Val(false)), ax)
 end
 
 @inline function _sin_circular(x)
     ax = abs(x)
-    s = _trig_root(sin, first(sincos_kernel(ax)), ax)
+    s = _trig_root(sin, _sincos_part(ax, Val(true)), ax)
     return signbit(x) ? -s : s
 end
 

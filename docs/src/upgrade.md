@@ -1,12 +1,12 @@
-# Upgrading from DoubleFloats 1.13
+# Upgrading from DoubleFloats 1.12
 
 DoubleFloats 2.0 requires Julia 1.10 or later. The examples show how to
-update code written for DoubleFloats 1.13. They run as doctests when
+update code written for DoubleFloats 1.12. They run as doctests when
 the manual builds. [Julia compatibility](@ref "Compatibility with Julia 1.10 and 1.11")
 
 ## Use literals that give the intended result type
 
-**In 1.13**, `0.5 * x` could keep a `Double32` result by narrowing the
+**In 1.12**, `0.5 * x` could keep a `Double32` result by narrowing the
 `Float64` operand.
 
 **In 2.0**, it promotes to `Double64`. Use a Float32 literal or an integer
@@ -30,7 +30,7 @@ Write `2 .* v` for a scale by an integer.
 
 ## Construct pairs with two floating-point arguments
 
-**In 1.13**, pair construction accepted `Double64((hi, lo))`, and
+**In 1.12**, pair construction accepted `Double64((hi, lo))`, and
 `DoubleFloat(m, n)` accepted two integers. Pairs could also be compared
 directly with tuples of words.
 
@@ -61,7 +61,7 @@ canonicalizes the low word to zero.
 
 ## Request integer rounding explicitly
 
-**In 1.13**, integer conversion rounded some fractional pairs.
+**In 1.12**, integer conversion rounded some fractional pairs.
 
 **In 2.0**, integer conversion requires an exact integer in range. Use
 `round(Int, x)`, `trunc(Int, x)`, `floor(Int, x)`, or `ceil(Int, x)` to
@@ -104,7 +104,7 @@ true
 
 ## Use Base comparisons and explicit tolerances
 
-**In 1.13**, the package supplied an implicit absolute tolerance for
+**In 1.12**, the package supplied an implicit absolute tolerance for
 `isapprox`, and mixed-type comparisons could round an operand or fail.
 
 **In 2.0**, use an explicit tolerance for comparisons with zero. Exact
@@ -132,7 +132,7 @@ zero. Supply both if your application needs both tolerances.
 
 ## Use the value-level arithmetic methods
 
-**In 1.13**, callers could pass the words directly to `fma`. Some exact
+**In 1.12**, callers could pass the words directly to `fma`. Some exact
 remainders fell outside their prescribed range.
 
 **In 2.0**, call `fma(x, y, z)` on the values. Keep using Base's
@@ -167,7 +167,7 @@ comparison or an error bound when a previous low word was approximate.
 
 ## Update legacy names
 
-**In 1.13**, `⊕`, `⊖`, `⊗`, and `⊘` were exported, and the
+**In 1.12**, `⊕`, `⊖`, `⊗`, and `⊘` were exported, and the
 `@via_df32` and `@via_df64` macros provided shorthand for conversion
 and broadcasting.
 
@@ -224,7 +224,7 @@ true
 
 ## Load optional integrations
 
-**In 1.13**, loading DoubleFloats also loaded the optional linear algebra
+**In 1.12**, loading DoubleFloats also loaded the optional linear algebra
 and special-function dependencies.
 
 **In 2.0**, add and load `GenericLinearAlgebra` and `GenericSchur` for
@@ -245,7 +245,7 @@ true
 
 ## Exchange values as round-trip text
 
-**In 1.13**, the default display could omit digits needed to recover the
+**In 1.12**, the default display could omit digits needed to recover the
 low word.
 
 **In 2.0**, use `string(x)` for decimal exchange and `repr(x)` for a Julia

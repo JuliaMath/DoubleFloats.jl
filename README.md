@@ -2,7 +2,7 @@
 
 [![Stable documentation](https://img.shields.io/badge/docs-stable-blue.svg)](https://juliamath.github.io/DoubleFloats.jl/stable/)
 [![Development documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://juliamath.github.io/DoubleFloats.jl/dev/)
-[![Coverage](https://codecov.io/gh/JuliaMath/DoubleFloats.jl/branch/master/graph/badge.svg)](https://codecov.io/gh/JuliaMath/DoubleFloats.jl)
+[![Coverage](https://codecov.io/gh/JuliaMath/DoubleFloats.jl/branch/main/graph/badge.svg)](https://app.codecov.io/gh/JuliaMath/DoubleFloats.jl)
 
 DoubleFloats provides extended-precision real and complex types for Julia.
 `Double64` uses two `Float64` components to provide about 32 decimal digits
@@ -35,20 +35,20 @@ literal `0.2`. Use the string literal above when you intend the decimal value.
 
 ## Documentation
 
-- [User Guide](https://juliamath.github.io/DoubleFloats.jl/dev/userguide/) for
+- [User Guide](docs/src/userguide.md) for
   scalar calculations, vector batches, and matrix functions.
-- [Choosing and checking precision](https://juliamath.github.io/DoubleFloats.jl/dev/appropriate/)
+- [Choosing and checking precision](docs/src/appropriate.md)
   for a worked accuracy check with a higher-precision reference.
 - [Computing on devices](docs/src/device.md) for supported CUDA calls
   and two-word GPU arithmetic.
-- [Upgrading from DoubleFloats 1.13](docs/src/upgrade.md) for changes to
+- [Upgrading from DoubleFloats 1.12](docs/src/upgrade.md) for changes to
   the package API and optional dependencies.
-- [Accuracy measurements](https://juliamath.github.io/DoubleFloats.jl/dev/accuracy_report/)
-  and [benchmark results](https://juliamath.github.io/DoubleFloats.jl/dev/benchmark_report/)
+- [Accuracy measurements](docs/reports/accuracy_report.md)
+  and [benchmark results](docs/reports/benchmark_report.md)
   for the tested functions and input ranges.
 
 ## Questions and contributions
 
-Ask usage questions on [Julia Discourse](https://discourse.julialang.org/tags/doublefloats).
+Ask usage questions on [Julia Discourse](https://discourse.julialang.org/tag/doublefloats/949).
 Feature requests, suggestions, and bug reports are welcome in the
 [issue tracker](https://github.com/JuliaMath/DoubleFloats.jl/issues).

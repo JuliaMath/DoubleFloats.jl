@@ -71,7 +71,7 @@ makedocs(
             "Construct values" => "construction.md",
             "Display and parse values" => "stringshowparse.md",
             "Representation and precision" => "characteristics.md",
-            "Upgrade from 1.13" => "upgrade.md",
+            "Upgrade from 1.12" => "upgrade.md",
         ],
         "Computing" => Any[
             "User Guide" => "userguide.md",

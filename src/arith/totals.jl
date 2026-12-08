@@ -281,7 +281,12 @@ end
     return _ordinary(z[1]) ? z : div_w(one(F), zero(F), h, l)
 end
 
-@inline inv_g(h::F, l::F) where {F<:IEEEFloat} = inv_w(h, l)
+# The word kernel is the same as `inv_w`; the rare path is out of line, as in
+# `add_g`, `mul_g` and `div_g`, so the scalar operator stays small.
+@inline function inv_g(h::F, l::F) where {F<:IEEEFloat}
+    z = unsafe_inv_core(h, l)
+    return _ordinary(z[1]) ? z : _div_slow(one(F), zero(F), h, l)
+end
 
 @inline function square_w(h::F, l::F) where {F<:IEEEFloat}
     z = square_core((h, l))
