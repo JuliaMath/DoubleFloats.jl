@@ -220,7 +220,7 @@ Double64 under the promotion ruling. The matrix exponential uses the
 range-safe pair FMA in its matrix products. The named limits are 2×
 and 1.50× respectively, with the default limit still at 1.3×.
 
-Hosted Julia 1.12.0 on macOS reported different low words for complex
+Hosted Julia 1.12 on macOS reported different low words for complex
 Double64 `asin` and `acos`. The wide routes now use the existing
 BigFloat kernel, and the two affected corpus subjects were regenerated.
 On the local Core i9-14900K, the wide-route corpus inputs cost about

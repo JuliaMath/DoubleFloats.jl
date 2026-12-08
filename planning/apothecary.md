@@ -584,7 +584,7 @@ wrong, sometimes completely, so they cannot carry a bound.
 | `sin`, `cos` for `abs(x) ≥ 6.28125` | `Float128` | `BigFloat` reduction modulo `π/2` at precision set by the exponent, then the kernels; native Payne–Hanek later | W4.5 |
 
 The complex square root was found by the golden corpus: on ARM macOS with
-Julia 1.12.0 its bits differ from every other platform and Julia version
+Julia 1.12 its bits differ from every other platform and Julia version
 tested, which is what a route through the platform's libquadmath risks.
 
 `erf`, `gamma`, and the Bessel functions keep `Float128` inside the

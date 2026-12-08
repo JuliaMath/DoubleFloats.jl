@@ -4,7 +4,7 @@
 
 Requires Julia 1.10 or later. Julia 1.12 or later is recommended.
 
-See [Upgrading from DoubleFloats 1.12.0 to 2.0](docs/src/upgrade.md) for tested migration examples
+See [Upgrading from DoubleFloats 1.12 to 2.0](docs/src/upgrade.md) for tested migration examples
 and the [device manual](docs/src/device.md) for `GPUDouble32` usage and
 recorded backend support.
 

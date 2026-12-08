@@ -10,7 +10,7 @@ words and special values. The oracle used exact decoded input words and
 256-bit MPFR. Forward error is reported in units of `2^-46` at or above
 the relevant full-precision floor. The lattice tolerance applies below it.
 All 80,078 checks passed at the 2.225-unit ceiling in each CPU underflow
-mode on Julia 1.13.3. The original gradual run also passed Julia 1.12.0.
+mode on Julia 1.13.3. The original gradual run also passed Julia 1.12.
 
 | Operation | Largest sampled forward error | Float32 broadcast, μs | GPUDouble32 broadcast, μs |
 |:--|--:|--:|--:|

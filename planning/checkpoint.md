@@ -27,7 +27,7 @@ Updated at the end of each work item.
 | W0.1 Branches, version, compat | done | `21ea3bcd` | Suite passes from a fresh resolve on Julia 1.13.3; lowest admitted dependency versions load |
 | W0.2 CI matrix | done | `88ba4035`, `9ec52ac5` | Nine test jobs pass on #328: Julia 1.12, current, pre-release on Linux, macOS (ARM), Windows |
 | W0.3 Test layout and support | done | `4f7ae0d5`, `cb13130f`, `327f5cb3` | Same 140 test sets with the same counts as before, plus `test support` |
-| W0.4 Golden corpus | done | `0ea66d94`, `067ffaa4`, `cb79391c` | 483 subjects recorded from `release-1.13`. CI: identical on Linux, macOS ARM, Windows with Julia 1.12.0, 1.13.4, 1.14 beta (one subject removed, see findings) |
+| W0.4 Golden corpus | done | `0ea66d94`, `067ffaa4`, `cb79391c` | 483 subjects recorded from `release-1.13`. CI: identical on Linux, macOS ARM, Windows with Julia 1.12, 1.13.4, 1.14 beta (one subject removed, see findings) |
 | W0.5 Benchmark suite | done | `acab47e4`, benchmark fix | 179 benchmarks; `release-1.13` against the working tree: every ratio between 0.95 and 1.05. CI job passes |
 | W0.6 Line endings and formatting | done | `e01825b1`, `00d5f7bc`, `53da9379` | Corpus and suite unchanged; benchmark ratios 0.95 to 1.05 |
 | W0.7 Source tree | done, with two splits deferred (below) | `66f38363` through `c3c90aef` (15 commits) | Corpus identical after every commit; suite passes; layering lint reports no upward use |
@@ -35,7 +35,7 @@ Updated at the end of each work item.
 | W0.9 Explicit imports | done; type loops deferred | `492b93fa`, `96beebb2` | Corpus identical; suite passes on Julia 1.12 and 1.13; four ExplicitImports checks pass; shadowed names unchanged; benchmark ratios 0.95 to 1.10 |
 | W0.10 Contributor guide | done | this commit | `CONTRIBUTING.md` |
 
-**Gate 0 holds.** On #328: nine test jobs (Julia 1.12.0, 1.13.4, 1.14 beta
+**Gate 0 holds.** On #328: nine test jobs (Julia 1.12, 1.13.4, 1.14 beta
 on Linux, ARM macOS, Windows), docs, invalidations, and the benchmark
 comparison all pass. The corpus is identical to 1.13.3 on all nine.
 
@@ -177,10 +177,10 @@ words.
 
 The hosted comparison against 1.13.3 passed with the approved per-workload
 limits. Other workloads use the 1.3× limit. Documentation and all nine
-platform jobs passed on `bfeb1a20`. The Linux Julia 1.12.0 job initially
+platform jobs passed on `bfeb1a20`. The Linux Julia 1.12 job initially
 failed the mixed-width `Double16` ordering property and passed on retry
 at the same commit. All 404 properties also passed locally on Julia
-1.12.0 with the CI version of JET. The RTX 5090 survey and runtime checks
+1.12 with the CI version of JET. The RTX 5090 survey and runtime checks
 passed.
 
 **Gate 2 holds.** Published `2.0.0-alpha.2` at `bfeb1a20`.
@@ -193,7 +193,7 @@ passed.
   declarations from `methods(routes)` and run the six properties on the
   toy scalar chain and batch fixture. Production route declarations start
   in later items.
-- Focused verification on Julia 1.12.0 and 1.13.3 passed all 108 route
+- Focused verification on Julia 1.12 and 1.13.3 passed all 108 route
   assertions and both layering checks. The three-route scalar chain
   inlined without allocating. On Julia 1.13.3 the 256-input toy sweep had
   a median of 146 ns with each implementation, with zero allocations.
@@ -210,7 +210,7 @@ passed.
 - N-19 complete. The quotient correction uses one explicit `fma`, clearing
   the remaining failures in division and batched `hypot`. Both Horner
   overloads and reciprocal already passed the lint. All 32 P-CONTRACT
-  checks pass on Julia 1.12.0 and 1.13.3, including the exact widened-half
+  checks pass on Julia 1.12 and 1.13.3, including the exact widened-half
   product used by Julia 1.12 to lower Float16 `fma`. The RTX 5090 and CPU
   agreed on 4,950 pairs per operation. The focused scalar-to-batch tests
   passed 1,088 assertions and the 256-pair division core ran at 1.01× the
@@ -222,7 +222,7 @@ passed.
   integer powers. Reciprocal keeps its bounded kernel after division with
   numerator one took 623 ns against 260 ns for 256 bounded Double64 inputs.
   The scalar and batch square roots share normalization. The range grid
-  passed 20,406 assertions on Julia 1.12.0 and 1.13.3, and the affected batch
+  passed 20,406 assertions on Julia 1.12 and 1.13.3, and the affected batch
   checks passed 1,088 assertions. The 15 affected CUDA signatures kept
   their status or improved. `cbrt(Double32)` is now native. Re-recorded 61
   changed subjects out of 259 arithmetic and dependent corpus subjects.
@@ -234,13 +234,13 @@ passed.
   `5u²` bound follows from Muller and Rideau's Theorem 2.7. The
   [arithmetic audit](../docs/reports/arithmetic.md) records the schedule, proof
   conditions, and sampled maxima, including the wider FMA ceilings.
-  The route suite passed 420,465 focused checks on Julia 1.12.0 and 1.13.3.
+  The route suite passed 420,465 focused checks on Julia 1.12 and 1.13.3.
   All 48 direct arithmetic corpus subjects matched. The focused Double64
   division route and guarantee queries measured 7.6 ns and 1.1 μs.
 - N-22 complete. `floatmin_full` provides both gradual and flushed floors
   for the three widths, and precision reflection lives together. The
   route fixtures apply the absolute lattice tolerance below the gradual
-  floor. The focused reflection checks passed on Julia 1.12.0 and
+  floor. The focused reflection checks passed on Julia 1.12 and
   1.13.3, and the flushed multiplication and division checks preserved
   the two known division exceptions. A dynamic-mode Double32 lookup took
   1.8 ns with zero allocations.
@@ -259,7 +259,7 @@ passed.
   six words of π/2 and a 576-bit Payne–Hanek table. The continued-fraction
   quadrant check and the signed floor-sum checks for all ten class cuts
   pass. The constants regenerate byte for byte and all 7,485 focused
-  checks pass on Julia 1.12.0 and 1.13.3. A warm regeneration, including
+  checks pass on Julia 1.12 and 1.13.3. A warm regeneration, including
   certificates and file output, took 6.0 ms.
 - N-25, native exponentials and logarithms complete. The eight Float32
   methods select named routes and avoid host precision refinement. All
@@ -277,7 +277,7 @@ passed.
   Float128 overflow shoulder and the reciprocal limits. All 30
   focused corpus subjects retained their words. The focused suite
   passed 120,339 checks in each underflow mode on Julia 1.13.3 and
-  in gradual mode on 1.12.0. The 18 benchmark sweeps across the
+  in gradual mode on 1.12. The 18 benchmark sweeps across the
   three widths used no allocations and took 0.98 to 1.07 times
   their previous median times.
 - The maintainer reset the elementary forward-error ceiling to 2.225
@@ -759,7 +759,7 @@ Files changed for D30: apothecary (R10, D30, §9, §11, ledger, §13),
   the corpus.
 
 - `sqrt` of a `ComplexDF64` is computed through `Float128`
-  (`ComplexDF64ComplexF128`). On ARM macOS with Julia 1.12.0 its bits
+  (`ComplexDF64ComplexF128`). On ARM macOS with Julia 1.12 its bits
   differ from every other platform and version in the matrix. This is a
   seventh `Float128` path in the core, not listed in apothecary F18, and
   direct evidence for R3: a result that depends on the platform's

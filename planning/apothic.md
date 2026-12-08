@@ -80,7 +80,7 @@ bits". The corpus makes that checkable.
 - **Baseline.** Generated once from the head of `release-1.13` (commit
   `b186e440`, version 1.13.3). No `v1.13.3` tag exists: versions 1.13.0 to
   1.13.3 were never pushed or registered, and the remote default branch is
-  at 1.12.0.
+  at 1.12.
 - **Use.** `test/golden.jl` recomputes and compares on every CI run.
 - **Diagnosis.** `test/golden/diff.jl` takes two revisions and prints the
   first differing inputs with both outputs.

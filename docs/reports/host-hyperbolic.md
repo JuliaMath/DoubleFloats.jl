@@ -11,7 +11,7 @@ in Float128. The focused fixture samples the ordinary and central
 bands with both signs and checks the boundaries at 1, 37.5 and 709,
 along with 710.25 and infinity. The focused checks passed at the
 2.225-unit ceiling in gradual and flushed modes on Julia 1.13.3.
-The original gradual run also passed Julia 1.12.0. The smaller widths still call
+The original gradual run also passed Julia 1.12. The smaller widths still call
 the existing Double64 or Float64 paths.
 
 A 256-input sweep over `[0.5, 1.5]` for each operation and width used
