@@ -45,7 +45,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 20 | Double64 `/ word` | 0.653 | written |
 | 21 | Double32 `/ word` | 0.751 | written |
 | 22 | Double32 `inv` | 0.794 | written |
-| 23 | Double32 `log10` | 0.801 | pending |
+| 23 | Double32 `log10` | 0.801 | written |
 | 24 | Double64 `+ word`, `- word` | 0.821 | pending |
 | 25 | Double32 `exp` | 0.822 | pending |
 | 26 | Double32 `cos` | 0.828 | pending |
@@ -1661,3 +1661,138 @@ heads included), zero low words, low words 60 binades below the head, and ±0,
 | 1e3 to 1e20 | 3.36 | 4.24 | 3.62 | 0.93 |
 
 Target met (within 7% outside the window, faster inside it).
+
+---
+
+## 23. Double32 `log10`
+
+Entries 25, 26, 28, 30, 31, 33 and 37 share this cause and refer back here.
+
+### Cause
+
+Inside `0.1 ≤ x ≤ 20` the Double32 logarithm runs in `Float64` and is four
+times faster than 1.12.0. Outside it, `_double32_fallback` evaluates
+
+```julia
+Double32(log10(Double64(x)))
+```
+
+1.12.0 ran its own Float32-pair kernel there (34.9 ns). The Double64 kernel is
+faster than that on its own (26.6 ns), so the loss is in the two conversions,
+and it is larger than their stand-alone cost (widening 1.4 to 2.2 ns,
+narrowing 2.9 to 3.5 ns). Measured on `1e-30 to 0.05`, with the kernel held
+fixed and only the conversions changed:
+
+| Widening | Narrowing | ns |
+|----------|-----------|----|
+| `Double64(x)` (now) | `Double32(y)` (now) | 43.5 in the package, 51 to 55 written out in a script |
+| one `two_hilo_sum_` | `Double32(y)` (now) | 40.2 |
+| `Double64(x)` (now) | two conversions, no test | 33.1 |
+| one `two_hilo_sum_` | two conversions, no test | 29.6 |
+
+Two things follow.
+
+1. **The widening constructor** (`_normalize_widened_words`) wraps the
+   two-sum in three selects for zero and non-finite words. On this path the
+   words are finite and the pair is canonical, so a bare `two_hilo_sum_` gives
+   the same words. That alone is worth about 3 ns.
+2. **The narrowing** is exact: it tests the dropped bits of the high word for
+   a Float32 midpoint, tests that the remainder rounds to the same Float32 on
+   its own (`_rounds_alone`), tests for subnormal and overflowing results, and
+   branches to the general method when any test fails. Those tests sit after
+   the last operation of a kernel whose serial latency (72 ns) is far above its
+   loop time (27 ns), so consecutive calls overlap heavily, and the loop time
+   reacts to anything added at the end of the chain much more than the
+   operation count suggests. Serial latency barely moves between versions
+   (Double32 `log10`: 67.2 ns in 1.12.0, 75.7 ns now), so this is lost overlap
+   in a loop of independent calls and not extra work per call. Hardware
+   counters were not available on the test machine, so the mechanism inside the
+   processor was not isolated further.
+
+### Fix
+
+**Step 1, bit-identical.** Widen with the bare two-sum inside the fallback:
+
+```julia
+# src/elementary/double32.jl
+@inline _double32_widen(x::Double32) =                    # finite canonical pair only
+    unsafe_double(Float64, two_hilo_sum_(Float64(HI(x)), Float64(LO(x)))...)
+
+@inline function _double32_fallback(f, x)
+    h, l = HILO(x)
+    if any(g -> f === g, (expm1, log1p, atan, tan, sinh, tanh)) && (iszero(h) & iszero(l))
+        return x
+    end
+    isfinite(h) || return Double32(f(Double64(x)))
+    return Double32(f(_double32_widen(x)))
+end
+```
+
+A zero low word gives `(h, 0.0)` from the two-sum, as the constructor does.
+This step measured 40.2 ns: 8% better than now, 15% short of 1.12.0.
+
+**Step 2, changes results only at rounding ties.** Narrow with two conversions
+where the argument guarantees a normal result with a normal low word:
+
+```julia
+@inline function _double32_narrow_plain(y::Double64)
+    h, l = HILO(y)
+    r = Float32(h)
+    a = (h - Float64(r)) + l
+    lo = Float32(a)
+    s = r + lo
+    return unsafe_double(Float32, s, lo - (s - r))
+end
+
+# The result and its low word are normal Float32 numbers for every argument
+# admitted here, so no range test is needed after the kernel.
+@inline _double32_plain_range(::typeof(log10), h) = (Float32(0x1p-120) <= h <= Float32(0x1p-4)) | (h >= 32.0f0)
+```
+
+and in the fallback, `_double32_plain_range(f, h) ? _double32_narrow_plain(y) : Double32(y)`.
+The admission must be on the **argument**. Every form that tests the result
+after the kernel lost the gain (see below).
+
+The plain narrowing differs from `Double32(::Double64)` in three cases: the
+high word of the Float64 pair is a midpoint of Float32, the remainder is a
+midpoint after its first rounding, or a word is subnormal or overflows. The
+range test removes the third. In the first two the result is the other
+neighbour of a tie in the last bit of the low word, an error of at most half
+a unit in the last place of the pair plus 2^-29 of that unit. On the
+benchmark's 2048 arguments it returned the same words as now on every one.
+Because it is not bit-identical in general, this step needs a decision and
+the accuracy tests for each function before it is adopted. A range method is
+required for each function that uses it (entries 25 to 37 give the ranges).
+
+### What was tried and did not work
+
+All five are bit-identical to the current narrowing and all were slower than
+it (47 to 60 ns against 43.5), so they should not be repeated:
+
+- the current fast test with a concrete return type instead of `Union{Nothing,…}`;
+- passing the two words to an out-of-line general method;
+- all range tests on integer bit patterns (as in entry 12);
+- a branch-free repair of the midpoint case by nudging the high word;
+- a branch-free round-to-odd narrowing (which also differed on 994 of
+  3,000,000 pairs at the subnormal and overflow edges).
+
+A plain split followed by one range test on the result and an out-of-line
+fallback was also bit-identical (0 mismatches of 2,000,014) and measured
+57 ns.
+
+### Verification
+
+Step 1: same words as the current `log10` on the benchmark arguments of both
+domains (0 mismatches of 2048). Step 2: same words on those 2048; it is not
+exact at ties, as stated.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
+|--------|------|---------|--------|---------------|------------|
+| 0.1 to 20 | 35.2 | 8.2 | 8.2 | 8.2 | 4.3 |
+| 1e-30 to 0.05 | 34.9 | 43.5 | 40.2 | 29.2 | 0.87 / 1.19 |
+| 50 to 1e30 | 35.0 | 43.7 | 40.4 | 29.6 | 0.87 / 1.18 |
+
+Target missed with the bit-identical step alone (two attempts and five further
+variants); met with step 2. The fast path inside `0.1 to 20` is untouched.
