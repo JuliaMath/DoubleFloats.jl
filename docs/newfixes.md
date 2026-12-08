@@ -1,0 +1,363 @@
+# Performance fixes for operations slower in 2.0 than in 1.12
+
+This file lists every operation that `docs/reports/relspeedup2.md` shows more
+than 5% slower in the 2.0 tree than in DoubleFloats 1.12.0 (Julia 1.12.7, one
+pinned core, minimum times), worst first. Each entry gives the cause, the fix,
+and what an implementer needs to write it.
+
+Rules that every fix follows:
+
+- **Accuracy stays within the 2.0 guidelines.** A fix may not change a result
+  that 2.0 documents as exact or correctly rounded. Where the entry says
+  "bit-identical", a prototype was compared word for word with the current tree.
+- **Target: within 10% of the 1.12.0 time.** Each entry states the measured
+  prototype time. Where two attempts did not reach the target, the entry says
+  so, gives the best time reached, and puts the fast path first.
+- **Times** are nanoseconds per call over 1024 inputs, measured with the
+  `benchmark/studies/relspeedup.jl` loop and inputs, on the same machine as the
+  report. "1.12" and "2.0 now" are the report's figures.
+
+## Ranked list
+
+Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
+
+| # | Operation | Worst ratio | Entry |
+|---|-----------|-------------|-------|
+| 1 | Double64 `cld` | 0.003 | written |
+| 2 | Double64 `fld` | 0.003 | pending |
+| 3 | Double64 `div` | 0.004 | pending |
+| 4 | Double64 `mod` | 0.007 | pending |
+| 5 | Double64 `rem` | 0.011 | pending |
+| 6 | Double32 `fld` | 0.022 | pending |
+| 7 | Double32 `cld` | 0.023 | pending |
+| 8 | Double32 `div` | 0.031 | pending |
+| 9 | Double32 `mod` | 0.060 | pending |
+| 10 | Double32 `rem` | 0.076 | pending |
+| 11 | Double64 `*` | 0.133 | pending |
+| 12 | Double32 `/` | 0.138 | pending |
+| 13 | Double64 `/` | 0.270 | pending |
+| 14 | Double64 `-` | 0.312 | pending |
+| 15 | Double64 `+` | 0.320 | pending |
+| 16 | Double32 `-` | 0.337 | pending |
+| 17 | Double64 `* word` | 0.341 | pending |
+| 18 | Double32 `+` | 0.344 | pending |
+| 19 | Double32 `*` | 0.575 | pending |
+| 20 | Double64 `/ word` | 0.653 | pending |
+| 21 | Double32 `/ word` | 0.751 | pending |
+| 22 | Double32 `inv` | 0.794 | pending |
+| 23 | Double32 `log10` | 0.801 | pending |
+| 24 | Double64 `+ word`, `- word` | 0.821 | pending |
+| 25 | Double32 `exp` | 0.822 | pending |
+| 26 | Double32 `cos` | 0.828 | pending |
+| 27 | Double64 `inv` | 0.835 | pending |
+| 28 | Double32 `sin` | 0.840 | pending |
+| 29 | Double32 `+ word`, `- word` | 0.855 | pending |
+| 30 | Double32 `log2` | 0.870 | pending |
+| 31 | Double32 `tan` | 0.891 | pending |
+| 32 | Double32 `sqrt` | 0.896 | pending |
+| 33 | Double32 `asinh` | 0.912 | pending |
+| 34 | Double64 `tan` | 0.912 | pending |
+| 35 | Double32 `hypot` | 0.916 | pending |
+| 36 | Double64 `asinh` | 0.926 | pending |
+| 37 | Double32 `log` | 0.936 | pending |
+
+---
+
+## 1. Double64 `cld`
+
+### Cause
+
+`cld(x, y)` is `div(x, y, RoundUp)`, which is `first(_quotrem(x, y, RoundUp))`
+in `src/contract/divrem.jl`. Every call forms the exact integer quotient *and*
+the exact remainder in integer arithmetic, then throws the remainder away.
+
+1. **The quotient is computed through the remainder.** `_exact_divrem` scales
+   all four words to integers and calls `divrem` on them. `cld` needs only the
+   integer part of `x / y`, which a single `Float64` division settles for
+   nearly every input.
+2. **The compact path is a 128-bit software division.** When the four words lie
+   within 126 bits of one another, the operands become `UInt128` and
+   `divrem(::UInt128, ::UInt128)` runs (two library calls, one for the quotient
+   and one for the remainder). With `Base.decompose` on four words and
+   `_round_compact` on two results this costs about 50 ns.
+3. **The window is narrow.** Benchmark pairs carry 108 bits each, so a quotient
+   above about 2^18 already leaves the 126-bit window. `x` in 1e3 to 1e6
+   against `y` in 0.5 to 2 mostly misses it.
+4. **Outside the window every call allocates.** `_wide_divrem` builds `BigInt`
+   operands, divides, and `_divrem_pack` converts back through a `Rational`.
+   That is 1.2 to 1.6 μs.
+
+1.12.0 returns `ceil(x / y)` from the rounded pair quotient: fast, and wrong
+whenever the rounded quotient lands on the other side of an integer.
+
+### Fix: certify the floating-point quotient, fall back only when uncertain
+
+The exact answer is kept. The integer route stays as the last fallback, and
+three floating-point tiers in front of it return only results they can prove.
+
+**Tier 1, one division (quotient below 2^49).** Let `qf = |HI(x)| / |HI(y)|`.
+Both pairs are normalized (`|lo| ≤ ulp(hi)/2`), so the true quotient `Q` of the
+pair values satisfies `|Q - qf| ≤ 3·2^-53·qf < 2^-51·qf`. If `qf` lies more than
+`δ = 2^-50·qf` from the integers on both sides, `trunc(Q) = floor(qf)` is
+certain. The remainder is then certainly nonzero, so the directed modes add one
+without looking at it: `RoundUp` adds one when the signs agree, `RoundDown`
+when they differ.
+
+**Tier 2, one pair division (quotient from 2^49 to 2^96).** Take `z = |x / y|`
+from the pair kernel and apply the same test to the fractional part of the pair,
+with the margin `2^-98·z`. This needs the pair division's relative error to be
+below 2^-98; the kernel's bound must be checked against this before the tier is
+enabled (the stress test below found no counterexample).
+
+**Tier 3, exact residual (everything else in range).** Described under
+"Shared kernel" below. It forms `x - q·y` exactly with error-free transforms and
+corrects `q` by at most one. It handles exact integer ratios and quotients too
+close to an integer for tiers 1 and 2, and quotients up to the overflow guard by
+repeated reduction.
+
+**Tier 4.** The existing `_quotrem`, unchanged, for non-finite or zero operands,
+results near overflow, and any case where a certificate fails.
+
+### Shared kernel (`src/contract/divrem.jl`)
+
+The code below is the verified prototype. `two_sum` and `two_prod` are the
+package's error-free transforms (`two_prod` must use `fma`); the kernel is
+generic in the word type `F` and was tested for `Float64` and `Float32`. Keep
+`Float16` on the existing limb path. Names are suggestions.
+
+```julia
+@inline _dr_p(::Type{F}) where {F} = precision(F)
+@inline _dr_two(::Type{F}, k) where {F} = ldexp(one(F), k)
+
+# a1 + a2 - q*(bh + bl) as three words whose sum is exact. `ok` is false when
+# a fourth word would be needed. Ten error-free transforms, no branches.
+@inline function _resid2(a1::F, a2::F, bh::F, bl::F, q::F) where {F}
+    p1, e1 = two_prod(q, bh); p2, e2 = two_prod(q, bl)
+    d, x1 = two_sum(a1, -p1)
+    m1, n1 = two_sum(a2, -e1); m2, n2 = two_sum(m1, -p2)
+    c, c1 = two_sum(n1, n2); c2, c3 = two_sum(c, -e2)
+    g, h = two_sum(d, m2); h2, w = two_sum(h, c2); g1, g2 = two_sum(g, h2)
+    return g1, g2, w, (x1 == 0) & (c1 == 0) & (c3 == 0)
+end
+
+# The general form: a four-word value minus q*(bh + bl), as four exact words,
+# by four distillation passes over the seven terms and one renormalization.
+@inline function _resid4(a1::F, a2::F, a3::F, a4::F, bh::F, bl::F, q::F) where {F}
+    p1, e1 = two_prod(q, bh); p2, e2 = two_prod(q, bl)
+    s, t1 = two_sum(a1, -p1); s, t2 = two_sum(s, a2); s, t3 = two_sum(s, -p2)
+    s, t4 = two_sum(s, -e1); s, t5 = two_sum(s, a3); s, t6 = two_sum(s, -e2); s, t7 = two_sum(s, a4)
+    r, u1 = two_sum(t1, t2); r, u2 = two_sum(r, t3); r, u3 = two_sum(r, t4)
+    r, u4 = two_sum(r, t5); r, u5 = two_sum(r, t6); r, u6 = two_sum(r, t7)
+    w, v1 = two_sum(u1, u2); w, v2 = two_sum(w, u3); w, v3 = two_sum(w, u4)
+    w, v4 = two_sum(w, u5); w, v5 = two_sum(w, u6)
+    z, y1 = two_sum(v1, v2); z, y2 = two_sum(z, v3); z, y3 = two_sum(z, v4); z, y4 = two_sum(z, v5)
+    w, z = two_sum(w, z); r, w = two_sum(r, w); s, r = two_sum(s, r)
+    r, w = two_sum(r, w); w, z = two_sum(w, z)
+    return s, r, w, z, (y1 == 0) & (y2 == 0) & (y3 == 0) & (y4 == 0)
+end
+
+# The nearest pair of g1 + g2 + g3 + g4: hi = RN(sum), lo = RN(sum - hi).
+# g1, g2, g3 are exact. g4 is exact when `exact4`, and otherwise carries a
+# relative error below 2^(13 - p). `ok` is false where either rounding is not
+# certain. `t` has the sign of the part of the sum that `lo` dropped.
+@inline function _dr_pair(g1::F, g2::F, g3::F, g4::F, exact4::Bool) where {F}
+    lo, e = two_sum(g2, g3)
+    t = e + g4
+    exact = (e == 0) & (g4 == 0) | exact4 & ((e == 0) | (g4 == 0))
+    tb = t * (1 + _dr_two(F, 13 - _dr_p(F)))
+    oklo = (g4 == 0) | (lo + tb == lo)
+    okhi = (g1 + lo == g1) & ((t == 0) & exact | (g1 + lo * (1 + 2eps(F)) == g1))
+    return g1, lo, oklo & okhi, t
+end
+
+@inline _dr_below(rh, rl, bh, bl) = (rh < bh) | ((rh == bh) & (rl < bl))
+```
+
+Why `_dr_pair` is right. The sum is `g1 + τ` with `τ = g2 + g3 + g4`, and
+`lo = RN(g2 + g3)` with exact error `e`, so `τ = lo + e + g4`.
+
+- *Low word.* With `g4 == 0`, `lo` is the correctly rounded `τ` by the
+  definition of `two_sum`. Otherwise `lo + tb == lo` shows that a value of
+  magnitude at least `|e + g4|` leaves `lo` unchanged, so `RN(τ) = lo`.
+- *High word.* `g1 + lo == g1` shows `lo` is inside the rounding interval of
+  `g1`. If the dropped part is exactly zero that settles it, ties included,
+  because the existing `_nearest_pair` also keeps an even `g1` on a tie. If it is
+  not zero, `τ` lies between `lo` and its neighbour away from zero, and the
+  second test shows that neighbour is inside the interval too.
+- A rejected case costs time only; it goes to the next tier.
+
+The multi-step driver, for magnitudes `a = (ah, al)` and `b = (bh, bl)`:
+
+```julia
+# `up`: the caller wants the quotient one above the truncated one whenever the
+# remainder is nonzero (RoundUp with equal signs, RoundDown with unequal ones).
+# Returns (qh, ql, rh, rl, ok): quotient pair, remainder pair, certificate.
+@noinline function _dr_steps(ah::F, al::F, bh::F, bl::F, up::Bool, wantq::Bool) where {F}
+    r1, r2, r3, r4 = ah, al, zero(F), zero(F)
+    Q1 = zero(F); Q2 = zero(F); Q3 = zero(F); QR = zero(F); n = 0
+    bad = (zero(F), zero(F), zero(F), zero(F), false)
+    lim = _dr_two(F, _dr_p(F) - 4); shrink = 1 - _dr_two(F, 5 - _dr_p(F))
+    qf = r1 / bh
+    while qf >= lim                      # each pass removes p - 5 quotient bits
+        n += 1
+        n > 100 && return bad
+        q = floor(qf * shrink)           # an integer that underestimates
+        ok = false
+        if n == 1
+            g1, g2, g3, ok = _resid2(r1, r2, bh, bl, q)
+            ok && ((r1, r2, r3, r4) = (g1, g2, g3, zero(F)))
+        end
+        if !ok
+            r1, r2, r3, r4, ok = _resid4(r1, r2, r3, r4, bh, bl, q)
+        end
+        (ok & (r1 >= 0)) || return bad
+        n == 1 ? (Q1 = q) : n == 2 ? (Q2 = q) : n == 3 ? (Q3 = q) : (QR += q)
+        qf = r1 / bh
+    end
+    q = floor(qf) + up
+    local rh, rl
+    edge = false
+    for attempt in 1:2                   # the trial quotient is off by at most one
+        g1, g2, g3, g4, ok = _resid4(r1, r2, r3, r4, bh, bl, q)
+        rh, rl, ok2, t = _dr_pair(g1, g2, g3, g4, true)
+        (ok & ok2) || return bad
+        up && ((rh, rl, t) = (-rh, -rl, -t))
+        if (rh == bh) & (rl == bl) & (t < 0)
+            edge = true                  # below b, but rounds to b
+            break
+        end
+        if rh < 0
+            q += up ? one(F) : -one(F)
+        elseif !_dr_below(rh, rl, bh, bl)
+            q += up ? -one(F) : one(F)
+        else
+            break
+        end
+        attempt == 2 && return bad
+    end
+    if edge
+        b = DoubleFloat{F}(bh, bl)
+        lower = _bounded_remainder(b, b)
+        rh, rl = HI(lower), LO(lower)
+    end
+    wantq || return (zero(F), zero(F), rh, rl, true)
+    n == 0 && return (q, zero(F), rh, rl, true)
+    s, t = two_sum(Q1, n >= 2 ? Q2 : q)  # the quotient is the sum of the trial integers
+    n == 1 && return (s, t, rh, rl, true)
+    t, u = two_sum(t, n >= 3 ? Q3 : q)
+    n >= 4 && (QR += q)
+    tail = n == 3 ? q : n >= 4 ? QR : zero(F)
+    s, t = two_sum(s, t); t, u = two_sum(t, u); s, t = two_sum(s, t)
+    qh, ql, ok3, _ = _dr_pair(s, t, u, tail, n <= 3)
+    return (qh, ql, rh, rl, ok3)
+end
+```
+
+Points an implementer must keep:
+
+- **`two_prod(q, ·)` is exact for every finite input** because `q` is an
+  integer: the product is a multiple of the smallest subnormal, so its rounding
+  error is representable. No underflow guard is needed on the products.
+- **All sums are error-free**, so a certificate is the only thing that can
+  fail. The guard `|HI(x)| ≤ floatmax·2^-2p` and `qf < floatmax·2^-2p` keeps every
+  intermediate finite.
+- **Non-final passes underestimate** (`shrink`), so the running remainder stays
+  nonnegative and the quotient is a sum of positive integers.
+- **The running remainder needs up to four words.** It is a multiple of the last
+  bit of `q·b` and spans about `2p + 6` bits; `_resid4` keeps it exact.
+- **The `edge` case.** The exact remainder is below `|y|` but its nearest pair
+  equals `|y|`. The existing code returns the pair next below `|y|`
+  (`_bounded_remainder`); the kernel does the same. `t < 0` proves the exact
+  value is below, since `t` is the exact sign of what the pair rounding dropped.
+- **Zeros.** The low word of every result gets `+ zero(F)` so a zero low word is
+  `+0.0`, as `_nearest_pair` produces. A zero quotient or remainder takes the
+  sign the existing code gives it (`copysign` by `quotient_negative` and
+  `remainder_negative`).
+
+The entry point for the quotient alone, which `cld`, `fld` and `div` use:
+
+```julia
+@noinline _div_resid(x, y, mode) = first(_quotrem_fast(x, y, mode, true))
+
+@noinline function _div_wide(x::DoubleFloat{F}, y::DoubleFloat{F}, mode, qneg, up) where {F}
+    z = abs(x / y)
+    zh, zl = HILO(z)
+    fh = floor(zh)
+    d = zh * _dr_two(F, 8 - 2 * _dr_p(F))
+    T = DoubleFloat{F}
+    if fh == zh                          # the high word is an integer
+        fl = floor(zl); frac = zl - fl
+        if (frac > d) & (1 - frac > d)
+            h, l = two_sum(fh, fl + up)
+            return T(qneg ? -h : h, (qneg ? -l : l) + zero(F))
+        end
+    else
+        frac = (zh - fh) + zl
+        d += _dr_two(F, 2 - _dr_p(F))
+        if (frac > d) & (1 - frac > d)
+            h = fh + up
+            return T(qneg ? -h : h, zero(F))
+        end
+    end
+    return _div_resid(x, y, mode)
+end
+
+@inline function _div_exact(x::DoubleFloat{F}, y::DoubleFloat{F}, mode) where {F}
+    xh, yh = HI(x), HI(y)
+    qf = abs(xh) / abs(yh)
+    qneg = signbit(xh) != signbit(yh)
+    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    q = floor(qf); frac = qf - q; d = qf * _dr_two(F, 3 - _dr_p(F))
+    lim = _dr_two(F, _dr_p(F) - 4)
+    if (qf < lim) & (frac > d) & (1 - frac > d)
+        q += up
+        return DoubleFloat{F}(qneg ? -q : q, zero(F))
+    end
+    (qf >= lim) & (qf < _dr_two(F, 2 * _dr_p(F) - 10)) && return _div_wide(x, y, mode, qneg, up)
+    return _div_resid(x, y, mode)
+end
+
+Base.div(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:Union{Float32,Float64}} =
+    _div_exact(x, y, mode)
+```
+
+`_div_exact` must stay small and inlined, and `_div_wide` and `_div_resid` must
+stay out of line: inlining `_div_wide` took the tier 1 time from 1.3 ns to
+4.7 ns. No special-value test is needed in front. A NaN, a zero `x`, or a zero or
+infinite `y` makes `qf` zero, infinite or NaN; each fails the tier 1 and tier 2
+tests and reaches `_quotrem` through `_quotrem_fast` (entry 4 gives its body).
+
+### Verification
+
+- Bit-identical to the current `_quotrem` on all seven benchmark input sets,
+  for `div`, `fld`, `cld`, `rem`, `mod` and `divrem(·, ·, RoundUp)`.
+- Bit-identical on a 200,000-pair stress set per type (1.8 million comparisons
+  each for Double64 and Double32): tight pairs, pairs with a distant low word,
+  integer multiples, near-integer multiples at 40 scales, integer-valued
+  operands, exponents across ±300 (±30 for Double32), mixed signs.
+- Add to the test suite: the stress generator compared against the BigInt path
+  (`_wide_divrem` with `_finish_quotrem`), plus zero, infinite, NaN and
+  subnormal operands, quotients at 2^49, 2^53, 2^96 and 2^107 ± 1, and exact
+  multiples in each directed mode.
+
+### Result for `cld`
+
+| Inputs | 1.12 | 2.0 now | Prototype | 1.12 ÷ prototype |
+|--------|------|---------|-----------|------------------|
+| x 0.5 to 20, y 0.5 to 2 (fast-path domain) | 3.43 | 49.93 | 1.41 | 2.4 |
+| same, random signs | 3.43 | 50.81 | 1.46 | 2.3 |
+| x 1e3 to 1e6, y 0.5 to 2 | 3.42 | 529.18 | 1.43 | 2.4 |
+| x 1e6 to 1e12, y 1e-3 to 1 | 3.45 | 1311.97 | 1.55 | 2.2 |
+| x 1e15 to 1e18, y 0.5 to 2 | 5.15 | 1386.48 | 11.07 | 0.47 |
+| x 0.5 to 2, y 1e-20 to 1e-10 | 4.57 | 1553.37 | 6.97 | 0.66 |
+| wide magnitudes, random signs | 5.25 | 1576.34 | 56.62 | 0.09 |
+
+Quotients below 2^49 are now more than twice as fast as 1.12.0 and exact. The
+three rows with larger quotients miss the 10% target after two attempts:
+
+- **2^49 to 2^96 (rows 5 and 6):** tier 2 costs a pair division plus an
+  out-of-line call, about 11 ns against 1.12.0's 5 ns. 1.12.0 returns the
+  same pair division with no certificate.
+- **Above 2^96 (36% of the wide row):** the exact quotient needs every bit down
+  to the units place, so the kernel reduces 48 bits per pass. This is 28 times
+  faster than the BigInt route but cannot match one rounded division.
