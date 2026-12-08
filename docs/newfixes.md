@@ -43,7 +43,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 18 | Double32 `+` | 0.344 | written |
 | 19 | Double32 `*` | 0.575 | written |
 | 20 | Double64 `/ word` | 0.653 | written |
-| 21 | Double32 `/ word` | 0.751 | pending |
+| 21 | Double32 `/ word` | 0.751 | written |
 | 22 | Double32 `inv` | 0.794 | pending |
 | 23 | Double32 `log10` | 0.801 | pending |
 | 24 | Double64 `+ word`, `- word` | 0.821 | pending |
@@ -1560,3 +1560,35 @@ the bottom, and the special-value combinations of entry 17: 0 mismatches.
 | branch-free core, integer guard, no upper bound (the fix) | 1.53 |
 
 Target met: 1.35 times faster than 1.12.0.
+
+---
+
+## 21. Double32 `/ word`
+
+Report row: `x / 1.5f0` at 0.75 (2.50 ns in 1.12.0, 3.33 ns in 2.0).
+
+### Cause
+
+The same as entry 20: a checked kernel inside a second guard, four
+floating-point compares feeding the branch, and an unnecessary upper bound on
+the numerator.
+
+### Fix
+
+Entry 20's `div_pair_word_core` and `dvi_dbfp_db`, unchanged; both are generic
+in the word type.
+
+### Verification
+
+The entry 20 comparison in `Float32`: 0 mismatches of 400,110.
+
+### Result
+
+| Variant | Double32 `x / 1.5f0` |
+|---------|----------------------|
+| 1.12 | 2.50 |
+| 2.0 now | 3.33 |
+| branch-free core, floating-point guard, no upper bound | 2.00 |
+| branch-free core, integer guard, no upper bound (the fix) | 1.48 |
+
+Target met: 1.7 times faster than 1.12.0.
