@@ -57,7 +57,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 32 | Double32 `sqrt` | 0.896 | written |
 | 33 | Double32 `asinh` | 0.912 | written |
 | 34 | Double64 `tan` | 0.912 | written |
-| 35 | Double32 `hypot` | 0.916 | pending |
+| 35 | Double32 `hypot` | 0.916 | written |
 | 36 | Double64 `asinh` | 0.926 | pending |
 | 37 | Double32 `log` | 0.936 | pending |
 
@@ -2383,8 +2383,9 @@ end
 ```
 
 Keep the generic method of `sincos_circle` for the other word types.
-`batchops.jl` is included after `trig.jl` uses nothing from it at load time,
-so only the include order needs checking. The quotient is safe unguarded
+The `_batch_*` functions are looked up when `sincos_circle` is first compiled,
+not when `trig.jl` is loaded, so the include order of the two files does not
+matter. The quotient is safe unguarded
 because the route admits it only for `|c| ≥ 0.1` and `|s|` above the root
 limit.
 
@@ -2408,3 +2409,108 @@ arguments down to 2^-30, and heads with zero low words. 0 mismatches.
 | 10 to 100 | 512.7 | 525.3 | not changed | 0.98 |
 
 Target met. `sincos` itself improves from 75 to 68 ns on the same arguments.
+
+---
+
+## 35. Double32 `hypot`
+
+### Cause
+
+Outside the `Float64` window (`0.0625 ≤ |hi| ≤ 32`, where the call is 6.4 ns
+against 14.5 in 1.12.0) the pair kernel runs:
+
+```julia
+rh, rl = divide(yh, yl, xh, xl)              # r = smaller / larger
+th, tl = multiply(rh, rl, rh, rl)            # r^2
+sh, sl = sqrt_w(add(one(F), zero(F), th, tl)...)
+return multiply(xh, xl, sh, sl)
+```
+
+Timed step by step on the benchmark's wide arguments (`1e-15` to `1e15`,
+log-uniform):
+
+| Step | ns |
+|------|----|
+| `smaller / larger` | 2.4 |
+| `r * r` | 17.2 |
+| `1 + t` | 2.2 |
+| `sqrt` | 3.6 |
+| `larger * s` | 3.6 |
+
+**The square of the ratio is the cost, and the cause is subnormal
+arithmetic.** When the two magnitudes are far apart, `r²` is tiny: of the
+1024 squares, 50 are zero, 78 have a subnormal high word and 101 a subnormal
+low word, and more have subnormal intermediate terms inside the product. Each
+operation that produces or consumes a subnormal takes a microcode assist of
+roughly 150 cycles. The subnormal low word then travels through `1 + t`, the
+square root and the last product, which is why those steps are also slow.
+1.12.0 has the same problem (34.8 ns); 2.0 adds the window test (2 ns) and
+the guarded forms on top.
+
+None of that arithmetic affects the result. When `y` is far enough below `x`,
+`x · sqrt(1 + (y/x)²)` returns both words of `x` unchanged.
+
+### Fix
+
+Return `x` before the division when `y` is too small to reach the low word:
+
+```julia
+# src/arith/totals.jl
+@inline _hypot_far(::Type{F}) where {F<:IEEEFloat} = ldexp(one(F), cld(3precision(F) + 8, 2) + 1)   # 2^41 for Float32
+@inline _hypot_low(::Type{F}) where {F<:IEEEFloat} = ldexp(one(F), 2precision(F) + 4)               # 2^52 for Float32
+
+@inline function _hypot_words(divide::D, multiply::M, add::A, xh::F, xl::F, yh::F, yl::F) where {D,M,A,F<:IEEEFloat}
+    (isinf(xh) || isinf(yh)) && return F(Inf), zero(F)
+    (isnan(xh) || isnan(yh)) && return F(NaN), zero(F)
+    signbit(xh) && ((xh, xl) = (-xh, -xl))
+    signbit(yh) && ((yh, yl) = (-yh, -yl))
+    if _less_words(xh, xl, yh, yl)
+        xh, xl, yh, yl = yh, yl, xh, xl
+    end
+    iszero(yh) && return xh, iszero(xl) ? zero(F) : xl
+    # y far below x and the low word of x not far below its head:
+    # the correction x·(y/x)²/2 is under a quarter unit of the low word.
+    (yh * _hypot_far(F) < xh) & (abs(xl) * _hypot_low(F) >= xh) && return xh, xl
+    rh, rl = divide(yh, yl, xh, xl)
+    th, tl = multiply(rh, rl, rh, rl)
+    sh, sl = sqrt_w(add(one(F), zero(F), th, tl)...)
+    return multiply(xh, xl, sh, sl)
+end
+```
+
+Why the two conditions give the current result. With `y/x < 2^-k`
+(`k = 40` for Float32) the kernel computes `1 + t = (1, t)`, its square root
+`(1, t/2)`, and the product `(xh, xl + xh·t/2)` with `xh·t/2 < 2^-(2k+1)·xh`.
+With `|xl| ≥ 2^-m·xh` (`m = 2p + 4`) the unit in the last place of `xl` is at
+least `2^-(m+p-1)·xh`, and `2k + 1 ≥ m + p + 2` makes the correction less
+than an eighth of that unit, so the low word rounds back to `xl`. A low word
+that is zero or shorter than that fails the second condition and takes the
+full kernel, as now. The comparisons are written as products so that an
+overflow gives `Inf`, which decides each test the right way.
+
+**Scope.** For Float32 pairs the gain is large and nothing is lost, because
+the `0.5 to 2` domain goes through the `Float64` window first. For Float64
+pairs the same line takes the wide domain from 21.9 to 8.2 ns but adds a
+compare to every call, and `0.5 to 2` went from 15.3 to 17.5 ns. Double64
+`hypot` is not on this list, so either restrict the shortcut to
+`F === Float32` (a compile-time test) or accept that trade knowingly.
+
+### Verification
+
+Same words as the current pair kernel on 2,000,000 Float32 pairs and
+2,000,000 Float64 pairs, each in both argument orders: exponents over the
+whole range including subnormal heads and the top three binades; ratios of
+magnitude spread over three precisions, clustered within eight binades of the
+shortcut's threshold, and across the whole exponent range; low words that are
+zero, full length, a single bit, and up to 80 binades short; random signs.
+0 mismatches.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| 0.5 to 2 | 14.5 | 6.4 | 6.5 | 2.2 |
+| wide, log-uniform | 34.8 | 38.0 | 12.9 | 2.7 |
+
+Target met. The shortcut takes 342 of the 1024 wide pairs and removes every
+subnormal operation from the rest of the loop's hot path.
