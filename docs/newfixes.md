@@ -56,7 +56,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 31 | Double32 `tan` | 0.891 | written |
 | 32 | Double32 `sqrt` | 0.896 | written |
 | 33 | Double32 `asinh` | 0.912 | written |
-| 34 | Double64 `tan` | 0.912 | pending |
+| 34 | Double64 `tan` | 0.912 | written |
 | 35 | Double32 `hypot` | 0.916 | pending |
 | 36 | Double64 `asinh` | 0.926 | pending |
 | 37 | Double32 `log` | 0.936 | pending |
@@ -2321,3 +2321,90 @@ kernel of entry 36 also returned the same words on those arguments.
 
 Target met with the bit-identical step. Entry 36 lowers the first row by a
 further 11 ns or so (not measured together with step 1).
+
+---
+
+## 34. Double64 `tan`
+
+### Cause
+
+For `0.5 < |x| < 6.28125` the tangent is `s / c` from `sincos_kernel`, the
+method 1.12.0 uses. The time divides as follows on `0.6 to 1.5`:
+
+| Part | 1.12 | 2.0 now |
+|------|------|---------|
+| `sincos` and the quotient, arguments away from the pole | 69.5 | 77.4 |
+| extended-precision tangent where `abs(cos x) < 0.1`, averaged over all arguments | about 16 | about 16 |
+| whole call | 85.0 | 93.3 |
+
+1. **The extended-precision band is the same in both versions.** 34 of the
+   1024 arguments in `0.6 to 1.5` (71 in `-6.2 to 6.2`) have `|cos x| < 0.1`
+   and cost about 500 ns each. Removing the admission test from a prototype
+   brought the call to 76.9 ns, which confirms that this band accounts for the
+   whole difference between the kernel time and the call time.
+2. **The 8 ns are in `sincos_circle`.** Its reconstruction
+
+   ```julia
+   s = sin_part * cos_rest + cos_part * sin_rest
+   c = cos_part * cos_rest - sin_part * sin_rest
+   ```
+
+   is four products, a sum and a difference through the scalar operators.
+   Each operator tests its result and carries an out-of-line total form, and
+   none of the tests can fail here: the table entries and the Taylor values
+   are finite and at most one in magnitude.
+
+Calling the division kernel directly, moving the rarely used routes out of
+line, and taking the kernel call out of line each measured within 2 ns of the
+current code, so the guards outside `sincos_circle` are not the cost.
+
+### Fix
+
+Use the unguarded kernels that `src/arith/batchops.jl` already defines for
+this purpose. `_batch_mul` applies the same operand ordering as the scalar
+`*` (`_ordered_mul_words`), which is what makes the result identical; calling
+`mul_pair_core` directly without that ordering changed 4.6% of results.
+
+```julia
+# src/elementary/trig.jl
+@inline function sincos_circle(x::Double64)
+    idx = index_npio32(x)
+    rest = x - npio32[idx]
+    sin_part = sin_npio32[idx]
+    cos_part = cos_npio32[idx]
+    sin_rest, cos_rest = sincos_taylor(rest)
+    s = _batch_add(_batch_mul(sin_part, cos_rest), _batch_mul(cos_part, sin_rest))
+    c = _batch_sub(_batch_mul(cos_part, cos_rest), _batch_mul(sin_part, sin_rest))
+    return s, c
+end
+
+@inline _tan_circular_ratio(x::Double64, s, c) =
+    (t = _batch_div(s, c); signbit(x) ? -t : t)
+```
+
+Keep the generic method of `sincos_circle` for the other word types.
+`batchops.jl` is included after `trig.jl` uses nothing from it at load time,
+so only the include order needs checking. The quotient is safe unguarded
+because the route admits it only for `|c| ≥ 0.1` and `|s|` above the root
+limit.
+
+`sin_circle` and `cos_circle` have the same shape and can take the same
+change; they were not on the list and were not measured.
+
+### Verification
+
+Same words as the current code for both elements of `sincos_kernel` and for
+`tan` on 398,905 arguments: uniform over `±6.28`, clustered within 2^-60 to 1
+of every multiple of π/32 (the table points, the roots and the poles), small
+arguments down to 2^-30, and heads with zero low words. 0 mismatches.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| -0.5 to 0.5 | 59.3 | 32.8 | 32.8 | 1.81 |
+| 0.6 to 1.5 | 85.1 | 93.3 | 84.8 | 1.00 |
+| -6.2 to 6.2 | 103.0 | 108.7 | 101.5 | 1.01 |
+| 10 to 100 | 512.7 | 525.3 | not changed | 0.98 |
+
+Target met. `sincos` itself improves from 75 to 68 ns on the same arguments.
