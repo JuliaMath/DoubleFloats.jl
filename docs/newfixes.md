@@ -30,7 +30,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 5 | Double64 `rem` | 0.011 | written |
 | 6 | Double32 `fld` | 0.022 | written |
 | 7 | Double32 `cld` | 0.023 | written |
-| 8 | Double32 `div` | 0.031 | pending |
+| 8 | Double32 `div` | 0.031 | written |
 | 9 | Double32 `mod` | 0.060 | pending |
 | 10 | Double32 `rem` | 0.076 | pending |
 | 11 | Double64 `*` | 0.133 | pending |
@@ -740,3 +740,31 @@ Covered by entry 6 (`cld` through `_div_exact`, and
 
 Target met in the first two rows (the second is 5% slower). Not met in the
 wide row, as in entry 6.
+
+---
+
+## 8. Double32 `div`
+
+### Cause
+
+The same as entry 6: the nine-limb shift-and-subtract division.
+
+### Fix
+
+`div(x, y)` uses the entry 6 `_div_exact` with `mode === RoundToZero`
+(`up` false). `divrem(x, y)` must call `_quotrem_fast` (entry 9) once and not
+pair `_div_exact` with a separate remainder.
+
+### Verification
+
+Covered by entry 6: 0 mismatches against the limb kernel.
+
+### Result for `div`
+
+| Inputs | 1.12 | 2.0 now | Prototype | 1.12 ÷ prototype |
+|--------|------|---------|-----------|------------------|
+| x 0.5 to 20, y 0.5 to 2 | 3.63 | 59.20 | 1.14 | 3.2 |
+| x 1e3 to 1e6, y 0.5 to 2 | 4.32 | 137.72 | 3.18 | 1.36 |
+| wide magnitudes, random signs | 4.87 | 140.59 | 17.59 | 0.28 |
+
+Target met in the first two rows. Not met in the wide row, as in entry 6.
