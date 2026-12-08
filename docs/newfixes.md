@@ -59,7 +59,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 34 | Double64 `tan` | 0.912 | written |
 | 35 | Double32 `hypot` | 0.916 | written |
 | 36 | Double64 `asinh` | 0.926 | written |
-| 37 | Double32 `log` | 0.936 | pending |
+| 37 | Double32 `log` | 0.936 | written |
 
 ---
 
@@ -2595,3 +2595,66 @@ their predecessors, `floatmax`, and the least subnormal. 0 mismatches.
 | 1e17 to 1e300 | 38.8 | 34.6 | not changed | 1.12 |
 
 Target met.
+
+---
+
+## 37. Double32 `log`
+
+### Cause
+
+The cause is that of entry 23, on the same band as entry 30. The `Float64`
+route admits `0.125 ≤ x ≤ 0.875` and `1.125 ≤ x ≤ 8` (6.4 ns against 35 in
+1.12.0). For `0.875 < x < 1.125` the logarithm is small, its low word is
+finer than a `Float64` holds, and `Double32(log(Double64(x)))` runs: 18 ns of
+kernel and 16 ns of conversions and lost overlap.
+
+### Fix
+
+**Step 1, bit-identical.** `_double32_widen` in `_double32_fallback`
+(entry 23). For `log` this step reaches the target on its own.
+
+**Step 2, changes results only at rounding ties.** The range method written
+in entry 30 covers `log` and `log2` together, and leaves the band next to one
+on the exact narrowing for the reason given there.
+
+### Verification
+
+Step 1: same words as the current `log` on 2048 arguments in `0.9 to 1.1` and
+`10 to 1e30` (0 mismatches). Step 2: same words on those 2048.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
+|--------|------|---------|--------|---------------|------------|
+| 0.15 to 0.85 | 34.9 | 6.5 | 6.5 | 6.5 | 5.4 |
+| 0.9 to 1.1 | 32.3 | 34.5 | 31.4 | 31.4 (22.1 if admitted) | 1.03 |
+| 1.2 to 8 | 35.0 | 6.4 | 6.4 | 6.4 | 5.5 |
+| 10 to 1e30 | 35.0 | 31.7 | 28.2 | 20.8 | 1.24 / 1.68 |
+
+Target met with the bit-identical step.
+
+---
+
+## Summary of outcomes
+
+| Outcome | Entries |
+|---------|---------|
+| Target met, bit-identical to 2.0 | 6 to 8, 12 to 18, 20 to 22, 24, 25, 27, 29, 30, 33 to 37; 11 and 19 on ordinary operands |
+| Target met on the common path, missed on the rest | 1 to 3 (quotients above 2^49), 9 and 10 (large quotients) |
+| Target met only with a change of results at rounding ties (needs a decision) | 23, 26, 28, 31 |
+| Target missed, best effort recorded | 4 and 5 where stated in the entry, 32 (within 12%, no change recommended) |
+
+The individual entries are the authority where this table and an entry
+differ; the table is a reading aid.
+
+Shared pieces, to implement once:
+
+- `_magbits`, `_ordinary_bits`, `_flushes_subnormals`, `_flush_band` (entry 12);
+- `_pair32` (entry 6);
+- the rare-path exits `_mul_rare`, `_add_rare`, `_div_rare` (entries 11, 12, 14);
+- `two_sum3_` in the word sums (entry 24);
+- `_double32_widen` and, if adopted, `_double32_narrow_plain` with one
+  `_double32_plain_range` method per function (entries 23 to 37);
+- the `_batch_*` kernels inside `sincos_circle` and `_asinh_radical`
+  (entries 34 and 36);
+- the far-magnitude exit in `_hypot_words` (entry 35).
