@@ -46,7 +46,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 21 | Double32 `/ word` | 0.751 | written |
 | 22 | Double32 `inv` | 0.794 | written |
 | 23 | Double32 `log10` | 0.801 | written |
-| 24 | Double64 `+ word`, `- word` | 0.821 | pending |
+| 24 | Double64 `+ word`, `- word` | 0.821 | written |
 | 25 | Double32 `exp` | 0.822 | pending |
 | 26 | Double32 `cos` | 0.828 | pending |
 | 27 | Double64 `inv` | 0.835 | pending |
@@ -1782,9 +1782,9 @@ fallback was also bit-identical (0 mismatches of 2,000,014) and measured
 
 ### Verification
 
-Step 1: same words as the current `log10` on the benchmark arguments of both
-domains (0 mismatches of 2048). Step 2: same words on those 2048; it is not
-exact at ties, as stated.
+Step 1: same words as the current `log10` on the 1024 benchmark arguments of
+`1e-30 to 0.05` (0 mismatches). Step 2: same words on the 2048 arguments of
+both outer domains; it is not exact at ties, as stated.
 
 ### Result
 
@@ -1792,7 +1792,72 @@ exact at ties, as stated.
 |--------|------|---------|--------|---------------|------------|
 | 0.1 to 20 | 35.2 | 8.2 | 8.2 | 8.2 | 4.3 |
 | 1e-30 to 0.05 | 34.9 | 43.5 | 40.2 | 29.2 | 0.87 / 1.19 |
-| 50 to 1e30 | 35.0 | 43.7 | 40.4 | 29.6 | 0.87 / 1.18 |
+| 50 to 1e30 | 35.0 | 43.7 | not measured | 29.6 | 1.18 with step 2 |
 
 Target missed with the bit-identical step alone (two attempts and five further
 variants); met with step 2. The fast path inside `0.1 to 20` is untouched.
+
+---
+
+## 24. Double64 `+ word`, `- word`
+
+### Cause
+
+```julia
+@inline function add_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
+    z = add_ddfp_dd((x.hi, x.lo), y)                 # two_sum(hi, y, lo)
+    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x.hi, x.lo, y, zero(T)))
+end
+```
+
+`add_ddfp_dd` and `sub_ddfp_dd` call the checked three-term `two_sum`. Each of
+its three inner transforms (`two_sum`, `two_sum`, `two_hilo_sum`) tests its
+own result for a non-finite value and branches to `zero_error_result`. The
+operator then tests the result again with `_ordinary`. That is four tests and
+three cold blocks around nine additions; 1.12.0 has none of them.
+
+The inner tests are redundant here: when any intermediate is not finite the
+high word of the result is not finite either, `_ordinary` fails, and
+`_add_slow` computes the result from the operands.
+
+### Fix
+
+Use the branch-free three-term sum, which already exists in
+`src/eft/errorfree.jl`, and keep the one test on the result:
+
+```julia
+# src/arith/operators.jl
+@inline function add_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
+    z = two_sum3_(x.hi, y, x.lo)
+    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x.hi, x.lo, y, zero(T)))
+end
+@inline function sub_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
+    z = two_sum3_(x.hi, x.lo, -y)
+    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x.hi, x.lo, -y, zero(T)))
+end
+```
+
+The operand order of each call is the order the current kernels use
+(`two_sum(hi, y, lo)` for the sum, `two_sum(hi, lo, -y)` for the difference),
+so the ordinary results are the same words. The word-first forms
+`add_fpdb_db` and `sub_fpdb_db` take the same change with their own operand
+order. Add `@inline` to the four `Base.:+` and `Base.:-` word methods, as in
+entry 11.
+
+`_ordinary_bits` (entry 12) may replace `_ordinary`; it made no measurable
+difference here.
+
+### Verification
+
+Same words as the current operators on 400,110 pair and word operands: all
+exponents, exact cancellation, results that are zero, subnormal, and
+overflowing, and ±0, ±Inf, NaN in either operand. 0 mismatches.
+
+### Result
+
+| Operation | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|-----------|------|---------|-----|------------|
+| `Double64 + 1.5` | 1.92 | 2.34 | 1.77 | 1.08 |
+| `Double64 - 1.5` | 1.92 | 2.34 | 1.77 | 1.08 |
+
+Target met.
