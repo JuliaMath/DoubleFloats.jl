@@ -23,6 +23,12 @@ function contractible_products(ir)
         operands = unique(m.match for m in eachmatch(LLVM_VALUE, rhs))
         if occursin(LLVM_HALF_EXTENSION, rhs) && !isnothing(assignment)
             push!(half_extensions, assignment.captures[1])
+        elseif occursin(r"^fneg (?:float|<\d+ x float>) %", rhs) &&
+               length(operands) == 1 &&
+               only(operands) in half_extensions &&
+               !isnothing(assignment)
+            # Negation preserves exact representability in Float16.
+            push!(half_extensions, assignment.captures[1])
         elseif occursin(r"^insertelement <\d+ x float> (?:poison|undef), float %.+, i\d+ 0$", rhs) &&
                length(operands) == 1 &&
                only(operands) in half_extensions &&
@@ -93,6 +99,9 @@ end
           %q = fadd contract <2 x float> %p, %z
           %r = fmul contract <2 x float> %d, %z
           %s = fadd contract <2 x float> %r, %b
+          %n = fneg <2 x float> %b
+          %m = fmul contract <2 x float> %d, %n
+          %t = fadd contract <2 x float> %m, %z
         """
         @test contractible_products(vector_ir) == ["%r = fmul contract <2 x float> %d, %z"]
         @test !isempty(contractible_products(optimized_ir((x, y, z) -> x * y + z, Tuple{Float32,Float32,Float32})))
