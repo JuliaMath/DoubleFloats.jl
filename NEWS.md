@@ -1,6 +1,6 @@
 # DoubleFloats release notes
 
-## 2.0.0 (in development)
+## 2.0.0
 
 Requires Julia 1.10.
 

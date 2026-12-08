@@ -1,8 +1,9 @@
-# Upgrading from DoubleFloats 1.13
+# Upgrading to DoubleFloats 2.0
 
-DoubleFloats 2.0 requires Julia 1.10 or later. The examples show how to
-update code written for DoubleFloats 1.13. They run as doctests when
-the manual builds. [Julia compatibility](@ref "Compatibility with Julia 1.10 and 1.11")
+DoubleFloats 2.0 requires Julia 1.10 or later. This guide covers the
+changes to check when moving from the registered 1.x series. The
+comparisons use the 1.13 development line as a reference. The 2.0
+examples run as doctests when the manual builds. [Julia compatibility](@ref "Compatibility with Julia 1.10 and 1.11")
 
 ## Use literals that give the intended result type
 
