@@ -10,12 +10,47 @@ Rules that every fix follows:
 - **Accuracy stays within the 2.0 guidelines.** A fix may not change a result
   that 2.0 documents as exact or correctly rounded. Where the entry says
   "bit-identical", a prototype was compared word for word with the current tree.
+  The three decisions below are the only places where a fix changes result
+  bits, and each states by how much.
 - **Target: within 10% of the 1.12.0 time.** Each entry states the measured
   prototype time. Where two attempts did not reach the target, the entry says
   so, gives the best time reached, and puts the fast path first.
 - **Times** are nanoseconds per call over 1024 inputs, measured with the
   `benchmark/studies/relspeedup.jl` loop and inputs, on the same machine as the
   report. "1.12" and "2.0 now" are the report's figures.
+
+## Decisions taken (2026-12-08)
+
+Three choices were left open while the entries were written. They are now
+settled, and the entries are written for the settled form.
+
+1. **Double32 results that come from a Double64 kernel are narrowed with the
+   plain two-conversion split** (entry 23, step 2), on the argument ranges
+   measured for each function. This affects entries 23, 25, 26, 28, 30, 31, 33
+   and 37. The plain split can return the other neighbour when the remainder
+   is exactly a `Float32` midpoint after its first rounding, which changes the
+   last bit of the low word and moves the error from just under to just over
+   half a unit of that bit. No such case occurred in more than 23 million
+   function results measured; the expected rate is about one result in 2^29.
+2. **The far-magnitude exit of `hypot` applies to every word type** (entry
+   35). Results are unchanged. Double64 `hypot` on arguments of similar size
+   becomes about 2 ns slower (15.3 to 17.5 ns) and on arguments of very
+   different size more than twice as fast (21.9 to 8.2 ns).
+3. **The product kernel is the symmetric one of entry 11, Fix B, for every
+   word type.** It changes the last bits of products relative to 2.0 as it
+   stands, within the same error bound, and removes the operand ordering.
+
+**How decision 3 interacts with "bit-identical".** Every entry that compares a
+fix with "the current code" compares two forms built on the same product
+kernel. Changing the kernel changes the low bits of every result that
+contains a pair product (`*`, `hypot`, `tan`, `asinh`, the elementary
+functions), in the current code and in the fixed code alike. The fixes that
+contain a product were verified again on the symmetric kernel where the proof
+of the fix depends on it: the exits of the product itself (entry 11) and the
+`hypot` exit (entry 35). The others (entries 34 and 36) replace guarded
+operators by the unguarded kernels those operators call, which is the same
+substitution on either kernel. Implement decision 3 first, regenerate any
+test that pins product bits, and then apply the rest.
 
 ## Ranked list
 
@@ -962,7 +997,7 @@ Why the two exits return what `mul_w` returns:
 The exits add nothing to the hot path: they sit behind the `_ordinary` test
 that is already there.
 
-### Fix B (optional, changes low-order bits): a symmetric core, no ordering
+### Fix B (adopted; changes low-order bits): a symmetric core, no ordering
 
 ```julia
 # Joldeş, Muller, Popescu (2017), Algorithm 10. Symmetric in x and y.
@@ -976,18 +1011,50 @@ end
 
 Every operation in it is commutative in the operands, so `x * y === y * x`
 holds without `_ordered_mul_words`, which is then deleted from the scalar
-operator and from `_batch_mul`. This is the kernel 1.12.0 used. Before
-adopting it:
+operator and from `_batch_mul`. This is the kernel 1.12.0 used. The method is
+generic and replaces the kernel for every word type, so Double32 products
+become commutative as well (entry 19).
+
+With the ordering gone, the guard is the largest remaining cost, and the
+integer test of entry 12 now pays for Double64 too (it did not while the
+ordering dominated). The adopted form is:
+
+```julia
+# src/arith/totals.jl
+@inline function mul_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    z = mul_pair_core((xh, xl), (yh, yl))
+    return _ordinary_bits(z[1]) ? z : _mul_rare(z, xh, xl, yh, yl)
+end
+
+# src/arith/operators.jl: delete the method `mul_dbdb_db(x::Double64, y::Double64)`,
+# which called `_ordered_mul_words`. The generic method, unchanged, then
+# serves every word type:
+@inline mul_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
+    unsafe_double(T, mul_g(x.hi, x.lo, y.hi, y.lo)...)
+
+# src/arith/batchops.jl
+@inline _batch_mul(x, y) = unsafe_double(Float64, mul_pair_core(HILO(x), HILO(y))...)
+```
+
+`_ordered_mul_words` has no other use and can be deleted with it. What goes
+with the change:
 
 - Results differ from 2.0 in the last bits. The measured maximum relative error
-  over 100,000 products was 3.48 u² against 3.78 u² for the current kernel, so
-  accuracy is not worse on that sample. **Confirm the published bound for
-  Algorithm 10** (5u² in Muller and Rideau, 2022, as I recall it; the source
-  comment cites their Theorem 2.7 for Algorithm 11) and update
-  `docs/reports/arithmetic.md`.
-- Any test that pins product bits must be regenerated.
-- Commutativity measured: 0 mismatches of 400,100 pairs for the symmetric core,
-  82,455 for unordered Algorithm 11 (which is why the ordering exists).
+  was 3.48 u² over 100,000 Double64 products against 3.78 u² for the current
+  kernel; a second sample gave 3.38 u² (55,601 Double64 products) and 3.56 u²
+  (42,792 Double32 products). **Confirm the published bound for Algorithm 10
+  before writing it into the source comment** (5u² in Muller and Rideau, 2022,
+  as I recall it; the present comment cites their Theorem 2.7 for Algorithm
+  11) and update `docs/reports/arithmetic.md`.
+- Any test that pins product bits must be regenerated, and so must pinned
+  results of anything that multiplies pairs (see "Decisions taken").
+- Commutativity measured: 0 mismatches of 400,100 pairs for the symmetric core
+  in both word types, 82,455 for unordered Algorithm 11 (which is why the
+  ordering exists).
+- Negating an operand negates the result, as now, except in the sign of a zero
+  word when the product underflows: `(-x) * y` and `-(x * y)` differed in that
+  way on 4 to 5% of a sample weighted toward underflow, and on 8 to 9% with
+  the current kernel. No nonzero word differed.
 
 ### Verification
 
@@ -996,18 +1063,24 @@ exponents over the whole range, products within two binades of overflow and
 within 30 of underflow, and all combinations of ±0, ±Inf, NaN, `floatmax`,
 `floatmin` and the least subnormal.
 
+The adopted form (Fix A's exits on the symmetric kernel, integer guard) was
+compared on the same 400,100 pairs with the total form `mul_w` built on the
+symmetric kernel, in both word types: 0 mismatches. So `_mul_rare` is correct
+on the new kernel without change.
+
 ### Result
 
-| Inputs | 1.12 | 2.0 now | Fix A | Fix A + B | 1.12 ÷ A |
-|--------|------|---------|-------|-----------|----------|
-| 0.5 to 2 | 1.61 | 2.34 | 1.54 | 1.10 | 1.05 |
-| wide magnitudes, random signs | 1.60 | 2.31 | 1.61 | 1.13 | 0.99 |
-| product overflows | 6.54 | 7.76 | 2.50 | 1.63 | 2.6 |
-| product underflows | 1.60 | 12.01 | 2.03 | 1.26 | 0.79 |
+| Inputs | 1.12 | 2.0 now | Fix A | A + B, floating-point guard | A + B, integer guard (adopted) | 1.12 ÷ adopted |
+|--------|------|---------|-------|------|------|------|
+| 0.5 to 2 | 1.61 | 2.34 | 1.54 | 1.10 | 0.81 | 1.99 |
+| wide magnitudes, random signs | 1.60 | 2.31 | 1.61 | 1.13 | 0.78 | 2.05 |
+| product overflows | 6.54 | 7.76 | 2.50 | 1.63 | 1.40 | 4.7 |
+| product underflows | 1.60 | 12.01 | 2.03 | 1.26 | 0.94 | 1.70 |
 
-Fix A meets the target on the fast path and on overflow with unchanged results.
-Underflow to zero stays 21% slower with Fix A, because the ordering runs before
-the zero exit; Fix B brings every row under the 1.12.0 time.
+Target met on every row with the adopted form; each is faster than 1.12.0.
+(Fix A alone, with unchanged results, met it on the fast path and on overflow
+and stayed 21% slower on underflow to zero, because the ordering runs before
+the zero exit.)
 
 ---
 
@@ -1468,11 +1541,12 @@ Double64 the integer test made no difference to `*` (1.66 against 1.54 ns with
 the floating-point test, because the ordering dominates), so the method can be
 specialized on `Float32` or left generic.
 
-Double32 does not order its operands, so `x * y` and `y * x` can differ in the
-last bits: 83,006 of 400,100 test pairs did. That is the current behaviour and
-this fix does not change it. If Double32 should be commutative like Double64,
-adopt entry 11's Fix B (the symmetric core, 1.26 ns measured with the
-floating-point guard) for every word type.
+Double32 does not order its operands in 2.0 as it stands, so `x * y` and
+`y * x` can differ in the last bits: 83,006 of 400,100 test pairs did. With
+entry 11's Fix B adopted for every word type, the symmetric kernel replaces
+Algorithm 11 here too. Double32 products then commute (0 mismatches of
+400,100), their last bits change relative to 2.0, and the time is the same
+to within 0.05 ns (last column of the table).
 
 ### Verification
 
@@ -1481,14 +1555,16 @@ Bit-identical to the current operator on 400,100 pairs (the entry 11 set, in
 
 ### Result
 
-| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
-|--------|------|---------|-----|------------|
-| 0.5 to 2 | 1.42 | 1.60 | 0.85 | 1.67 |
-| wide magnitudes, random signs | 1.45 | 1.62 | 0.90 | 1.61 |
-| product overflows | 3.98 | 4.24 | 1.32 | 3.0 |
-| product underflows | 17.73 | 30.83 | 18.10 | 0.98 |
+| Inputs | 1.12 | 2.0 now | Fix, current kernel | Fix, symmetric kernel (adopted) | 1.12 ÷ adopted |
+|--------|------|---------|-----|-----|------------|
+| 0.5 to 2 | 1.42 | 1.60 | 0.85 | 0.90 | 1.58 |
+| wide magnitudes, random signs | 1.45 | 1.62 | 0.90 | 0.93 | 1.56 |
+| product overflows | 3.98 | 4.24 | 1.32 | 1.36 | 2.9 |
+| product underflows | 17.73 | 30.83 | 18.10 | 18.14 | 0.98 |
 
-Target met on every row.
+Target met on every row with either kernel. On the symmetric kernel the fix
+was compared with the total form built on that kernel: 0 mismatches of
+400,100.
 
 ---
 
@@ -1671,11 +1747,20 @@ Entries 25, 26, 28, 30, 31, 33 and 37 share this cause and refer back here.
 ### Cause
 
 Inside `0.1 ≤ x ≤ 20` the Double32 logarithm runs in `Float64` and is four
-times faster than 1.12.0. Outside it, `_double32_fallback` evaluates
+times faster than 1.12.0. Outside it, the widened route evaluates
 
 ```julia
 Double32(log10(Double64(x)))
 ```
+
+There are two places in the source where this composition is written, and
+the fix applies to both:
+
+- `_WidenedScalar` in `src/elementary/widened.jl`, used by `log10`, `sin`,
+  `cos`, `asinh` and the other functions with no Double32 method of their own;
+- `_double32_fallback` in `src/elementary/double32.jl`, used by `log`, `log2`,
+  `tan` and the rest of `_DOUBLE32_WIDENED`, and the last line of
+  `_double32_exp_fallback`.
 
 1.12.0 ran its own Float32-pair kernel there (34.9 ns). The Double64 kernel is
 faster than that on its own (26.6 ns), so the loss is in the two conversions,
@@ -1711,28 +1796,26 @@ Two things follow.
 
 ### Fix
 
-**Step 1, bit-identical.** Widen with the bare two-sum inside the fallback:
+**Step 1, bit-identical.** Widen with the bare two-sum when the head is
+finite and nonzero:
 
 ```julia
 # src/elementary/double32.jl
-@inline _double32_widen(x::Double32) =                    # finite canonical pair only
+@inline _double32_widen(x::Double32) =                    # finite nonzero head only
     unsafe_double(Float64, two_hilo_sum_(Float64(HI(x)), Float64(LO(x)))...)
-
-@inline function _double32_fallback(f, x)
-    h, l = HILO(x)
-    if any(g -> f === g, (expm1, log1p, atan, tan, sinh, tanh)) && (iszero(h) & iszero(l))
-        return x
-    end
-    isfinite(h) || return Double32(f(Double64(x)))
-    return Double32(f(_double32_widen(x)))
-end
 ```
 
-A zero low word gives `(h, 0.0)` from the two-sum, as the constructor does.
-This step measured 40.2 ns: 8% better than now, 15% short of 1.12.0.
+For a finite nonzero head this returns the words `Double64(x)` returns: 0
+mismatches of 2,000,000 pairs with heads from 2^-149 to `floatmax` and low
+words that were zero, full length, short, or a single bit. It is wrong for a
+negative zero, where the two-sum gives `+0.0` and the constructor keeps
+`-0.0`, and it is not meant for infinities or NaN. One integer test,
+`_ordinary_bits(h)` from entry 12, sends all of those to the current code.
+This step alone measured 40.2 ns: 8% better than now, 15% short of 1.12.0.
 
-**Step 2, changes results only at rounding ties.** Narrow with two conversions
-where the argument guarantees a normal result with a normal low word:
+**Step 2, adopted; changes results only at rounding ties.** Narrow with two
+conversions where the argument guarantees a finite result that is not a
+negative zero:
 
 ```julia
 @inline function _double32_narrow_plain(y::Double64)
@@ -1741,28 +1824,77 @@ where the argument guarantees a normal result with a normal low word:
     a = (h - Float64(r)) + l
     lo = Float32(a)
     s = r + lo
-    return unsafe_double(Float32, s, lo - (s - r))
+    return unsafe_double(Float32, s, (lo - (s - r)) + 0.0f0)
 end
 
-# The result and its low word are normal Float32 numbers for every argument
-# admitted here, so no range test is needed after the kernel.
-@inline _double32_plain_range(::typeof(log10), h) = (Float32(0x1p-120) <= h <= Float32(0x1p-4)) | (h >= 32.0f0)
+# Every positive finite argument gives a finite logarithm, and a zero
+# result (at one) is +0.
+@inline _double32_plain_range(::Union{typeof(log10),typeof(log),typeof(log2)}, h) =
+    (zero(h) < h) & (h < Inf32)
 ```
 
-and in the fallback, `_double32_plain_range(f, h) ? _double32_narrow_plain(y) : Double32(y)`.
-The admission must be on the **argument**. Every form that tests the result
-after the kernel lost the gain (see below).
+Both steps together, at the two places:
 
-The plain narrowing differs from `Double32(::Double64)` in three cases: the
-high word of the Float64 pair is a midpoint of Float32, the remainder is a
-midpoint after its first rounding, or a word is subnormal or overflows. The
-range test removes the third. In the first two the result is the other
-neighbour of a tie in the last bit of the low word, an error of at most half
-a unit in the last place of the pair plus 2^-29 of that unit. On the
-benchmark's 2048 arguments it returned the same words as now on every one.
-Because it is not bit-identical in general, this step needs a decision and
-the accuracy tests for each function before it is adopted. A range method is
-required for each function that uses it (entries 25 to 37 give the ranges).
+```julia
+# src/elementary/double32.jl
+@inline _double32_plain_range(f, h) = false           # no method: exact narrowing
+
+@inline function _double32_widened(f::F, x::Double32) where {F}
+    h = HI(x)
+    _ordinary_bits(h) || return Double32(f(Double64(x)))      # zero, infinity, NaN: as now
+    y = f(_double32_widen(x))
+    return _double32_plain_range(f, h) ? _double32_narrow_plain(y) : Double32(y)
+end
+
+@inline function _double32_fallback(f, x)
+    h, l = HILO(x)
+    if any(g -> f === g, (expm1, log1p, atan, tan, sinh, tanh)) && (iszero(h) & iszero(l))
+        return x
+    end
+    return _double32_widened(f, x)
+end
+
+# src/elementary/widened.jl
+@inline (k::_WidenedScalar)(x::Double32) = _double32_widened(k.operation, x)
+```
+
+The generic `_WidenedScalar` method stays for the other pair types.
+`double32.jl` must be loaded before the first call, not before `widened.jl`
+is read. The admission must be on the **argument**. Every form that tests the
+result after the kernel lost the gain (see below).
+
+The final `+ 0.0f0` is required. Without it a remainder that rounds to zero
+from below leaves `-0.0f0` in the low word where `Double32(::Double64)`
+stores `+0.0f0`; that was the only difference found in the first measurement
+(every one of 22 differing results of `exp` and of several hundred thousand
+of `sin` and `cos` for tiny arguments). The addition did not change the time.
+
+**Where the plain split differs from `Double32(::Double64)`,** measured on
+Float64 pairs built for each case (2,000,000 pairs a case):
+
+| Case | Differs |
+|------|---------|
+| high word a `Float32`, or a `Float32` midpoint, any low word | never |
+| subnormal high word | never |
+| subnormal or zero low word (measured on function results: `exp` below -70, `sin` and `cos` of tiny arguments) | never |
+| remainder after the high word exactly a `Float32` midpoint in `Float64`, low word below it | half the pairs: the last bit of the low word |
+| value at or above the overflow threshold of `Float32`, or infinite | always (the plain split returns NaN) |
+| negative zero | always (the plain split returns +0) |
+
+So subnormal words need no exclusion. The range method has to exclude only
+arguments whose result can overflow, be infinite or NaN, or be a negative
+zero. The midpoint case is the adopted change: the low word's last bit goes
+to the other neighbour, and the error of the pair rises from at most half a
+unit of that bit to at most half a unit plus 2^-29 of it. It needs the
+remainder `(h - Float32(h)) + l` to round, in `Float64`, exactly onto a
+`Float32` midpoint, which a result with a full-length low word does about
+once in 2^29 calls. It did not occur in any function result measured (more
+than 23 million over the eight functions). It is common only for a Double64
+value whose low word is many binades shorter than full length: 1% of pairs
+built that way differed.
+
+Ranges for the other functions are in their entries (25 to 37); every range
+there was measured, not only derived.
 
 ### What was tried and did not work
 
@@ -1783,19 +1915,35 @@ fallback was also bit-identical (0 mismatches of 2,000,014) and measured
 ### Verification
 
 Step 1: same words as the current `log10` on the 2048 benchmark arguments of
-the two outer domains (0 mismatches). Step 2: same words on those 2048; it is
-not exact at ties, as stated.
+the two outer domains (0 mismatches).
+
+Step 2, for `log10`, `log` and `log2` each: same words as the exact narrowing
+on 3,000,000 arguments with heads from the least subnormal (2^-149) to
+`floatmax`, and on 1,000,000 arguments whose heads are within 64 units in the
+last place of one. The low words were of four kinds: zero, full length, 30 to
+90 binades short, and a single bit. 0 mismatches. The Float64 route was
+bypassed for this measurement, so it covers every argument and not only those
+that reach the fallback. At exactly one all three return `(0.0f0, 0.0f0)`,
+as now.
 
 ### Result
 
 | Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
 |--------|------|---------|--------|---------------|------------|
 | 0.1 to 20 | 35.2 | 8.2 | 8.2 | 8.2 | 4.3 |
-| 1e-30 to 0.05 | 34.9 | 43.5 | 40.2 | 29.2 | 0.87 / 1.19 |
-| 50 to 1e30 | 35.0 | 43.7 | 40.4 | 29.5 | 0.87 / 1.19 |
+| 1e-30 to 0.05 | 34.9 | 43.5 | 40.2 | 33.4 | 0.87 / 1.04 |
+| 50 to 1e30 | 35.0 | 43.7 | 40.4 | 33.2 | 0.87 / 1.05 |
+
+The "Steps 1 and 2" column here and in entries 25 to 37 is `_double32_widened`
+as written above, with its two tests in place and compared word for word with
+the current function on the benchmark arguments (0 mismatches in every row).
+It was timed in a script, where the `Float64` route's admission test does not
+run in front of it; in the package that test comes first, as it does now. The
+split alone, without the two tests, measured 29.5 ns.
 
 Target missed with the bit-identical step alone (two attempts and five further
-variants); met with step 2. The fast path inside `0.1 to 20` is untouched.
+variants); met with step 2, which is adopted. The fast path inside `0.1 to 20`
+is untouched.
 
 ---
 
@@ -1876,44 +2024,52 @@ The cause is that of entry 23. Inside `-64 ≤ x ≤ 80` the exponential runs in
 
 ### Fix
 
-**Step 1, bit-identical.** Widen with `_double32_widen` (entry 23) in
-`_double32_exp_fallback`:
+**Step 1, bit-identical.** Widen with `_double32_widen` (entry 23) in the
+last line of `_double32_exp_fallback`.
+
+**Step 2, adopted; changes results only at rounding ties.** Use
+`_double32_narrow_plain` (entry 23) wherever the result cannot overflow:
 
 ```julia
-    isfinite(h) || return Double32(exp(Double64(x)))
-    return Double32(exp(_double32_widen(x)))
+@inline _double32_plain_range(::typeof(exp), h) = (-150.0f0 <= h) & (h <= 88.5f0)
 ```
 
-**Step 2, changes results only at rounding ties.** Use
-`_double32_narrow_plain` (entry 23) where the result and its low word are
-normal:
+The exponential is positive, so a result that underflows is `+0` and needs no
+exclusion; subnormal results and subnormal low words narrow correctly
+(entry 23). The upper limit stays below `log(floatmax(Float32)) = 88.7228`,
+past which the plain split returns NaN where the exact narrowing returns
+`Inf` or `floatmax`: 197,932 of 200,000 arguments in `88.72 to 89` differed.
+From 88.5 upward, and below -150, the exact narrowing stays.
 
-```julia
-@inline _double32_plain_range(::typeof(exp), h) = (-70.0f0 <= h < -64.0f0) | (80.0f0 < h <= 88.0f0)
-```
+In `_double32_exp_fallback` the final `Double32(exp(Double64(x)))` becomes
+`_double32_widened(exp, x)` (entry 23); nothing else changes. The clamped kernel taken for `h ≤ -87`
+when its test admits the argument is unchanged.
 
-Below -70 the low word of the result is subnormal, and the plain narrowing
-rounds it twice: it differed from the current result on 22 of 1024 arguments
-in `-87 to -65`, and on none of 1024 in `-70 to -64.5`. So the band from -87
-to -70 keeps the exact narrowing and gets step 1 only. Above 88 the result
-approaches `floatmax(Float32)` and also keeps the exact narrowing.
+(The first measurement of this step showed 22 differing results of 1024 in
+`-87 to -65`. All 22 were a `-0.0f0` low word, which the `+ 0.0f0` in
+`_double32_narrow_plain` removes; none was a rounding difference.)
 
 ### Verification
 
 Step 1: same words as the current `exp` on 3072 arguments in `-87 to -65`,
-`-70 to -64.5` and `81 to 88` (0 mismatches). Step 2: same words on the 2048
-arguments of the last two.
+`-70 to -64.5` and `81 to 88` (0 mismatches).
+
+Step 2: same words as the exact narrowing of the same Double64 result on
+1,000,000 arguments in `-104 to -64`, 1,000,000 in `80 to 88.72` and 300,000
+in `-150 to -104`, with the four kinds of low word of entry 23. 0 mismatches.
+On the 1024 benchmark arguments of `-87 to -65`: 0 mismatches.
 
 ### Result
 
 | Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
 |--------|------|---------|--------|---------------|------------|
 | -60 to 80 | 37.9 | 5.1 | 5.1 | 5.1 | 7.5 |
-| -87 to -65 | 37.9 | 46.1 | 41.4 | 41.4 below -70 | 0.92 |
-| -70 to -64.5 | 37.9 | 34.5 | 28.4 | 18.5 | 1.33 / 2.05 |
-| 81 to 88 | 37.9 | 31.0 | 25.7 | 18.5 | 1.47 / 2.05 |
+| -87 to -65 | 37.9 | 46.1 | 41.4 | 21.7 | 0.92 / 1.75 |
+| -70 to -64.5 | 37.9 | 34.5 | 28.4 | 21.3 | 1.33 / 1.78 |
+| 81 to 88 | 37.9 | 31.0 | 25.7 | 21.3 | 1.47 / 1.78 |
 
-Target met with the bit-identical step (within 9% in the worst domain).
+Target met with the bit-identical step (within 9% in the worst domain); with
+step 2 every row is 1.75 times as fast as 1.12.0 or better.
 
 ---
 
@@ -1931,38 +2087,52 @@ reduction, and the conversions are below 2% of that.)
 
 ### Fix
 
-**Step 1, bit-identical.** `_double32_widen` in `_double32_fallback`, as
-written in entry 23. For the cosine it is worth 1 ns.
+**Step 1, bit-identical.** `_double32_widen` in the widened route, as written
+in entry 23 (the cosine goes through `_WidenedScalar`). For the cosine it is
+worth 1 ns.
 
-**Step 2, changes results only at rounding ties.**
+**Step 2, adopted; changes results only at rounding ties.**
 
 ```julia
 @inline _double32_plain_range(::typeof(cos), h) = abs(h) <= 4.0f0
 ```
 
-Within `|x| ≤ 4` the result is far above the subnormal range except possibly
-at the Float32 pairs nearest the roots π/2 and 3π/2, where the cosine is of
-the order of 2^-50 and its low word of the order of 2^-75. Both are normal
-Float32 numbers at that size, but this was not measured: evaluate those few
-arguments when writing the accuracy tests, and exclude a band around the roots
-if any low word is subnormal.
+The range includes zero and needs no band around the root. Measured:
+
+- **Near the root.** The only root within the range is π/2. A pair close to
+  it has a low word that fits a `Float64` with its head, so it takes the
+  `Float64` route and never reaches the fallback. The pairs near π/2 that do
+  reach it have low words too short for that route, and they stay a `Float32`
+  rounding error away from the root: over 327,075 such arguments with heads
+  within 64 units in the last place of `Float32(π/2)`, the smallest result
+  was 2^-24.5 and the smallest low word 2^-57.3. 0 mismatches.
+- **Tiny arguments.** For `|x| < 2^-62` the low word `-x²/2` of the result is
+  subnormal, and for `|x| < 2^-75` it is zero and the result is `(1, 0)`.
+  Both narrow correctly: 0 mismatches of 2,839,160 fallback arguments with
+  heads from 2^-149 to 4.
+- **Zero.** `cos(±0)` gives `(1.0f0, 0.0f0)`, as now.
+- Beyond the range, 200,000 arguments with heads from 4 to 2^20 also gave 0
+  mismatches. The range is kept at 4 because the wide argument reduction
+  dominates there and nothing is gained.
 
 ### Verification
 
-Steps 1 and 2 each returned the same words as the current `cos` on the 1024
-benchmark arguments in `1e-6 to 1e-4`.
+Step 1 returned the same words as the current `cos` on the 1024 benchmark
+arguments in `1e-6 to 1e-4`. Step 2 returned the same words as the exact
+narrowing on every argument of the measurements above (3,166,235 in the
+range), with the four kinds of low word of entry 23.
 
 ### Result
 
 | Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
 |--------|------|---------|--------|---------------|------------|
 | -4 to 4 | 70.1 | 7.6 | 7.6 | 7.6 | 9.2 |
-| 1e-6 to 1e-4 | 37.9 | 45.8 | 44.9 | 36.9 | 0.84 / 1.03 |
+| 1e-6 to 1e-4 | 37.9 | 45.8 | 44.9 | 38.8 | 0.84 / 0.98 |
 | 10 to 30 | 452.9 | 458.4 | not measured | not measured | 0.99 |
 | 50 to 1000 | 459.0 | 463.9 | not measured | not measured | 0.99 |
 
 Target missed with the bit-identical step (two attempts, and the five further
-variants of entry 23); met with step 2.
+variants of entry 23); met with step 2, which is adopted.
 
 ---
 
@@ -2046,19 +2216,32 @@ versions spend about 455 ns in the wide argument reduction.
 
 ### Fix
 
-**Step 1, bit-identical.** `_double32_widen` in `_double32_fallback`
-(entry 23).
+**Step 1, bit-identical.** `_double32_widen` in the widened route (entry 23;
+the sine goes through `_WidenedScalar`).
 
-**Step 2, changes results only at rounding ties.**
+**Step 2, adopted; changes results only at rounding ties.**
 
 ```julia
-@inline _double32_plain_range(::typeof(sin), h) = Float32(0x1p-90) <= abs(h) <= 4.0f0
+@inline _double32_plain_range(::typeof(sin), h) = (zero(h) < abs(h)) & (abs(h) <= 4.0f0)
 ```
 
-For `|x| ≥ 2^-90` away from π the sine is at least about 2^-90 and its low
-word at least about 2^-115 where it is nonzero, both normal. As for the cosine
-(entry 26), the Float32 pair nearest π is the one argument to evaluate when
-writing the tests.
+The range excludes only zero. Measured:
+
+- **Zero must be excluded.** `sin(-0.0)` is `-0.0`, and the plain split
+  returns `+0.0` for a negative zero (entry 23). No other argument in the
+  range has a zero result. `_double32_widened` already sends a zero argument
+  to the current code before this test; the range states the condition so
+  that it does not depend on that.
+- **Near the root.** As for the cosine (entry 26), a pair close to π takes
+  the `Float64` route. Over 327,009 fallback arguments with heads within 64
+  units in the last place of `Float32(π)`, the smallest result was 2^-23.5
+  and the smallest low word 2^-56.3. 0 mismatches.
+- **Tiny arguments.** The result is close to `x`. Its low word can be
+  subnormal for `|x|` below about 2^-41 and is zero for subnormal arguments.
+  Both narrow correctly: 0 mismatches of 2,839,748 fallback arguments with
+  heads from 2^-149 to 4.
+- Beyond the range, 200,000 arguments with heads from 4 to 2^20 also gave 0
+  mismatches; the range is kept at 4 for the reason given in entry 26.
 
 A further option for a later decision: for `|x| < 2^-26` the sine of a
 Double32 is `x - x³/6` to well beyond the pair's precision, and three pair
@@ -2067,19 +2250,22 @@ prototyped.
 
 ### Verification
 
-Steps 1 and 2 each returned the same words as the current `sin` on the 1024
-benchmark arguments in `1e-6 to 1e-4`.
+Step 1 returned the same words as the current `sin` on the 1024 benchmark
+arguments in `1e-6 to 1e-4`. Step 2 returned the same words as the exact
+narrowing on every argument of the measurements above (3,166,757 in the
+range), with the four kinds of low word of entry 23.
 
 ### Result
 
 | Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
 |--------|------|---------|--------|---------------|------------|
 | -4 to 4 | 70.0 | 7.6 | 7.6 | 7.6 | 9.2 |
-| 1e-6 to 1e-4 | 37.7 | 44.8 | 43.1 | 35.1 | 0.87 / 1.07 |
+| 1e-6 to 1e-4 | 37.7 | 44.8 | 43.1 | 36.9 | 0.87 / 1.02 |
 | 10 to 30 | 453.1 | 458.5 | not measured | not measured | 0.99 |
 | 50 to 1000 | 458.0 | 463.3 | not measured | not measured | 0.99 |
 
-Target missed with the bit-identical step (as in entry 23); met with step 2.
+Target missed with the bit-identical step (as in entry 23); met with step 2,
+which is adopted.
 
 ---
 
@@ -2130,34 +2316,30 @@ conversions and lost overlap.
 **Step 1, bit-identical.** `_double32_widen` in `_double32_fallback`
 (entry 23). For `log2` this step reaches the target on its own.
 
-**Step 2, changes results only at rounding ties.**
-
-```julia
-@inline _double32_plain_range(::Union{typeof(log),typeof(log2)}, h) =
-    (Float32(0x1p-120) <= h <= 0.875f0) | (h >= 1.125f0)
-```
-
-The band `0.875 < x < 1.125` is left out of step 2 on purpose: next to one
-the logarithm can be as small as 2^-48 and its low word 2^-73 or smaller for
-a pair with a short low word, and at exactly one it is zero. Those results are
-normal, but the band is where the exact narrowing matters most, and step 1
-already meets the target there.
+**Step 2, adopted; changes results only at rounding ties.** The range method
+of entry 23 covers `log10`, `log` and `log2` together: every positive finite
+argument. The band next to one is included. There the logarithm is small and
+its low word smaller still, and at exactly one the result is `+0`; none of
+that needs the exact narrowing (entry 23), and the measurement next to one
+found no difference.
 
 ### Verification
 
 Step 1: same words as the current `log2` on 2048 arguments in `0.9 to 1.1`
-and `10 to 1e30` (0 mismatches). Step 2: same words on those 2048.
+and `10 to 1e30` (0 mismatches). Step 2: the measurement of entry 23
+(3,000,000 arguments over the whole range and 1,000,000 next to one, 0
+mismatches).
 
 ### Result
 
 | Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
 |--------|------|---------|--------|---------------|------------|
 | 0.15 to 0.85 | 32.1 | 6.7 | 6.7 | 6.7 | 4.8 |
-| 0.9 to 1.1 | 30.3 | 34.8 | 31.7 | 31.7 (22.5 if admitted) | 0.96 |
+| 0.9 to 1.1 | 30.3 | 34.8 | 31.7 | 24.9 | 0.96 / 1.22 |
 | 1.2 to 8 | 32.2 | 6.4 | 6.4 | 6.4 | 5.0 |
-| 10 to 1e30 | 32.2 | 31.8 | 28.5 | 20.7 | 1.13 / 1.56 |
+| 10 to 1e30 | 32.2 | 31.8 | 28.5 | 23.0 | 1.13 / 1.40 |
 
-Target met with the bit-identical step.
+Target met with the bit-identical step; step 2 is adopted on top of it.
 
 ---
 
@@ -2183,35 +2365,40 @@ the mean in either version.
 1. The fix of entry 34 (unguarded kernels inside `sincos_circle`), which is
    bit-identical and removes 9 ns from the Double64 tangent.
 2. **Step 1 of entry 23**, bit-identical: `_double32_widen` in
-   `_double32_fallback`.
-3. **Step 2 of entry 23**, which changes results only at rounding ties:
+   `_double32_fallback`, through `_double32_widened`.
+3. **Step 2 of entry 23**, adopted; it changes results only at rounding ties:
 
 ```julia
-@inline _double32_plain_range(::typeof(tan), h) = 0.5f0 < abs(h) <= 1.5f0
+@inline _double32_plain_range(::typeof(tan), h) = (zero(h) < abs(h)) & (abs(h) <= 4.0f0)
 ```
 
-On this range the tangent lies between 0.54 and about 14.2 in magnitude, so
-both words are normal. Beyond 1.5 the pole at π/2 and the roots at multiples
-of π need the bounds worked out before the range is widened.
+Zero is excluded for its sign (the fallback already returns a zero argument
+unchanged before it reaches this test). Within the range the tangent of a
+Float32 pair is finite and nonzero: the pairs nearest the pole at π/2 give a
+large finite value and those nearest the root at π a small nonzero one, and
+both narrowed correctly in the measurement below.
 
 ### Verification
 
-Steps 1 and 2 each returned the same words as the current `tan` on the 1024
-benchmark arguments in `0.6 to 1.5`. Entry 34 gives the verification of the
-kernel change.
+Step 1 returned the same words as the current `tan` on the 1024 benchmark
+arguments in `0.6 to 1.5`. Step 2 returned the same words as the exact
+narrowing on 1,000,000 arguments with heads from 2^-149 to 0.5, 1,000,000 in
+`0.5 to 1.5`, 300,000 in `1.5 to 4`, and 200,000 each with heads within 64
+units in the last place of `Float32(π/2)` and of `Float32(π)`, with the four
+kinds of low word of entry 23 and the `Float64` route bypassed. 0 mismatches.
+Entry 34 gives the verification of the kernel change.
 
 ### Result
 
 | Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | With entry 34 as well |
 |--------|------|---------|--------|---------------|------------------------|
 | -0.5 to 0.5 | 63.9 | 6.6 | 6.6 | 6.6 | 6.6 |
-| 0.6 to 1.5 | 89.5 | 100.5 | 100.5 | 94.5 | about 91 and 85 (estimated) |
+| 0.6 to 1.5 | 89.5 | 100.5 | 100.5 | 97.0 | about 88 (estimated) |
 
 The last column subtracts the 9 ns measured for the Double64 tangent in entry
-34; the three changes were not measured together. Entry 34 with step 1 is
-bit-identical and is expected to land within 2% of 1.12.0; with step 2 the
-call is faster than 1.12.0. Target met on the measured combination of steps 1
-and 2 (within 6%).
+34; the three changes were not measured together. Target met on the measured
+combination of steps 1 and 2 (within 8.4%); with entry 34 as well the call is
+expected to be level with 1.12.0.
 
 ---
 
@@ -2295,32 +2482,37 @@ add up:
    bit-identical. It removed 22 ns from the Double64 function and 11.5 ns
    from the composition `Double32(asinh(Double64(x)))` when the two were
    measured in a script.
-2. **Step 1 of entry 23**, bit-identical: widen with `_double32_widen` in
-   the widened route's kernel for finite arguments.
-3. **Step 2 of entry 23**, which changes results only at rounding ties:
+2. **Step 1 of entry 23**, bit-identical: `_double32_widen` in the widened
+   route (`asinh` goes through `_WidenedScalar`).
+3. **Step 2 of entry 23**, adopted; it changes results only at rounding ties:
 
 ```julia
-@inline _double32_plain_range(::typeof(asinh), h) = Float32(0x1p-90) <= abs(h) < Inf32
+@inline _double32_plain_range(::typeof(asinh), h) = (zero(h) < abs(h)) & (abs(h) < Inf32)
 ```
 
-For `|x| ≥ 2^-90` the result is at least about 2^-90 in magnitude (it is
-close to `x` for small `x`) and at most 89.5, so both words are normal.
+Zero is excluded because `asinh(-0.0)` is `-0.0` and the plain split returns
+`+0.0` for it (measured). Every other finite argument has a finite nonzero
+result, at most 89.5 in magnitude.
 
 ### Verification
 
-Steps 1 and 2 each returned the same words as the current `asinh` on 2048
-benchmark arguments in `-5 to 5` and `1e10 to 1e30`. The composition with the
-kernel of entry 36 also returned the same words on those arguments.
+Step 1 returned the same words as the current `asinh` on 2048 benchmark
+arguments in `-5 to 5` and `1e10 to 1e30`. Step 2 returned the same words as
+the exact narrowing on 3,000,000 arguments of both signs with heads from
+2^-149 to `floatmax`, with the four kinds of low word of entry 23. 0
+mismatches. The composition with the kernel of entry 36 also returned the
+same words on the benchmark arguments.
 
 ### Result
 
 | Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
 |--------|------|---------|--------|---------------|------------|
-| -5 to 5 | 83.4 | 91.5 | 88.6 | 82.2 | 0.94 / 1.01 |
-| 1e10 to 1e30 | 58.0 | 60.4 | 58.2 | 44.4 | 1.00 / 1.31 |
+| -5 to 5 | 83.4 | 91.5 | 88.6 | 83.1 | 0.94 / 1.00 |
+| 1e10 to 1e30 | 58.0 | 60.4 | 58.2 | 48.7 | 1.00 / 1.19 |
 
-Target met with the bit-identical step. Entry 36 lowers the first row by a
-further 11 ns or so (not measured together with step 1).
+Target met with the bit-identical step; step 2 is adopted on top of it. Entry
+36 lowers the first row by a further 11 ns or so (not measured together with
+the steps here).
 
 ---
 
@@ -2361,9 +2553,15 @@ current code, so the guards outside `sincos_circle` are not the cost.
 ### Fix
 
 Use the unguarded kernels that `src/arith/batchops.jl` already defines for
-this purpose. `_batch_mul` applies the same operand ordering as the scalar
-`*` (`_ordered_mul_words`), which is what makes the result identical; calling
-`mul_pair_core` directly without that ordering changed 4.6% of results.
+this purpose. `_batch_mul` is the product the scalar `*` computes without its
+guard, which is what makes the result identical. On 2.0 as it stands that
+includes the operand ordering (`_ordered_mul_words`); calling `mul_pair_core`
+directly without it changed 4.6% of results. With the symmetric kernel of
+entry 11 adopted there is no ordering, `_batch_mul` is the bare kernel, and
+the scalar `*` is the same kernel behind its guard, so the substitution
+below holds unchanged. The times and the verification below were taken on
+the current kernel; the product inside `sincos_circle` becomes a little
+cheaper still on the symmetric one.
 
 ```julia
 # src/elementary/trig.jl
@@ -2488,12 +2686,18 @@ that is zero or shorter than that fails the second condition and takes the
 full kernel, as now. The comparisons are written as products so that an
 overflow gives `Inf`, which decides each test the right way.
 
-**Scope.** For Float32 pairs the gain is large and nothing is lost, because
-the `0.5 to 2` domain goes through the `Float64` window first. For Float64
-pairs the same line takes the wide domain from 21.9 to 8.2 ns but adds a
-compare to every call, and `0.5 to 2` went from 15.3 to 17.5 ns. Double64
-`hypot` is not on this list, so either restrict the shortcut to
-`F === Float32` (a compile-time test) or accept that trade knowingly.
+**Scope: every word type (decided).** The exit is in `_hypot_words` as
+written above, with no test on the word type. For Float32 pairs the gain is
+large and nothing is lost, because the `0.5 to 2` domain goes through the
+`Float64` window first. For Float64 pairs the exit takes the wide domain from
+21.9 to 8.2 ns and adds a compare to every call, so `0.5 to 2` goes from 15.3
+to 17.5 ns. That cost on arguments of similar size is accepted for the gain
+on arguments of different size. It leaves Double64 `hypot` on `0.5 to 2` at
+1.12.0's 16.3 ns plus 7%, inside the target.
+
+The derivation above does not depend on which product kernel is in use: with
+the second factor `(1, t/2)` both Algorithm 11 and the symmetric kernel of
+entry 11 form `xl + xh·t/2` and round it back to `xl`.
 
 ### Verification
 
@@ -2505,12 +2709,21 @@ shortcut's threshold, and across the whole exponent range; low words that are
 zero, full length, a single bit, and up to 80 binades short; random signs.
 0 mismatches.
 
+The same 4,000,000 pairs were run again with the symmetric product kernel of
+entry 11 in place, comparing the kernel with and without the exit: 0
+mismatches.
+
 ### Result
 
 | Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
 |--------|------|---------|-----|------------|
-| 0.5 to 2 | 14.5 | 6.4 | 6.5 | 2.2 |
-| wide, log-uniform | 34.8 | 38.0 | 12.9 | 2.7 |
+| Double32, 0.5 to 2 | 14.5 | 6.4 | 6.5 | 2.2 |
+| Double32, wide, log-uniform | 34.8 | 38.0 | 12.9 | 2.7 |
+| Double64, 0.5 to 2 | 16.3 | 15.4 | 17.5 | 0.93 |
+| Double64, wide, log-uniform | 21.5 | 21.7 | 8.2 | 2.6 |
+
+On the symmetric product kernel the four rows measured 6.5, 12.4, 17.5 and
+6.8 ns.
 
 Target met. The shortcut takes 342 of the 1024 wide pairs; on the benchmark
 arguments these include every pair whose squared ratio is zero or subnormal.
@@ -2613,25 +2826,26 @@ kernel and 16 ns of conversions and lost overlap.
 **Step 1, bit-identical.** `_double32_widen` in `_double32_fallback`
 (entry 23). For `log` this step reaches the target on its own.
 
-**Step 2, changes results only at rounding ties.** The range method written
-in entry 30 covers `log` and `log2` together, and leaves the band next to one
-on the exact narrowing for the reason given there.
+**Step 2, adopted; changes results only at rounding ties.** The range method
+written in entry 23 covers `log10`, `log` and `log2` together: every positive
+finite argument, the band next to one included.
 
 ### Verification
 
 Step 1: same words as the current `log` on 2048 arguments in `0.9 to 1.1` and
-`10 to 1e30` (0 mismatches). Step 2: same words on those 2048.
+`10 to 1e30` (0 mismatches). Step 2: the measurement of entry 23 (3,000,000
+arguments over the whole range and 1,000,000 next to one, 0 mismatches).
 
 ### Result
 
 | Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
 |--------|------|---------|--------|---------------|------------|
 | 0.15 to 0.85 | 34.9 | 6.5 | 6.5 | 6.5 | 5.4 |
-| 0.9 to 1.1 | 32.3 | 34.5 | 31.4 | 31.4 (22.1 if admitted) | 1.03 |
+| 0.9 to 1.1 | 32.3 | 34.5 | 31.4 | 24.8 | 1.03 / 1.30 |
 | 1.2 to 8 | 35.0 | 6.4 | 6.4 | 6.4 | 5.5 |
-| 10 to 1e30 | 35.0 | 31.7 | 28.2 | 20.8 | 1.24 / 1.68 |
+| 10 to 1e30 | 35.0 | 31.7 | 28.2 | 23.3 | 1.24 / 1.50 |
 
-Target met with the bit-identical step.
+Target met with the bit-identical step; step 2 is adopted on top of it.
 
 ---
 
@@ -2639,12 +2853,16 @@ Target met with the bit-identical step.
 
 | Outcome | Entries |
 |---------|---------|
-| Target met, bit-identical to 2.0 | 12 to 15, 17 to 22, 24, 25, 27, 29, 30, 33 to 37 |
-| Target met on the fast path, at or past the edge elsewhere | 16 (exact cancellation), 11 (see the entry for its two fixes) |
+| Target met, results unchanged | 12 to 15, 17, 18, 20 to 22, 24, 25, 27, 29, 30, 33 to 37 |
+| Target met with the symmetric product kernel (decision 3: last bits of products change) | 11, 19 (19 meets it on either kernel) |
+| Target met with the plain narrowing (decision 1: last bit of the low word at rare ties) | 23, 26, 28, 31 |
+| Target met on the fast path, at the edge elsewhere | 16 (exact cancellation) |
 | Target met on the common rows, missed for large quotients | 1, 2, 3, 5, 6, 7, 8, 10 |
 | Target missed narrowly | 9 (2 points, first row), 32 (1 to 2 points, no change recommended) |
 | Target missed | 4 (fast path 3.7 times faster than now, still slower than 1.12.0) |
-| Target met only with a change of results at rounding ties (needs a decision) | 23, 26, 28; 31 is expected to meet it without that change once entry 34 is in |
+
+The plain narrowing is also adopted for entries 25, 30, 33 and 37, which met
+the target without it and are faster with it.
 
 The individual entries are the authority where this table and an entry
 differ; the table is a reading aid.
@@ -2655,8 +2873,23 @@ Shared pieces, to implement once:
 - `_pair32` (entry 6);
 - the rare-path exits `_mul_rare`, `_add_rare`, `_div_rare` (entries 11, 12, 14);
 - `two_sum3_` in the word sums (entry 24);
-- `_double32_widen` and, if adopted, `_double32_narrow_plain` with one
-  `_double32_plain_range` method per function (entries 23 to 37);
+- the symmetric `mul_pair_core`, with `_ordered_mul_words` deleted (entry 11);
+  do this first, as "Decisions taken" explains;
+- `_double32_widen` and `_double32_narrow_plain`, with these measured
+  `_double32_plain_range` methods (`h` is the high word of the argument):
+
+  | Function | Admitted |
+  |----------|----------|
+  | `log10`, `log`, `log2` | `0 < h < Inf` |
+  | `exp` | `-150 ≤ h ≤ 88.5` |
+  | `cos` | `abs(h) ≤ 4` |
+  | `sin`, `tan` | `0 < abs(h) ≤ 4` |
+  | `asinh` | `0 < abs(h) < Inf` |
+
+  A function without a method keeps the exact narrowing; give the generic
+  method `_double32_plain_range(f, h) = false`. A new range must exclude every
+  argument whose result can be a negative zero, infinite, NaN, or beyond
+  `floatmax(Float32)`, and should be measured as in entry 23;
 - the `_batch_*` kernels inside `sincos_circle` and `_asinh_radical`
   (entries 34 and 36);
-- the far-magnitude exit in `_hypot_words` (entry 35).
+- the far-magnitude exit in `_hypot_words`, for every word type (entry 35).
