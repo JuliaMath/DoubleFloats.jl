@@ -58,7 +58,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 33 | Double32 `asinh` | 0.912 | written |
 | 34 | Double64 `tan` | 0.912 | written |
 | 35 | Double32 `hypot` | 0.916 | written |
-| 36 | Double64 `asinh` | 0.926 | pending |
+| 36 | Double64 `asinh` | 0.926 | written |
 | 37 | Double32 `log` | 0.936 | pending |
 
 ---
@@ -2512,5 +2512,86 @@ zero, full length, a single bit, and up to 80 binades short; random signs.
 | 0.5 to 2 | 14.5 | 6.4 | 6.5 | 2.2 |
 | wide, log-uniform | 34.8 | 38.0 | 12.9 | 2.7 |
 
-Target met. The shortcut takes 342 of the 1024 wide pairs and removes every
-subnormal operation from the rest of the loop's hot path.
+Target met. The shortcut takes 342 of the 1024 wide pairs; on the benchmark
+arguments these include every pair whose squared ratio is zero or subnormal.
+
+---
+
+## 36. Double64 `asinh`
+
+### Cause
+
+```julia
+@inline function _asinh_radical(x)
+    isnan(x) && return x
+    ax = abs(x)
+    x2 = square(ax)
+    u = ax + x2 / (1.0 + sqrt(1.0 + x2))
+    return copysign(log1p(u), x)
+end
+```
+
+This is the formula 1.12.0 uses. Measured in pieces on `-5 to 5`: computing
+`u` alone 22.7 ns, `log1p(u)` alone 23.3 ns, the whole call 80 ns. The whole
+is far more than the sum because the call is one dependency chain from the
+argument to the result: square, sum, square root, sum, quotient, sum, then
+the logarithm. Consecutive calls can overlap only as far as that chain
+allows, so every operation added to it costs more than its stand-alone time.
+
+2.0 lengthens the chain at each of the six pair operations: every operator
+tests its result with two compares and carries an out-of-line total form,
+and the two `1.0 + pair` sums go through the checked three-term `two_sum` of
+entry 24. None of the tests can fail for a mid-range argument.
+
+### Fix
+
+Run the unguarded kernels of `src/arith/batchops.jl` where the argument makes
+every intermediate ordinary, and keep the current body elsewhere:
+
+```julia
+# src/elementary/archyperbolic.jl
+@inline function _asinh_radical(x::Double64)
+    isnan(x) && return x
+    ax = abs(x)
+    h = HI(ax)
+    if (0x1p-400 <= h) & (h < 0x1p53)
+        one64 = Double64(1.0)
+        x2 = _batch_square(ax)
+        u = _batch_add(ax, _batch_div(x2, _batch_add(one64, _batch_sqrt(_batch_add(one64, x2)))))
+        return copysign(log1p(u), x)
+    end
+    x2 = square(ax)
+    u = ax + x2 / (1.0 + sqrt(1.0 + x2))
+    return copysign(log1p(u), x)
+end
+```
+
+For `2^-400 ≤ |x| < 2^53` the square lies in `[2^-800, 2^106)`, `1 + x²` and
+its square root are at least one and finite, the denominator is at least two,
+and the quotient is at least `2^-801`. Every intermediate is finite, nonzero
+and far from the subnormal range, which is the condition under which each
+guarded operator returns its kernel's result. `1.0 + pair` is written as a
+pair sum with a zero low word; the verification below covers that these two
+forms agree here. Keep the generic method for the other word types.
+
+`acosh`, `atanh` and the reciprocal forms in the same file have the same
+shape and would take the same change; they were not on the list and were not
+measured.
+
+### Verification
+
+Same words as the current `asinh` on 400,011 arguments: exponents from -8 to
+8, exponents over the whole range from the least subnormal to the top binade,
+six binades either side of each threshold (`2^-400` and `2^53`), heads with
+zero low words, both signs, and ±0, ±Inf, NaN, both threshold values and
+their predecessors, `floatmax`, and the least subnormal. 0 mismatches.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Fix | 1.12 ÷ fix |
+|--------|------|---------|-----|------------|
+| -5 to 5 | 74.9 | 79.8 | 58.0 | 1.29 |
+| -64 to 64 | 75.1 | 81.1 | 58.5 | 1.28 |
+| 1e17 to 1e300 | 38.8 | 34.6 | not changed | 1.12 |
+
+Target met.
