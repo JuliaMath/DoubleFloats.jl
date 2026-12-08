@@ -35,7 +35,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 10 | Double32 `rem` | 0.076 | written |
 | 11 | Double64 `*` | 0.133 | written |
 | 12 | Double32 `/` | 0.138 | written |
-| 13 | Double64 `/` | 0.270 | pending |
+| 13 | Double64 `/` | 0.270 | written |
 | 14 | Double64 `-` | 0.312 | pending |
 | 15 | Double64 `+` | 0.320 | pending |
 | 16 | Double32 `-` | 0.337 | pending |
@@ -1130,3 +1130,69 @@ subtracts `q·ylo` with a multiply and a subtract, 2.0's fuses it with `fma`, an
 for `Float32` the two divisions are short enough that this difference shows.
 Reverting the core would change result bits, so it is not proposed here; it
 needs the error measurement in `docs/reports/arithmetic.md` repeated first.
+
+---
+
+## 13. Double64 `/`
+
+Report rows: numerator above the scaling threshold 0.27, quotient overflows
+0.64, numerator below the threshold 0.65, ordinary operands 0.76.
+
+### Causes
+
+The `div_g` guard of entry 12, without the flush probe (it is `Float32` only):
+
+1. **The operator is not inlined** (ordinary operands, 2.60 against 1.97 ns).
+   As in entry 11, `Base.:/` has no `@inline` and its body is over the inlining
+   budget: inlined, the same kernel measured 2.19 ns.
+2. **Numerators at or above `floatmax/8`** all take `_div_slow` (7.3 ns).
+3. **An infinite quotient** runs the bare core and then the total form (9.8 ns).
+4. **Numerators below `_small = floatmin·2^55`** run the bare core first, whose
+   error terms are subnormal there and cost microcode assists, and then
+   `_div_slow`, which divides again (14.7 ns). 1.12.0 has no lift and returns a
+   quotient with a degraded low word in 9.5 ns.
+
+### Fix
+
+Entry 12's `div_g`, `_div_rare` and the `@inline` on `Base.:/`; nothing is
+specific to `Float64` (`_flush_band` is false, so the register is never read).
+
+For cause 4 there is a choice, because the two layouts trade against each
+other:
+
+```julia
+# Alternative layout: test the numerator before the core.
+@inline function div_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    if abs(xh) >= _small(F)
+        z = div_pair_core((xh, xl), (yh, yl))
+        (_ordinary(z[1]) && !(_flush_band(xh, yh) && _flushes_subnormals())) && return z
+        return _div_rare(xh, xl, yh, yl)
+    end
+    return _div_slow(xh, xl, yh, yl)
+end
+```
+
+It skips the wasted core for small numerators (14.7 to 7.8 ns) but adds a
+second branch to the fast path (2.09 to 2.24 ns for Double64, 2.19 to 2.46 for
+Double32). The single-test layout of entry 12 is recommended, since it favours
+ordinary operands.
+
+### Verification
+
+Covered by entry 12: both layouts are bit-identical to the current operator on
+600,100 pairs, in both underflow modes.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Fix (entry 12 layout) | Alternative layout | 1.12 ÷ fix |
+|--------|------|---------|-----------------------|--------------------|------------|
+| 0.5 to 2 | 1.97 | 2.60 | 2.09 | 2.24 | 0.94 |
+| wide magnitudes, random signs | 1.97 | 2.60 | 2.09 | 2.21 | 0.94 |
+| numerator below the scaling threshold | 9.49 | 14.69 | 13.71 | 7.81 | 0.69 |
+| quotient overflows | 6.26 | 9.82 | 2.06 | 2.13 | 3.0 |
+| numerator above the scaling threshold | 1.97 | 7.27 | 2.05 | 2.25 | 0.96 |
+
+Target met on every row except small numerators (below 1e-291), where the
+recommended layout stays 31% slower; the alternative meets it there and misses
+the fast path by 2 points. The small-numerator results are also more accurate
+than 1.12.0's, which has no lift.
