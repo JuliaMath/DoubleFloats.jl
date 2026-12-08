@@ -50,7 +50,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 25 | Double32 `exp` | 0.822 | written |
 | 26 | Double32 `cos` | 0.828 | written |
 | 27 | Double64 `inv` | 0.835 | written |
-| 28 | Double32 `sin` | 0.840 | pending |
+| 28 | Double32 `sin` | 0.840 | written |
 | 29 | Double32 `+ word`, `- word` | 0.855 | pending |
 | 30 | Double32 `log2` | 0.870 | pending |
 | 31 | Double32 `tan` | 0.891 | pending |
@@ -2031,3 +2031,52 @@ NaN, ±`floatmax`, `floatmin`, ±least subnormal, `4·floatmin`, `floatmax/8`.
 | 1e-200 to 1e200 | 3.56 | 4.26 | 3.10 | 2.72 | 1.31 |
 
 Target met.
+
+---
+
+## 28. Double32 `sin`
+
+### Cause
+
+The cause is that of entry 23. For `1e-6 ≤ |x| ≤ 1e-4` the `Float64` route
+does not admit the argument and `Double32(sin(Double64(x)))` runs. The
+Double64 sine costs 32 ns here; the conversions bring the call to 45 ns
+against 37.7 ns for the Float32-pair kernel of 1.12.0. For `|x| ≥ 10` both
+versions spend about 455 ns in the wide argument reduction.
+
+### Fix
+
+**Step 1, bit-identical.** `_double32_widen` in `_double32_fallback`
+(entry 23).
+
+**Step 2, changes results only at rounding ties.**
+
+```julia
+@inline _double32_plain_range(::typeof(sin), h) = Float32(0x1p-90) <= abs(h) <= 4.0f0
+```
+
+For `|x| ≥ 2^-90` away from π the sine is at least about 2^-90 and its low
+word at least about 2^-115 where it is nonzero, both normal. As for the cosine
+(entry 26), the Float32 pair nearest π is the one argument to evaluate when
+writing the tests.
+
+A further option for a later decision: for `|x| < 2^-26` the sine of a
+Double32 is `x - x³/6` to well beyond the pair's precision, and three pair
+operations would replace the Double64 kernel altogether. It was not
+prototyped.
+
+### Verification
+
+Steps 1 and 2 each returned the same words as the current `sin` on the 1024
+benchmark arguments in `1e-6 to 1e-4`.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
+|--------|------|---------|--------|---------------|------------|
+| -4 to 4 | 70.0 | 7.6 | 7.6 | 7.6 | 9.2 |
+| 1e-6 to 1e-4 | 37.7 | 44.8 | 43.1 | 35.1 | 0.87 / 1.07 |
+| 10 to 30 | 453.1 | 458.5 | not measured | not measured | 0.99 |
+| 50 to 1000 | 458.0 | 463.3 | not measured | not measured | 0.99 |
+
+Target missed with the bit-identical step (as in entry 23); met with step 2.
