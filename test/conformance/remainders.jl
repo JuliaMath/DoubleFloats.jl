@@ -69,6 +69,23 @@ function remainder_special_reference(f, x, y)
 end
 
 @testset "exact division quotients and remainders" begin
+    @testset "Double64 near an integer quotient" begin
+        tiny = nextfloat(0.0)
+        y = one(Double64)
+        x = Double64(3.0, -tiny)
+        @test div(x, y) === Double64(2)
+        @test div(-x, y) === Double64(-2)
+        @test rem(x, y) === Double64(1.0, -tiny)
+        @test mod(-x, y) === Double64(tiny)
+
+        x = Double64(-1.0, tiny)
+        @test rem(x, -y) === x
+        @test mod(x, -y) === x
+        @test rem(x, y) === x
+        @test mod(x, y) === Double64(tiny)
+        @test rem(Double64(0.75, -0.0), y) === Double64(0.75)
+    end
+
     for T in CONFORMANCE_TYPES
         name = typename(T)
         F = wordof(T)

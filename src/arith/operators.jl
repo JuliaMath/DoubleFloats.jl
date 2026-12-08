@@ -104,11 +104,48 @@ Base.:(/)(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double
 @inline mul_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
     unsafe_double(T, mul_g(x.hi, x.lo, y.hi, y.lo)...)
 @inline function mul_dbdb_db(x::Double64, y::Double64)
+    # Only the cross products depend on the operand order. Start the
+    # symmetric high product while the ordering is determined.
+    product, error = two_prod_(HI(x), HI(y))
     a, b = _ordered_mul_words(x, y)
-    return unsafe_double(Float64, mul_g(a..., b...)...)
+    correction = fma(a[2], b[1], a[1] * b[2])
+    hi, lo = two_hilo_sum_(product, error + correction)
+    return _ordinary(hi) ? unsafe_double(Float64, hi, lo) :
+           unsafe_double(Float64, _mul_slow(a..., b...)...)
 end
+
 @inline dvi_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
     unsafe_double(T, div_g(x.hi, x.lo, y.hi, y.lo)...)
+
+@inline _double64_head_exponent(h::Float64) = (reinterpret(UInt64, h) << 1) >> 53
+
+@inline function _double64_div_window(xh::Float64, yh::Float64)
+    xe, ye = _double64_head_exponent(xh), _double64_head_exponent(yh)
+    # Require a numerator exponent in [-900, 1000], a normal divisor,
+    # and a head exponent gap of at most 1000. Unsigned subtraction
+    # checks both ends of each interval of biased exponents.
+    return ((xe - UInt64(1023 - 900)) <= UInt64(1900)) &
+           ((ye - UInt64(1)) < UInt64(2046)) &
+           ((xe + UInt64(1000) - ye) <= UInt64(2000))
+end
+
+@inline function dvi_dbdb_db(x::Double64, y::Double64)
+    xh, xl = HILO(x)
+    yh, yl = HILO(y)
+    if _double64_div_window(xh, yh)
+        q = xh / yh
+        # The rounded high product is close enough to xh for exact
+        # subtraction, and its error is representable. FMA recovers
+        # the same residual without materializing either product word.
+        residual = fma(-q, yh, xh) + xl
+        hi, lo = two_hilo_sum_(q, fma(-q, yl, residual) / yh)
+        return unsafe_double(Float64, hi, lo)
+    end
+    return _double64_div_unbounded(x, y)
+end
+
+@noinline _double64_div_unbounded(x::Double64, y::Double64) =
+    unsafe_double(Float64, div_g(HILO(x)..., HILO(y)...)...)
 
 @inline function add_dbdb_db_nonfinite(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
     z = HI(x) + HI(y)
@@ -173,10 +210,12 @@ Base.cbrt(x::DoubleFloat{T}) where {T<:IEEEFloat} = cbrt_db_db(x)
 (Base.:(*))(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = mul_fpdb_db(x, y)
 (Base.:(*))(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = mul_dbfp_db(x, y)
 (Base.:(*))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = mul_dbdb_db(x, y)
+@inline Base.:(*)(x::Double64, y::Double64) = mul_dbdb_db(x, y)
 
 (Base.:(/))(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = dvi_fpdb_db(x, y)
 (Base.:(/))(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = dvi_dbfp_db(x, y)
 (Base.:(/))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = dvi_dbdb_db(x, y)
+@inline Base.:(/)(x::Double64, y::Double64) = dvi_dbdb_db(x, y)
 
 # Also provide arithmetic to add two floating point numbers in a higher precision
 # without first converting them

@@ -60,6 +60,16 @@ function arithproperty(op, ::Type{T}) where {T}
 end
 
 @testset "arithmetic on the whole range" begin
+    @testset "Double64 division at the fused-path boundaries" begin
+        for (xe, ye) in ((-901, -900), (-900, -900), (1000, 1000), (1001, 1000),
+                         (600, -400), (600, -401), (-400, 600), (-401, 600))
+            x = Double64(ldexp(1.25, xe), ldexp(0x1p-54, xe))
+            y = Double64(ldexp(-1.75, ye), ldexp(0x1p-55, ye))
+            expected = DoubleFloats.unsafe_double(Float64, DoubleFloats.div_g(HILO(x)..., HILO(y)...)...)
+            @test sameword(x / y, expected)
+        end
+    end
+
     property("arith/Double64 multiplication order and sign symmetry") do
         x = Double64(0.3989422804014327, -2.49232720227773e-17)
         y = Double64(0.9393727128473789, 3.215573075624323e-17)
