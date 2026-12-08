@@ -125,3 +125,17 @@
         end
     end
 end
+
+@testset "Hash of a pair with a nonzero low word" begin
+    for F in (Float16, Float32)
+        x = DoubleFloat(one(F), eps(F) / F(8))
+        for equal in (Float64(x), Double64(x), BigFloat(x), Rational(x))
+            @test isequal(x, equal)
+            @test hash(x) == hash(equal)
+            @test Dict(x => :found)[equal] === :found
+        end
+    end
+    sparse = Double32(1.0f0, nextfloat(0.0f0))
+    @test sparse != Float64(sparse)
+    @test hash(sparse) == hash(BigFloat(sparse)) == hash(Rational(sparse))
+end

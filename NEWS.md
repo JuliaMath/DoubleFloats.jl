@@ -10,6 +10,16 @@ recorded backend support.
 
 ### Changed behaviour
 
+- Real pair parsers accept `base = 0` for prefix detection and reject
+  unsupported bases with `ArgumentError`.
+- `randn(Double16)` evaluates the polar transform in `Double32` to
+  keep intermediate values in range. Seeded Double16 normal streams
+  can change.
+- Exact `BigFloat` conversion retains stored subnormal words in flush
+  mode. Widening to a machine float preserves signed zero.
+- `nextfloat` and `prevfloat` accept integer counts and skip entire
+  subnormal high-word intervals. `significand` preserves signed zeros,
+  infinities, and NaNs.
 - Qualify the Unicode arithmetic operators with `DoubleFloats`, or use
   `add2`, `sub2`, `mul2`, and `div2`. For example, write
   `DoubleFloats.:(⊕)(x, y)`. The legacy special-value helpers and

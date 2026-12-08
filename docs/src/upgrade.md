@@ -85,7 +85,10 @@ true
 
 `Integer(x)` returns an `Int` when the exact integer fits, or a
 `BigInt` for a larger integer. Floating-point colon ranges use this
-conversion. `nextfloat` and `prevfloat` return normalized pairs.
+conversion. `nextfloat` and `prevfloat` return normalized pairs and
+accept integer counts. They preserve the sign when stepping from
+the smallest subnormal toward zero. Widening a signed zero to a
+machine float also preserves its sign.
 
 ```jldoctest
 julia> using DoubleFloats
@@ -289,7 +292,9 @@ true
 ### Update stored random samples
 
 For random-number tests, reseed and update expected samples. Pair
-sampling now draws fixed-point values from integer bits.
+sampling now draws fixed-point values from integer bits. `Double16`
+normal sampling evaluates the polar calculation in `Double32`, which
+can change the generated samples for existing seeds.
 [Random numbers](random.md)
 
 ```jldoctest

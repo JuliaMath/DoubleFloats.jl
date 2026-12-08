@@ -53,6 +53,11 @@ hi, lo = HILO(x)
 nothing
 ```
 
+`BigFloat(x)` preserves the exact sum of the stored words, including
+subnormal words when the host flushes subnormal arithmetic. It raises
+the result's precision as needed. Pass `precision = p` to round the
+value once at the requested precision.
+
 See [Display and parse values](stringshowparse.md) to work with decimal
 text, and [Representation and precision](characteristics.md) for the
 meaning of the two components.

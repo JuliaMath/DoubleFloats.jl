@@ -68,19 +68,19 @@ is their sum. The uniform draws are those of `rand`, on a grid of
 `2^-2p`. Its tails are those of the method at that grid and are not
 otherwise characterized.
 """
-function Base.randn(rng::AbstractRNG, ::Type{DoubleFloat{T}}) where {T<:IEEEFloat}
-    urand1, urand2, s = ntuple(i -> zero(DoubleFloat{T}), Val{3}())
-
+function Base.randn(rng::AbstractRNG, ::Type{DoubleFloat{F}}) where {F<:IEEEFloat}
+    T = DoubleFloat{F}
+    # The Float16 exponent range cannot hold all squared radii (or the
+    # quotient used to scale them) from the Double16 sampling grid.
+    W = F === Float16 ? Double32 : T
     while true
-        urand1 = rand(rng, DoubleFloat{T})
-        urand2 = rand(rng, DoubleFloat{T})
-        urand1 = urand1 + urand1 - 1
-        urand2 = urand2 + urand2 - 1
-        s = urand1*urand1 + urand2*urand2
-
-        ((s >= 1) | iszero(s)) || break
+        u = W(rand(rng, T))
+        v = W(rand(rng, T))
+        u = u + u - 1
+        v = v + v - 1
+        s = u * u + v * v
+        if !(s >= 1 || iszero(s))
+            return T((u + v) * sqrt(-log(s) / s))
+        end
     end
-
-    s = sqrt(-log(s) / s)
-    return (urand1 + urand2) * s
 end

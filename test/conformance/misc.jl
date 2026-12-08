@@ -1,5 +1,26 @@
 # Other parts of the Base contract touched in Stage 1.
 
+mutable struct _PolarDraws <: Random.AbstractRNG
+    draws::NTuple{4,UInt16}
+    index::Int
+end
+
+function Random.rand(rng::_PolarDraws, ::Type{UInt16})
+    rng.index += 1
+    return rng.draws[rng.index] << 5
+end
+
+@testset "Double16 normal samples near the center of the polar disk" begin
+    for (head, low, squared_radius_exponent) in ((1025, 0, -19), (1024, 1, -41))
+        rng = _PolarDraws((UInt16(head), UInt16(low), UInt16(head), UInt16(low)), 0)
+        result = randn(rng, Double16)
+        @test isfinite(result)
+        @test rng.index == 4
+        reference = sqrt(-2 * log(ldexp(BigFloat(1), squared_radius_exponent)))
+        @test isapprox(BigFloat(result), reference; rtol = 0x1p-20)
+    end
+end
+
 @testset "approximation and random numbers" begin
     for T in CONFORMANCE_TYPES
         name = typename(T)

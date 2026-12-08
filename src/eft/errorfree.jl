@@ -15,6 +15,13 @@ const FloatWithFMA = Union{Float64,Float32,Float16}
 @inline _uinttype(::Type{Float32}) = UInt32
 @inline _uinttype(::Type{Float64}) = UInt64
 
+@inline _word_magnitude_bits(x::T) where {T<:FloatWithFMA} = (reinterpret(_uinttype(T), x) << 1) >> 1
+
+# LLVM can fold an inlined bitwise zero test into a floating-point
+# comparison, which treats a subnormal operand as zero in flush mode.
+@noinline _zero_magnitude_bits(bits::Unsigned) = iszero(bits << 1)
+@inline _word_iszero(x::T) where {T<:FloatWithFMA} = _zero_magnitude_bits(reinterpret(_uinttype(T), x))
+
 @noinline zero_error_result(x::T) where {T<:AbstractFloat} = (x, zero(T))
 
 """

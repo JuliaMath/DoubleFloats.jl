@@ -27,10 +27,17 @@ Use `Double64(text)` or `parse(Double64, text)` for a decimal number and
 numeric text from `string(x)` to the parser. `stringtyped(x)` returns
 constructor syntax for inspection.
 
+The real pair parsers, including `GPUDouble32`, default to base 10.
+Use `base = 0` to recognize prefixes such as `0x` or `0b`, or supply
+an explicit base from 2 through 62. An unsupported base raises
+`ArgumentError`. For a supported base, `tryparse` returns `nothing`
+for malformed numeric text.
+
 ```@example parse_value
 using DoubleFloats
 
 x = parse(Double64, "0.125")
+@assert parse(Double64, "0x10"; base = 0) == 16
 z = ComplexDF64("0.125 - 0.25im")
 @assert real(z) == x
 @assert imag(z) == df64"-0.25"

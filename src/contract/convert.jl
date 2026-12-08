@@ -8,10 +8,18 @@
 @inline Base.Float32(x::DoubleFloat{F}) where {F<:IEEEFloat} = _machine(Float32, x)
 @inline Base.Float16(x::DoubleFloat{F}) where {F<:IEEEFloat} = _machine(Float16, x)
 
+@inline _widen_word(::Type{G}, x) where {G} = G(x)
+@inline _widen_word(::Type{Float64}, x::Float32) = _mpfr_word(x)
+
 @inline _machine(::Type{F}, x::DoubleFloat{F}) where {F<:IEEEFloat} = HI(x)
 @inline function _machine(::Type{G}, x::DoubleFloat{F}) where {G<:IEEEFloat,F<:IEEEFloat}
-    precision(G) > precision(F) && return G(HI(x)) + G(LO(x))
-    return _round_to(G, HI(x), LO(x))
+    hi, lo = HILO(x)
+    if precision(G) > precision(F)
+        high = _widen_word(G, hi)
+        low = _widen_word(G, lo)
+        return iszero(low) ? high : high + low
+    end
+    return _round_to(G, hi, lo)
 end
 
 # Conversion to an integer type is exact or it throws, as for a machine
@@ -60,26 +68,67 @@ end
 
 # The number of bits that hold a pair exactly: from the leading bit of the
 # high word to the last bit of the low word, and one more for a carry.
-function _exact_precision(x::DoubleFloat{F}) where {F<:IEEEFloat}
+@inline function _exact_precision(x::DoubleFloat{F}) where {F<:IEEEFloat}
     hi, lo = HILO(x)
-    (iszero(lo) | iszero(hi) | !isfinite(hi)) && return precision(F)
-    return exponent(hi) - exponent(lo) + precision(F) + 1
+    (_word_iszero(lo) | _word_iszero(hi) | !isfinite(hi)) && return precision(F)
+    high, high_exponent, _ = Base.decompose(hi)
+    low, low_exponent, _ = Base.decompose(lo)
+    # Allow one carry bit above the high word and use the low word's
+    # actual last bit, including when its stored significand is subnormal.
+    high_bits = 8 * sizeof(high) - leading_zeros(high)
+    return high_exponent + high_bits + 1 - (low_exponent + trailing_zeros(low))
 end
 
-# Set the precision on the result itself, including on Julia versions
-# where changing the default would affect other threads.
-function _exactbig(x::DoubleFloat)
-    return _exactbig(x, precision(BigFloat))
+@inline _is_binary64_subnormal(::Union{Float16,Float32}) = false
+@inline _is_binary64_subnormal(x::Float64) = 0 < _word_magnitude_bits(x) < 0x0010000000000000
+
+@inline function _bigfloat_word(x::IEEEFloat, p)
+    _is_binary64_subnormal(x) && return _bigfloat_subnormal(x, p)
+    return BigFloat(_mpfr_word(x); precision = p)
 end
 
-function _exactbig(x::DoubleFloat, min_precision::Integer)
-    hi, lo = HILO(x)
-    p = max(min_precision, _exact_precision(x))
-    if iszero(hi) && !iszero(lo)
-        return BigFloat(_mpfr_word(lo); precision = p)
+@noinline function _bigfloat_subnormal(x::Float64, p)
+    significand, exponent, sign = Base.decompose(x)
+    result = BigFloat(sign * significand; precision = p)
+    # Passing the original word as a Cdouble would lose it with DAZ.
+    ccall(
+        (:mpfr_mul_2si, Base.MPFR.libmpfr),
+        Cint,
+        (Ref{BigFloat}, Ref{BigFloat}, Clong, Base.MPFR.MPFRRoundingMode),
+        result,
+        result,
+        exponent,
+        Base.MPFR.MPFRRoundNearest,
+    )
+    return result
+end
+
+# Set precision on the result so conversions leave the ambient precision alone.
+_exactbig(x::DoubleFloat, min_precision::Integer = precision(BigFloat)) =
+    _bigfloat_pair(HILO(x)..., max(min_precision, _exact_precision(x)))
+
+function _bigfloat_pair(hi, lo, p)
+    _word_iszero(hi) && !_word_iszero(lo) && return _bigfloat_word(lo, p)
+    result = _bigfloat_word(hi, p)
+    if isfinite(hi) && !_word_iszero(lo)
+        _add_bigfloat_word!(result, lo)
     end
-    result = BigFloat(_mpfr_word(hi); precision = p)
-    if isfinite(hi) && !iszero(lo)
+    return result
+end
+
+function _add_bigfloat_word!(result, lo)
+    if _is_binary64_subnormal(lo)
+        term = _bigfloat_subnormal(lo, precision(Float64))
+        ccall(
+            (:mpfr_add, Base.MPFR.libmpfr),
+            Cint,
+            (Ref{BigFloat}, Ref{BigFloat}, Ref{BigFloat}, Base.MPFR.MPFRRoundingMode),
+            result,
+            result,
+            term,
+            Base.MPFR.MPFRRoundNearest,
+        )
+    else
         ccall(
             (:mpfr_add_d, Base.MPFR.libmpfr),
             Cint,
@@ -101,8 +150,13 @@ current `BigFloat` precision, or more where the pair needs more. With
 `precision` given the exact value is rounded to it once.
 """
 function Base.BigFloat(x::DoubleFloat; precision::Union{Integer,Nothing} = nothing)
-    b = _exactbig(x)
-    return precision === nothing ? b : BigFloat(b; precision = precision)
+    precision === nothing && return _exactbig(x)
+    hi, lo = HILO(x)
+    (_word_iszero(lo) || !isfinite(hi)) && return _bigfloat_word(hi, precision)
+    _word_iszero(hi) && return _bigfloat_word(lo, precision)
+    required = _exact_precision(x)
+    b = _bigfloat_pair(hi, lo, max(precision, required))
+    return precision >= required ? b : BigFloat(b; precision = precision)
 end
 
 Base.convert(::Type{Double64}, x::Double64) = x

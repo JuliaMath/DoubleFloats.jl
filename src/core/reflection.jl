@@ -85,6 +85,7 @@ function Base.exponent(x::DoubleFloat{T}) where {T<:IEEEFloat}
 end
 
 function Base.significand(x::DoubleFloat{T}) where {T<:IEEEFloat}
+    (_word_iszero(HI(x)) || !isfinite(x)) && return x
     return ldexp(x, -exponent(x))
 end
 
@@ -124,12 +125,19 @@ ulp(::Type{D}) where {T<:AbstractFloat,D<:DoubleFloat{T}} = D(ulp(one(D)))
     return DoubleFloat{T}(hi, lo)
 end
 
+# The first normal binade and the subnormals have the same spacing.
+# Half that spacing cannot be stored as a low word.
+@inline _high_word_step_limit(::Type{T}) where {T<:IEEEFloat} =
+    reinterpret(_uinttype(T), floatmin(T)) << 1
+
 @inline function Base.nextfloat(x::DoubleFloat{T}) where {T<:IEEEFloat}
     if !isfinite(x)
         isnan(x) && return x
         signbit(x) ? -floatmax(DoubleFloat{T}) : x
     elseif !iszero(LO(x))
         DoubleFloat{T}(HI(x)) + nextfloat(LO(x))
+    elseif _word_magnitude_bits(HI(x)) < _high_word_step_limit(T)
+        DoubleFloat{T}(nextfloat(HI(x)))
     else
         _step_pair(HI(x), ulp(ulp(HI(x))))
     end
@@ -141,13 +149,26 @@ end
         signbit(x) ? x : floatmax(DoubleFloat{T})
     elseif !iszero(LO(x))
         DoubleFloat{T}(HI(x)) + prevfloat(LO(x))
+    elseif _word_magnitude_bits(HI(x)) < _high_word_step_limit(T)
+        DoubleFloat{T}(prevfloat(HI(x)))
     else
         _step_pair(HI(x), -ulp(ulp(HI(x))))
     end
 end
 
-Base.nextfloat(x::DoubleFloat, n::Int) = _step_many(x, n, true)
-Base.prevfloat(x::DoubleFloat, n::Int) = _step_many(x, n, false)
+Base.nextfloat(x::DoubleFloat, n::Integer) = _step_many(x, n, true)
+Base.prevfloat(x::DoubleFloat, n::Integer) = _step_many(x, n, false)
+
+@inline function _high_word_step_count(hi::T, remaining, forward) where {T<:IEEEFloat}
+    bits = _word_magnitude_bits(hi)
+    limit = _high_word_step_limit(T)
+    bits <= limit || return Int64(0)
+    rank = signbit(hi) ? -Int64(bits) : Int64(bits)
+    # Jump to the edge of the uniform spacing interval. Base's word
+    # stepping handles the sign at zero.
+    available = forward ? Int64(limit) - rank : Int64(limit) + rank
+    return Int64(min(remaining, available))
+end
 
 @inline function _step_low_word(hi, lo, n)
     w = nextfloat(lo, n)
@@ -156,15 +177,32 @@ Base.prevfloat(x::DoubleFloat, n::Int) = _step_many(x, n, false)
     return !iszero(w) && signbit(w) == signbit(lo) && hi + w === hi ? w : lo
 end
 
-function _step_many(x::DoubleFloat, n::Int, forward::Bool)
+@inline _step_magnitude(n::Integer) = abs(n)
+@inline _step_magnitude(n::Union{Int8,Int16,Int32,Int64,Int128}) = unsigned(abs(n))
+
+function _step_many(x::DoubleFloat, n::Integer, forward::Bool)
     iszero(n) && return x
     forward = n > 0 ? forward : !forward
     step = forward ? nextfloat : prevfloat
-    remaining = n > 0 ? UInt(n) : UInt(-(n + 1)) + one(UInt)
-    while remaining > 1 && isfinite(x)
+    remaining = _step_magnitude(n)
+    while remaining > 1
+        if !isfinite(x)
+            y = step(x)
+            y === x && return x
+            x = y
+            remaining -= one(remaining)
+            continue
+        end
         hi, lo = HILO(x)
-        if !iszero(lo)
-            count = Int(min(remaining, UInt(typemax(Int))))
+        if iszero(lo)
+            count = _high_word_step_count(hi, remaining, forward)
+            if count > 0
+                x = typeof(x)(nextfloat(hi, forward ? count : -count))
+                remaining -= oftype(remaining, count)
+                continue
+            end
+        else
+            count = Int(min(remaining, typemax(Int)))
             w = _step_low_word(hi, lo, forward ? count : -count)
             if w == lo
                 # Jump to the last step that preserves this high word
@@ -183,20 +221,14 @@ function _step_many(x::DoubleFloat, n::Int, forward::Bool)
             end
             if count > 0
                 x = unsafe_double(typeof(hi), hi, w)
-                remaining -= UInt(count)
+                remaining -= oftype(remaining, count)
                 continue
             end
         end
         x = step(x)
-        remaining -= one(UInt)
+        remaining -= one(remaining)
     end
-    if !iszero(remaining)
-        y = step(x)
-        # A single step can leave the starting infinity. An infinity
-        # reached by stepping away from finite values is absorbing.
-        return remaining == 1 || y === x ? y : _step_many(y, Int(remaining - one(UInt)), forward)
-    end
-    return x
+    return iszero(remaining) ? x : step(x)
 end
 
 @inline function intpart(x::Tuple{T,T}) where {T<:AbstractFloat}

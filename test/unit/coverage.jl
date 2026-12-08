@@ -215,11 +215,23 @@ end
         @test nextfloat(T(Inf), typemax(Int)) === T(Inf)
         @test nextfloat(T(-Inf), typemin(Int)) === T(-Inf)
         low = eps(F) / F(8)
+        tiny = nextfloat(zero(F))
+        boundary = ldexp(floatmin(F), 1)
+        @test nextfloat(T(-tiny)) === -zero(T)
+        @test prevfloat(T(tiny)) === zero(T)
         cases = (
             T(-Inf),
             T(Inf),
             T(-0.0),
             T(0),
+            T(-tiny),
+            T(tiny),
+            T(floatmin(F)),
+            T(-floatmin(F)),
+            T(prevfloat(boundary)),
+            T(boundary),
+            T(-prevfloat(boundary)),
+            T(-boundary),
             T(1),
             T(1, prevfloat(low)),
             T(1, -nextfloat(low)),
@@ -237,4 +249,40 @@ end
     end
     x = Double64(1.0, 0x1p-55)
     @test HILO(nextfloat(x, 1_000_000)) === (1.0, nextfloat(LO(x), 1_000_000))
+    @test nextfloat(zero(Double64), 1_000_000) === Double64(nextfloat(0.0, 1_000_000))
+    @test prevfloat(zero(Double64), 1_000_000) === Double64(prevfloat(0.0, 1_000_000))
+    @test DoubleFloats._high_word_step_count(0.0, Int64(1) << 53, true) == Int64(1) << 53
+    for n in (Int16(2), UInt32(2), big(2))
+        @test nextfloat(x, n) === nextfloat(nextfloat(x))
+        @test prevfloat(x, n) === prevfloat(prevfloat(x))
+    end
+    above_int = big(typemax(Int)) + 1
+    @test nextfloat(Double64(Inf), above_int) === Double64(Inf)
+    @test nextfloat(Double64(-Inf), -above_int) === Double64(-Inf)
+end
+
+@testset "Counted stepping agrees with the first step in flush mode" begin
+    x = Double32(1.0f0, nextfloat(0.0f0))
+    n = Int(reinterpret(UInt32, floatmin(Float32)))
+    old_mode = Base.get_zero_subnormals()
+    try
+        if Base.set_zero_subnormals(true)
+            @test nextfloat(x, n) === nextfloat(nextfloat(x), n - 1)
+        end
+    finally
+        Base.set_zero_subnormals(old_mode)
+    end
+end
+
+@testset "Significand at special values and binade boundaries" begin
+    for F in (Float16, Float32, Float64)
+        for w in (zero(F), -zero(F), F(Inf), F(-Inf), F(NaN))
+            x = DoubleFloat(w)
+            @test isequal(significand(x), x)
+            @test_throws DomainError exponent(x)
+        end
+        x = DoubleFloat(one(F), -eps(F) / F(8))
+        @test exponent(x) == -1
+        @test significand(x) === ldexp(x, 1)
+    end
 end

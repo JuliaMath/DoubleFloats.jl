@@ -144,3 +144,49 @@
         end
     end
 end
+
+@testset "Machine conversion preserves signed zeros" begin
+    for F in (Float16, Float32, Float64), G in (Float16, Float32, Float64), sign in (1, -1)
+        word = copysign(zero(F), sign)
+        @test G(DoubleFloat(word)) === copysign(zero(G), sign)
+    end
+    @test Float64(Double32(nextfloat(0.0f0))) === Float64(nextfloat(0.0f0))
+end
+
+@testset "BigFloat conversion preserves stored subnormals of $F" for F in (Float16, Float32, Float64)
+    tiny = nextfloat(zero(F))
+    pairs = (DoubleFloat(tiny), DoubleFloat(-tiny), DoubleFloat(one(F), tiny), DoubleFloat(one(F), -tiny))
+    references = setprecision(BigFloat, 1200) do
+        map(pairs) do x
+            BigFloat(HI(x)) + BigFloat(LO(x))
+        end
+    end
+    @test map(BigFloat, pairs) == references
+    old_mode = Base.get_zero_subnormals()
+    try
+        if Base.set_zero_subnormals(true)
+            @test map(BigFloat, pairs) == references
+            @test map(x -> BigFloat(x; precision = 1200), pairs) == references
+            if F === Float32
+                @test Float64(pairs[1]) === 0x1p-149
+            end
+        end
+    finally
+        Base.set_zero_subnormals(old_mode)
+    end
+end
+
+@testset "BigFloat conversion at explicit precision" begin
+    x = Double64(1.0, 0x1p-53)
+    reference = BigFloat(1) + BigFloat(0x1p-53)
+    for p in (53, 54, 128)
+        result = BigFloat(x; precision = p)
+        @test precision(result) == p
+        @test result == BigFloat(reference; precision = p)
+    end
+    setrounding(BigFloat, RoundUp) do
+        @test BigFloat(x; precision = 53) == BigFloat(reference; precision = 53)
+    end
+    @test signbit(BigFloat(-zero(Double64); precision = 32))
+    @test BigFloat(Double64(Inf); precision = 32) == Inf
+end

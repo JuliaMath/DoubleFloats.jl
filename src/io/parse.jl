@@ -9,10 +9,13 @@
     tryparse(DoubleFloat{F}, s; base = 10)
 
 The pair nearest the number written in `s`, or `nothing` when `s` is not
-a number.
+a number. Use `base = 0` for prefix detection, or a base from 2 through 62.
 """
 function Base.tryparse(::Type{DoubleFloat{F}}, s::AbstractString; base::Integer = 10) where {F<:IEEEFloat}
-    prec = max(4 * precision(F) + 64, ceil(Int, ncodeunits(s) * log2(base)) + 64)
+    (base == 0 || 2 <= base <= 62) || throw(ArgumentError("base must be 0 or between 2 and 62"))
+    # Prefix detection permits binary and hexadecimal as well as decimal.
+    bits_per_digit = base == 0 ? 4.0 : log2(Int(base))
+    prec = max(4 * precision(F) + 64, ceil(Int, ncodeunits(s) * bits_per_digit) + 64)
     b = tryparse(BigFloat, s; base = base, precision = prec, rounding = Base.MPFR.MPFRRoundNearest)
     return b === nothing ? nothing : DoubleFloat{F}(b)
 end
