@@ -48,7 +48,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 23 | Double32 `log10` | 0.801 | written |
 | 24 | Double64 `+ word`, `- word` | 0.821 | written |
 | 25 | Double32 `exp` | 0.822 | written |
-| 26 | Double32 `cos` | 0.828 | pending |
+| 26 | Double32 `cos` | 0.828 | written |
 | 27 | Double64 `inv` | 0.835 | pending |
 | 28 | Double32 `sin` | 0.840 | pending |
 | 29 | Double32 `+ word`, `- word` | 0.855 | pending |
@@ -1914,3 +1914,51 @@ arguments of the last two.
 | 81 to 88 | 37.9 | 31.0 | 25.7 | 18.5 | 1.47 / 2.05 |
 
 Target met with the bit-identical step (within 9% in the worst domain).
+
+---
+
+## 26. Double32 `cos`
+
+### Cause
+
+The cause is that of entry 23. For `1e-6 ≤ |x| ≤ 1e-4` the cosine is within
+2^-27 of one, the pair's low word carries the whole of `1 - cos(x)`, and a
+`Float64` cannot hold it to the pair's precision, so the `Float64` route does
+not admit these arguments and the fallback `Double32(cos(Double64(x)))` runs.
+The Double64 cosine costs 34 ns here; the conversions bring the call to 46 ns.
+(For `|x| ≥ 10` both versions spend about 455 ns in the wide argument
+reduction, and the conversions are below 2% of that.)
+
+### Fix
+
+**Step 1, bit-identical.** `_double32_widen` in `_double32_fallback`, as
+written in entry 23. For the cosine it is worth 1 ns.
+
+**Step 2, changes results only at rounding ties.**
+
+```julia
+@inline _double32_plain_range(::typeof(cos), h) = abs(h) <= 4.0f0
+```
+
+Within `|x| ≤ 4` the Float32-pair argument is at least 2^-49 away from every
+root of the cosine, so the result is at least 2^-50 in magnitude and both of
+its words are normal. This bound must be confirmed by the accuracy tests
+before adoption; the arguments nearest the roots (the Float32 pairs nearest
+π/2 and 3π/2) are the cases to test.
+
+### Verification
+
+Steps 1 and 2 each returned the same words as the current `cos` on the 1024
+benchmark arguments in `1e-6 to 1e-4`.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
+|--------|------|---------|--------|---------------|------------|
+| -4 to 4 | 70.1 | 7.6 | 7.6 | 7.6 | 9.2 |
+| 1e-6 to 1e-4 | 37.9 | 45.8 | 44.9 | 36.9 | 0.84 / 1.03 |
+| 10 to 30 | 452.9 | 458.4 | not measured | not measured | 0.99 |
+| 50 to 1000 | 459.0 | 463.9 | not measured | not measured | 0.99 |
+
+Target missed with the bit-identical step (two attempts, and the five further
+variants of entry 23); met with step 2.
