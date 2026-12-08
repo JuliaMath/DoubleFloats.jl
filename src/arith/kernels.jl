@@ -145,6 +145,16 @@ Muller, and Popescu (2017). The guarded caller handles range extremes.
     return hi, lo
 end
 
+# branch-free hot-path variant of `dvi_ddfp_dd`: the same operations in the
+# same order, so the words are the same wherever every intermediate is finite.
+@inline function div_pair_word_core(x::Tuple{T,T}, y::T) where {T<:IEEEFloat}
+    xhi, xlo = x
+    hi = xhi / y
+    uh, ul = two_prod_(hi, y)
+    lo = (((xhi - uh) - ul) + xlo) / y
+    return two_hilo_sum_(hi, lo)
+end
+
 # --- two pairs in, pair out ------------------------------------------------
 
 """
@@ -197,12 +207,63 @@ Muller and Rideau (2022), Theorem 2.7, bounds this schedule by `5u²`
 for `p ≥ 5`, normalized operands, rounding to nearest, correctly rounded
 FMA, and no intermediate overflow or underflow. The low-low product
 belongs to the distinct Algorithm 12.
+
+The two operands are treated differently, so the result can depend on
+their order. This is the product inside the elementary functions, which
+fix the order of each product they form, and it has the shortest chain of
+dependent operations: one product, one fused operation and one sum from
+the operands to the low word. The operator `*` uses
+[`mul_pair_sym_core`](@ref), whose result does not depend on the order.
 """
 @inline function mul_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
     xhi, xlo = x
     yhi, ylo = y
     hi, lo = two_prod_(xhi, yhi)
     return two_hilo_sum_(hi, lo + fma(xlo, yhi, xhi * ylo))
+end
+
+"""
+    mul_pair_sym_core(x, y)
+
+Algorithm 11 (see [`mul_pair_core`](@ref)) made symmetric, for the operator
+`*` and for every kernel that must return the operator's words. Form the
+exact high product; round one cross product and fuse the other with it, in
+both operand orders; add the mean of the two cross sums to the error of the
+high product; normalize with Fast2Sum.
+
+The two orders enter alike, so
+`mul_pair_sym_core(x, y) === mul_pair_sym_core(y, x)`, and negating an
+operand negates both cross sums, so it negates the result. (Taking the
+smaller of the two sums is symmetric in the operands but not under
+negation.)
+
+The mean of the two cross sums lies between them, rounding is monotonic,
+and the final sum is exact, so the result lies between the two results of
+Algorithm 11 and its error is at most the larger of theirs. The bound
+therefore holds as published: `5u²` under the conditions given for
+[`mul_pair_core`](@ref).
+
+Each cross product is used by a fused operation alone, so a compiler that
+contracts a product with a sum cannot change one, and a device returns the
+words the host returns. (Algorithm 10 is symmetric as written, but adds two
+plain products.) The mean is formed doubled, `2 lo + (c1 + c2)`, and halved
+last. Doubling and halving are exact, so this is `lo` plus the mean rounded
+once, and fusing the halving with the sum that follows it would not change
+a bit.
+
+The symmetry costs one product, one fused operation, two sums and a halving
+more than Algorithm 11, and two more operations in the chain from the
+operands to the low word. Inside a chain of products, as in a polynomial,
+that lengthens every step (4 to 9% of the time of the Double64 `exp` and
+`log` kernels), which is why those kernels use [`mul_pair_core`](@ref).
+"""
+@inline function mul_pair_sym_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
+    xhi, xlo = x
+    yhi, ylo = y
+    hi, lo = two_prod_(xhi, yhi)
+    c1 = fma(xlo, yhi, xhi * ylo)
+    c2 = fma(xhi, ylo, xlo * yhi)
+    return two_hilo_sum_(hi, ((lo + lo) + (c1 + c2)) * T(0.5))
 end
 
 """

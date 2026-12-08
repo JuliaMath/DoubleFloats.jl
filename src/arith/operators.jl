@@ -41,23 +41,25 @@ end
 # --- one word and one pair ---------------------------------------------------
 #
 # The kernels for a word and a pair are shorter than those for two pairs.
-# Each is run bare, and unless its result is an ordinary number (finite and
-# not zero) the total form for two pairs is taken, with a zero low word for
-# the word. That gives these operations the whole range: infinities, NaN,
-# overflow, the sign of a zero result. Division also takes the total form
-# where its numerator is so large or so small that the bare kernel would
-# overflow or lose precision.
+# Each is run bare and without a branch, and unless its result is an
+# ordinary number (finite and not zero) the cold exit for two pairs is
+# taken (totals.jl), with a zero low word for the word. That gives these
+# operations the whole range: infinities, NaN, overflow, the sign of a zero
+# result. Division also takes the exit where its numerator is so small that
+# the bare kernel would lose precision, or so large that the total form
+# scales it. The operand order of each kernel is
+# that of the checked kernel of the same name in kernels.jl, so ordinary
+# results have the same words.
 
 @inline _pair(::Type{T}, z::Tuple{T,T}) where {T<:IEEEFloat} = unsafe_double(T, z[1], z[2])
-@inline _midrange(h::T) where {T<:IEEEFloat} = (abs(h) >= _small(T)) & (abs(h) < _big(T))
 
 @inline function add_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = add_fpdd_dd(x, (y.hi, y.lo))
-    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x, zero(T), y.hi, y.lo))
+    z = two_sum3_(x, y.hi, y.lo)
+    return _pair(T, _ordinary(z[1]) ? z : _add_rare_word(x, zero(T), y.hi, y.lo))
 end
 @inline function sub_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = sub_fpdd_dd(x, (y.hi, y.lo))
-    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x, zero(T), -y.hi, -y.lo))
+    z = two_diff3_(x, y.hi, y.lo)
+    return _pair(T, _ordinary(z[1]) ? z : _add_rare_word(x, zero(T), -y.hi, -y.lo))
 end
 # A word times a pair, and a word over a pair, use the forms for two pairs.
 # These forms preserve normalization and the low word near the top of the range.
@@ -65,20 +67,20 @@ end
 @inline dvi_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = _pair(T, div_g(x, zero(T), y.hi, y.lo))
 
 @inline function add_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = add_ddfp_dd((x.hi, x.lo), y)
-    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x.hi, x.lo, y, zero(T)))
+    z = two_sum3_(x.hi, y, x.lo)
+    return _pair(T, _ordinary(z[1]) ? z : _add_rare_word(x.hi, x.lo, y, zero(T)))
 end
 @inline function sub_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = sub_ddfp_dd((x.hi, x.lo), y)
-    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x.hi, x.lo, -y, zero(T)))
+    z = two_sum3_(x.hi, x.lo, -y)
+    return _pair(T, _ordinary(z[1]) ? z : _add_rare_word(x.hi, x.lo, -y, zero(T)))
 end
 @inline function mul_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = mul_ddfp_dd((x.hi, x.lo), y)
-    return _pair(T, _ordinary(z[1]) ? z : _mul_slow(x.hi, x.lo, y, zero(T)))
+    z = mul_pair_word_core((x.hi, x.lo), y)
+    return _pair(T, _ordinary_bits(z[1]) ? z : _mul_rare_word(x.hi, x.lo, y, zero(T)))
 end
 @inline function dvi_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = dvi_ddfp_dd((x.hi, x.lo), y)
-    return _pair(T, _ordinary(z[1]) & _midrange(x.hi) ? z : _div_slow(x.hi, x.lo, y, zero(T)))
+    z = div_pair_word_core((x.hi, x.lo), y)
+    return _pair(T, (_ordinary_bits(z[1]) & _midrange_bits(x.hi)) ? z : _div_rare_word(x.hi, x.lo, y))
 end
 
 # --- two DoubleFloats in ---------------------------------------------------
@@ -103,10 +105,6 @@ Base.:(/)(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double
     unsafe_double(T, add_g(x.hi, x.lo, -y.hi, -y.lo)...)
 @inline mul_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
     unsafe_double(T, mul_g(x.hi, x.lo, y.hi, y.lo)...)
-@inline function mul_dbdb_db(x::Double64, y::Double64)
-    a, b = _ordered_mul_words(x, y)
-    return unsafe_double(Float64, mul_g(a..., b...)...)
-end
 @inline dvi_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
     unsafe_double(T, div_g(x.hi, x.lo, y.hi, y.lo)...)
 
@@ -162,21 +160,23 @@ Base.abs2(x::DoubleFloat{T}) where {T<:IEEEFloat} = square(x)
 Base.sqrt(x::DoubleFloat{T}) where {T<:IEEEFloat} = sqrt_db_db(x)
 Base.cbrt(x::DoubleFloat{T}) where {T<:IEEEFloat} = cbrt_db_db(x)
 
-(Base.:(+))(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = add_fpdb_db(x, y)
-(Base.:(+))(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = add_dbfp_db(x, y)
-(Base.:(+))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = add_dbdb_db(x, y)
+# Inlined by annotation: without it the bodies of `*` and `/` are over the
+# compiler's inlining budget and every call returns its result through memory.
+@inline (Base.:(+))(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = add_fpdb_db(x, y)
+@inline (Base.:(+))(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = add_dbfp_db(x, y)
+@inline (Base.:(+))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = add_dbdb_db(x, y)
 
-(Base.:(-))(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = sub_fpdb_db(x, y)
-(Base.:(-))(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = sub_dbfp_db(x, y)
-(Base.:(-))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = sub_dbdb_db(x, y)
+@inline (Base.:(-))(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = sub_fpdb_db(x, y)
+@inline (Base.:(-))(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = sub_dbfp_db(x, y)
+@inline (Base.:(-))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = sub_dbdb_db(x, y)
 
-(Base.:(*))(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = mul_fpdb_db(x, y)
-(Base.:(*))(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = mul_dbfp_db(x, y)
-(Base.:(*))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = mul_dbdb_db(x, y)
+@inline (Base.:(*))(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = mul_fpdb_db(x, y)
+@inline (Base.:(*))(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = mul_dbfp_db(x, y)
+@inline (Base.:(*))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = mul_dbdb_db(x, y)
 
-(Base.:(/))(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = dvi_fpdb_db(x, y)
-(Base.:(/))(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = dvi_dbfp_db(x, y)
-(Base.:(/))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = dvi_dbdb_db(x, y)
+@inline (Base.:(/))(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = dvi_fpdb_db(x, y)
+@inline (Base.:(/))(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = dvi_dbfp_db(x, y)
+@inline (Base.:(/))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = dvi_dbdb_db(x, y)
 
 # Also provide arithmetic to add two floating point numbers in a higher precision
 # without first converting them
@@ -359,7 +359,28 @@ end
                           (bits < reinterpret(_uinttype(F), F(Inf))))
 end
 
+# An exactly known Float64 value to its nearest Double32 pair, both words
+# rounded exactly. For a value that is the mathematical result: the
+# reciprocal below, quotients and remainders (contract/divrem.jl).
+# `Double32(::Float64)` is the general constructor and costs about 4 ns; the
+# plain split of elementary/double32.jl does not round the low word exactly.
+@inline _pair32(v::Float64) =
+    (h = Float32(v); _nearest_pair(Float32, h, Float32(v - Float64(h))))
+
+# The pair value as one Float64, for the reciprocal: exact, with a high word
+# of 2^-70 to 2^70 in magnitude and a low word that is zero or normal. The
+# reciprocal is then within 2^-70 to 2^70 too, and the low word of its pair,
+# at least 2^-53 of it when not zero, is normal: nothing on this route is
+# subnormal, on a processor that flushes such numbers as well.
+@inline function _inv_float64(x::Double32)
+    h, l = HILO(x)
+    if (Float32(0x1p-70) <= abs(h) <= Float32(0x1p70)) & _normal_or_zero(l)
+        return _exact_float64_pair(Float64(h), Float64(l))
+    end
+    return nothing
+end
+
 @inline function Base.inv(x::Double32)
-    a = _bounded_float64(x)
-    return a === nothing ? inv_db_db(x) : Double32(inv(a))
+    a = _inv_float64(x)
+    return a === nothing ? inv_db_db(x) : _pair32(inv(a))
 end

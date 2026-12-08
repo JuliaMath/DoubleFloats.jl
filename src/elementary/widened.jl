@@ -7,6 +7,8 @@ struct _WidenedScalar{F}
 end
 
 @inline (k::_WidenedScalar)(x::T) where {T<:DoubleFloat} = T(k.operation(Double64(x)))
+# Double32 widens and narrows by the shorter forms of double32.jl.
+@inline (k::_WidenedScalar)(x::Double32) = _double32_widened(k.operation, x)
 
 @inline _widened_scalar_routes(f) = (
     _host_elementary_route("Double64 evaluation and narrowing", Returns(true), _WidenedScalar(f),

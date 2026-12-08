@@ -36,10 +36,10 @@ stored as a single DoubleFloat can still round.
 
 A zero low word describes the input pair. The output can still need a
 low word, as happens when taking the [reciprocal](glossary.md#glossary-reciprocal) of `Double64(3.0)`.
-Finite `Double64` multiplication orders operands by magnitude before it
-rounds the cross products. This preserves the result words when callers
-swap operands. Batch kernels that mirror those products use the same
-ordering.
+Multiplication forms the cross term with the fused operation in both
+operand orders and takes the mean of the two. This preserves the result
+words when callers swap or negate operands, with no ordering step. Batch
+kernels that mirror those products call the same kernel.
 
 ## Scalar functions
 

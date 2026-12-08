@@ -123,6 +123,20 @@ end
     return s, c
 end
 
+# The table entries and the Taylor values are finite and at most one in
+# magnitude, so the guards of the scalar operators cannot fail here, and the
+# bare kernels of arith/batchops.jl return the same words.
+@inline function sincos_circle(x::Double64)
+    idx = index_npio32(x)
+    rest = x - npio32[idx]
+    sin_part = sin_npio32[idx]
+    cos_part = cos_npio32[idx]
+    sin_rest, cos_rest = sincos_taylor(rest)
+    s = _batch_add(_batch_mul(sin_part, cos_rest), _batch_mul(cos_part, sin_rest))
+    c = _batch_sub(_batch_mul(cos_part, cos_rest), _batch_mul(sin_part, sin_rest))
+    return s, c
+end
+
 @inline function tan_circle(x::DoubleFloat{T}) where {T<:IEEEFloat}
     idx = index_npio32(x)
     pipart = npio32[idx]
@@ -377,6 +391,11 @@ end
     t = s / c
     return signbit(x) ? -t : t
 end
+
+# The route admits the quotient only for |c| >= 0.1 and |s| above the root
+# limit, so it is an ordinary number and needs no guard.
+@inline _tan_circular_ratio(x::Double64, s, c) =
+    (t = _batch_div(s, c); signbit(x) ? -t : t)
 
 @inline _tan_circular(x) = _tan_circular_ratio(x, sincos_kernel(abs(x))...)
 @inline _cot_pole_admits(x) = isfinite(x) && _cot_pole_admits(x, tan(x))

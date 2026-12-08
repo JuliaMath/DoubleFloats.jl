@@ -16,26 +16,9 @@ end
 # wrappers. Their callers bound all operands and keep divisors away from zero.
 @inline _batch_add(x, y) = unsafe_double(Float64, add_pair_core(HILO(x), HILO(y))...)
 @inline _batch_sub(x, y) = unsafe_double(Float64, sub_pair_core(HILO(x), HILO(y))...)
-@inline function _ordered_mul_words(x::Double64, y::Double64)
-    # Algorithm 11 rounds one cross product first. Order by magnitude so
-    # swapping operands or changing their signs uses the same schedule.
-    xh, xl = HILO(x)
-    yh, yl = HILO(y)
-    ax, ay = abs(xh), abs(yh)
-    swap = ay < ax
-    if ay == ax
-        xlo = ifelse(signbit(xh), -xl, xl)
-        ylo = ifelse(signbit(yh), -yl, yl)
-        swap = ylo < xlo
-    end
-    swap &= isfinite(ax)
-    return (
-        (ifelse(swap, yh, xh), ifelse(swap, yl, xl)),
-        (ifelse(swap, xh, yh), ifelse(swap, xl, yl)),
-    )
-end
-
-@inline _batch_mul(x, y) = unsafe_double(Float64, mul_pair_core(_ordered_mul_words(x, y)...)...)
+# The product the scalar `*` computes, without its guard: the symmetric
+# kernel, so the operands need no ordering.
+@inline _batch_mul(x, y) = unsafe_double(Float64, mul_pair_sym_core(HILO(x), HILO(y))...)
 @inline _batch_div(x, y) = unsafe_double(Float64, div_pair_core(HILO(x), HILO(y))...)
 @inline _batch_inv(x) = unsafe_double(Float64, unsafe_inv_core(HILO(x)...)...)
 @inline _batch_square(x) = unsafe_double(Float64, square_core(HILO(x))...)
@@ -56,17 +39,7 @@ end
     return unsafe_double(Float64, two_sum_(h, l + t)...)
 end
 
-# Called only for admitted operands. Keep the canonical order of Double64
-# multiplication when the magnitudes tie.
-@inline function _panel_product(ah::Float64, al::Float64, bh::Float64, bl::Float64)
-    ax, bx = abs(ah), abs(bh)
-    alo = ifelse(signbit(ah), -al, al)
-    blo = ifelse(signbit(bh), -bl, bl)
-    swap = (bx < ax) | ((bx == ax) & (blo < alo))
-    a = (ifelse(swap, bh, ah), ifelse(swap, bl, al))
-    b = (ifelse(swap, ah, bh), ifelse(swap, al, bl))
-    return mul_pair_core(a, b)
-end
-
-@inline _panel_product(ah::Float32, al::Float32, bh::Float32, bl::Float32) =
-    mul_pair_core((ah, al), (bh, bl))
+# Called only for admitted operands. The kernel of the scalar `*`, which is
+# symmetric in its operands, so a panel agrees with it without ordering.
+@inline _panel_product(ah::F, al::F, bh::F, bl::F) where {F<:Union{Float32,Float64}} =
+    mul_pair_sym_core((ah, al), (bh, bl))

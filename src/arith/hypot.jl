@@ -29,8 +29,8 @@ end
     r = _batch_div(small, large)
     r = _batch_mul(r, r)
     root = _batch_sqrt(_batch_add(one(Double64), r))
-    # Match the fixed product order in the scalar word kernel.
-    return unsafe_double(Float64, mul_pair_core(HILO(large), HILO(root))...)
+    # The product of the scalar word kernel, which is `mul_g`'s.
+    return unsafe_double(Float64, mul_pair_sym_core(HILO(large), HILO(root))...)
 end
 
 @inline _batch_hypot(x, y) = _batch_positive_hypot(_batch_abs(x), _batch_abs(y))

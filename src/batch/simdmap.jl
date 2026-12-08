@@ -185,7 +185,7 @@ end
     _BatchKernel(_floor_batch_range, _floor_batch)
 @inline _broadcast_kernel(::typeof(inv), ::Type{Double64}) = _BatchKernel(_ordinary_batch_pair, _batch_inv)
 @inline _broadcast_kernel(::typeof(inv), ::Type{Double32}) =
-    _BatchKernel(x -> _bounded_float64(x) !== nothing, _single_inv_batch)
+    _BatchKernel(x -> _inv_float64(x) !== nothing, _single_inv_batch)
 @inline function _single_inv_batch(x::Double32)
     result = inv(Float64(HI(x)) + Float64(LO(x)))
     h = Float32(result)

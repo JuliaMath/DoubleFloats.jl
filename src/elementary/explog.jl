@@ -880,7 +880,8 @@ routes(::typeof(expm1), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _Bat
 @inline function _batch_pow5(x, n)
     result = mul_pair_core((1.0, 0.0), HILO(x))
     x4 = square_core(square_core(HILO(x)))
-    return unsafe_double(Float64, mul_pair_core(result, x4)...)
+    # the scalar power multiplies with `mul_g`, the operator's kernel
+    return unsafe_double(Float64, mul_pair_sym_core(result, x4)...)
 end
 
 # Test the scalar exponent once. Varying integer exponents use scalar power.
@@ -890,7 +891,8 @@ end
 # 0.2*log(1.1) < y*log(x) < 0.9*log(1.5), with ample room for
 # two-limb corrections. The exponent cannot take the integer branch.
 @inline _batch_pow_range(x, y) = _batch_bounded(x, 1.1, 1.5) & _batch_bounded(y, 0.2, 0.9)
-@inline _batch_pow(x, y) = _batch_exp(unsafe_double(Float64, mul_pair_core(HILO(y), HILO(_batch_log_table(x)))...))
+# The scalar power forms `y * log(x)` with the operator, so its kernel is used here.
+@inline _batch_pow(x, y) = _batch_exp(unsafe_double(Float64, mul_pair_sym_core(HILO(y), HILO(_batch_log_table(x)))...))
 # On Julia 1.10 use scalar power to preserve the result's low word.
 @static if VERSION >= v"1.11"
     routes(::typeof(^), ::Type{Double64}, ::_BatchCall{Double64,Double64}) = _BatchKernel(_batch_pow_range, _batch_pow)

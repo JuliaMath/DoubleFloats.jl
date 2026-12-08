@@ -1,6 +1,6 @@
 # Performance fixes for operations slower in 2.0 than in 1.12
 
-This file lists every operation that `docs/reports/relspeedup2.md` shows more
+This file lists every operation that `docs/reports/relspeedup2.md`, as first run (commit `fdb00d94`; the report has since been regenerated on the fixed tree, with that run as its "before" columns), shows more
 than 5% slower in the 2.0 tree than in DoubleFloats 1.12.0 (Julia 1.12.7, one
 pinned core, minimum times), worst first. Each entry gives the cause, the fix,
 and what an implementer needs to write it. Code that more than one entry uses
@@ -21,6 +21,315 @@ Rules that every fix follows:
   `benchmark/studies/relspeedup.jl` loop and inputs, on the same machine as the
   report. "1.12" and "2.0 now" are the report's figures.
 
+## Implementation record (2026-12-08)
+
+Components A to K are in `src/`, with tests in `test/unit/guarded_kernels.jl`.
+The full test suite passes on Julia 1.12.7. Implementing them showed three
+places where this document was wrong; the components below are corrected,
+and the entries carry a note where their text no longer holds.
+
+1. **Product kernel (decision 3, component D).** Algorithm 10 fails the
+   package's contraction rule (`test/contraction.jl`, P-CONTRACT): its two
+   plain cross products feed one sum, which a device compiler may fuse, so a
+   device could return other words than the host. The kernel implemented is
+   Algorithm 11 in both operand orders with the mean of the two cross sums.
+   It is symmetric in the operands and under negation, every cross product
+   is used by a fused operation alone, and its result lies between the two
+   results of Algorithm 11, so the published `5u²` bound applies as it
+   stands and the open item "confirm the bound for Algorithm 10" is gone.
+   Largest error measured: 2.98 u² (Double64), 3.07 u² (Double32).
+   (Taking the smaller of the two cross sums was tried first; it is not
+   symmetric under negation, and `test/conformance/arith.jl` rejected it.)
+2. **Quotient without an upper bound on the numerator (entries 12, 13, 20,
+   21; components A, C, E, F).** The claim that the bare core returns the
+   total form's words for every numerator at or above `floatmax/8` is false
+   when a low word is near the subnormal range: the total form scales the
+   operands by 1/4, and that scaling then rounds. 9% of a directed test set
+   differed (for example `(-8.848e307, 0) / (-7, -8.4e-323)`), and so did
+   the Float16 quotients of the golden corpus. Implemented: the hot path
+   tests `_small ≤ |xh| < _big` with one unsigned compare, and the cold exit
+   returns the bare core's result for a larger numerator only where both low
+   words are zero or large enough for the scaling to be exact. 0 mismatches
+   on the directed set for all three word types.
+3. **`rem(x, y, RoundNearest)` (entry 5).** The kernel's remainder is
+   rounded to a pair, so subtracting `|y|` from it rounds twice; the sketch
+   in entry 5 gave a low word off by a few units for 3 to 5% of test pairs.
+   Implemented from two exact remainders of the kernel (truncating, and one
+   quotient further from zero), a pair comparison that decides every case
+   not next to a tie, and for those the remainder against `|y|/2`. Compared
+   with exact rational arithmetic: 0 mismatches of 66,625 (Double64 and
+   Double32) and 21,132 (Double16) pairs, ties and near-ties included.
+
+Smaller differences from the text below:
+
+- `_pair32` is in `src/arith/operators.jl`, because `inv` is called while
+  the package loads.
+- `_flushes_subnormals` on other architectures multiplies a value read from
+  a `Ref`, which is not folded at compilation. It was not run there.
+- `_add_rare` halves the operands into two values that also carry its
+  finiteness test, so that no product has a sum as its only use.
+- `_panel_product` (`src/arith/batchops.jl`) no longer orders its operands.
+- `rem(x, y, RoundDown)` and `rem(x, y, RoundUp)` forward to the kernel.
+- The `GPUDouble32` quotient and remainder, first left on the limb kernel,
+  now run the generic kernel on their Float32 words (no Float64 tier; the
+  kernel's signatures take `Union{DoubleFloat,GPUDouble32}`). A device may
+  flush subnormal numbers, and the kernel's error-free transforms hold there
+  only if no nonzero intermediate is subnormal. Every intermediate is a
+  multiple of the last place of the last nonzero word of an operand, so the
+  remainder kernel runs where that word is at least `floatmin * 2^(p-1)` in
+  both operands (`_dr_flush_safe`, a test on the integer bits) and the limb
+  kernel takes the rest; the quotient tiers need no such test. Against the
+  exact integer division, 600,576 pairs in three modes: 0 mismatches of
+  9,609,216 comparisons with gradual underflow; with subnormals flushed, 0 of
+  5,356,784 on the pairs the kernel accepts, and on the others the new path
+  is never wrong where the limb kernel is right (the limb kernel itself is
+  not exact there, as before). All 78 `GPUDouble32` signatures of the
+  carrier survey compile without Float64. Times on the host, ns per call,
+  new against the limb kernel: `div` 1.10 against 59.8 (x 0.5 to 20), 3.52
+  against 127.9 (x 1e3 to 1e6), 37.5 against 256.0 (x 1e6 to 1e12), 25.5
+  against 143.7 (wide, signed); `mod` 17.3 against 60.9, 18.9 against 126.4,
+  63.5 against 242.3, 55.1 against 143.9.
+- The Float64 tier of the Double32 quotient and remainder (component H) had
+  turned 27 Double32 signatures of the CUDA compilation survey
+  (`test/gpu32/survey.jl`) from "native" to "uses Float64", which the survey
+  rejects. `ext/DoubleFloatsCUDAExt.jl` now overlays `_quotrem_fast` and
+  `_div_exact` for Double32 on the device with the carrier's kernel; both
+  are exact, so device and host words agree, and the 27 are native again.
+  Three entries fail the survey on the tree before this work as well and
+  are left: `inv(Double32)`, `hypot(Double32,Double32)` and
+  `abs(Complex{Double32})` use Float64 where `status.txt` says native.
+- **The remainder below 2^49, shortened (after the first regenerated
+  report).** `mod` was the one target of entries 1 to 10 not met (Double64
+  16.5 ns against 9.7 for 1.12.0; Double32 9.6 against 8.3), and `rem` was at
+  parity. Three causes, all in the one-pass tier of `_quotrem_fast_words`:
+  the residual carried seven exact words where four suffice; the public
+  `two_sum` and `_dr_pair` brought a test for non-finite sums and a tie
+  analysis that the tier does not need; and the result went through the
+  normalizing constructor although the tier had just proved it normalized.
+  Component H.1 now has the short residual (its high part is one `fma`,
+  proved exact on each call by `|d| <= bh`), one rounding test, and
+  `_dr_pack`. The earlier one-pass block, the multi-pass driver and the
+  integer division are the general route, out of line
+  (`_quotrem_general_words`). The Double32 Float64 form uses `two_sum_` and
+  calls `_bounded_remainder` only when the remainder's pair equals `|y|`.
+  The threshold has one name, `_dr_qmax(F) = 2^(p-4)`, and is unchanged: it
+  follows from the proof (the trial integer must be one word and within one
+  of the true quotient), and a failed test costs time only. No limit on the
+  divisor is needed. Against the exact integer division: 0 mismatches of
+  2,430,720 comparisons (three modes, quotient, remainder with and without
+  the quotient; near-integer quotients, exact multiples, both sides of the
+  threshold, sparse low words). Times, ns: Double64 `rem` 16.6 to 5.45, `mod`
+  16.5 to 5.71 (17.4 to 6.44 with random signs); Double32 `rem` 9.5 to 6.30,
+  `mod` 9.6 to 6.85. Above the threshold the remainder is as before within
+  4% (x 1e15 to 1e18: 48.6 to 50.3 ns, cause not found; tiny divisor 35.0 to
+  30.9; wide 86.9 to 84.3).
+- **The quotient above 2^49: second tier without its branch, and a third
+  tier (component H.1 and H.2).** After the first fixes `div`, `fld` and
+  `cld` were faster than 1.12.0 below 2^49 and slower above: 10.5 ns against
+  5.2 to 6.4 for quotients of 2^49 to 2^61, and 69 ns against 4.4 to 5.8 on
+  the wide row. Causes: (1) the second tier branched on whether the pair
+  quotient's high word is an integer, true for about half of 2^49 to 2^61
+  and so mispredicted; it also divided the high words a second time and went
+  through the guarded operator and the normalizing constructor; (2) a
+  quotient of 2^96 or more, 377 of the 1024 pairs of the wide row, had no
+  tier and ran the remainder kernel, several passes each; (3) a small
+  quotient close to an integer went straight to the remainder kernel.
+  Now: the second tier is branch-free and takes every quotient from 1 to
+  2^96; a third tier corrects the pair quotient once from its exact residual
+  and proves the nearest pair of the integer part for any larger quotient;
+  Double32 does both in Float64 from an exact two-word quotient. Everything
+  past the first tier is one function out of line, so the first tier keeps
+  its time (1.23 to 1.28 ns; a second call site made it 4.7). The
+  `GPUDouble32` carrier runs the generic tiers on Float32 words. Against the
+  exact integer division: prototype, 0 mismatches of 9,025,161 quotients;
+  source, 0 of 2,429,163 on the host and 0 of 1,784,196 on the carrier, half
+  of those with subnormals flushed. The directed operands are integer-pair
+  quotients up to 2^600 with small, large, zero and half-last-place low
+  words, the exact multiple, one step to either side and half a divisor
+  beyond; `test/unit/guarded_kernels.jl` has a testset of them. Of the
+  benchmark pairs, 4 of 1024 on the Double64 wide row and 20 to 29 of 1024
+  on the two larger Double32 rows still reach the exact residual. Times, ns
+  (`div` / `fld` / `cld`): Double64 x 1e15 to 1e18, 10.5 to 5.93 / 5.97 /
+  6.06; tiny divisor, 6.6 to 6.9 to 4.04 / 4.24 / 4.27; wide, 69 to 6.40 /
+  6.52 / 6.50. Double32 x 1e3 to 1e6, 3.5 to 3.7 to 2.94 / 3.04 / 3.11; wide,
+  20 to 3.90 / 4.04 / 4.06. The margin `eps3 = 2^(10-3p) zh` of the third
+  tier has an argument (component H.1) and these tests behind it, and no
+  written proof of the constant.
+- Full suite and both CUDA surveys were run on the final source: suite
+  passes; carrier 78 of 78 native; the Double32 survey has the same three
+  failures as before and no new one.
+- **`/`, `*`, `sqrt` and `inv` looked at again (after the fifth run).** Five
+  rows were below 1.12.0. One change was made, four were not.
+  - *Double32 `inv` outside 0.0625 to 32 (3.39 and 3.50 ns against 3.37):
+    changed, decision 4.* `Base.inv(::Double32)` and the batch kernel's
+    admission test use `_inv_float64`, which is `_bounded_float64` with
+    bounds of 2^-70 and 2^70; `_bounded_float64` keeps its bounds for
+    `hypot` and the mixed-type operations. The upper bound keeps the low
+    word of the reciprocal's pair normal, so nothing on the route is
+    subnormal. 2.88 and 2.89 ns (1.17×); the row inside the old window is
+    unchanged at 2.88. On 400,000 signed arguments over 1e-21 to 1e21:
+    results normalized, low words zero or normal, batch equal to scalar.
+    The golden corpus changes in the key `inv/Double32` and in no other.
+    On a CUDA device `inv(Double32)` already failed the compilation survey
+    for using Float64 (one of the three failures present before this work),
+    and still does.
+  - *Double64 `/` with a numerator below `_small` (13.9 ns against 9.5): not
+    changed.* 86 of the row's 1024 numerators are below the threshold and
+    each takes 144 ns; the others take 1.7 ns. Their low words are subnormal,
+    and the bare core runs on them before the test sends them to the total
+    form, so the processor's subnormal handling is paid twice (1.12.0: about
+    82 ns each). Testing the numerator's lower end before the core gives
+    7.35 ns for the row (1.29×) and the same words as `div_w` on 1,200,392
+    operand pairs for each of Float64, Float32 (flushed and not) and Float16,
+    but ordinary Double64 `/` goes from 1.56 to 1.63 ns. Four other
+    arrangements cost the ordinary path more (1.67 to 2.18 ns). Left as it
+    is: the ordinary path matters more than a numerator below 8e-292.
+  - *Double32 `/` with a numerator at or above `_big` (2.04 ns against
+    1.79): not changed.* The 0.36 ns over the ordinary path is the exit's
+    two tests of the low words, which the result needs (item 2 above). One
+    unsigned compare for each test gave 1.92 ns and moved ordinary Double64
+    `/` to 1.65 ns in the prototype.
+  - *Double32 `*` with an underflowing product (18.8 ns against 17.7): not
+    changed.* Of 1024 products 786 are zero (8.7 ns each; 1.12.0 9.0) and
+    238 subnormal (47.2; 1.12.0 46.3). Class by class the versions agree;
+    the remaining 1 ns is a branch between the two classes that the mix
+    makes unpredictable.
+  - *Double32 `sqrt` (1.16 to 1.20 ns against 1.06 to 1.08): not changed,
+    entry 32 stands.* One Float64 square root in place of the Float32 root
+    and division measured 1.095 ns bare, still behind 1.12.0, and 1.8 to
+    2.1 ns in each of four forms that also return zero, infinity and NaN
+    correctly. It would change 31% of the result words (worst error 0.27 of
+    a last place against 1.34) and end the agreement of the scalar function
+    with the batch kernel and the device.
+- `test/golden/corpus.toml` is regenerated. A copy of the tree before the
+  change, given the new product kernel alone, produced the same checksums
+  for all 481 keys, so the kernel is the only cause of the differences.
+- Found while testing, present before this work, and now fixed: with
+  subnormals flushed to zero, `add_g` and `add_w` differed in the last bit of
+  the high word for about 1 in 2,000 sums with high words near the bottom of
+  the range (neither was the more accurate: 111 against 90 closer to the
+  exact sum for Double64, 225 against 210 for Double32, both within 1.5
+  `floatmin`). The cause is the one step in which the two cores differ, the
+  sum of the high words: unordered in `add_pair_core`, ordered in `add_core`.
+  The two partial errors of the unordered sum can each be subnormal, and be
+  flushed, while their sum is not. That needs both high words below
+  `floatmin * 2^(2p+2)`, so `add_g` now tests its result against
+  `floatmin * 2^(2p+3)` (`_sum_floor`, with `_sum_ordinary_bits`; one integer
+  compare in place of the test for zero, so the hot path is no longer), and
+  below it `_add_rare` reads the control register: flushing, it returns
+  `add_w`'s words; otherwise the core's. For Float16 the floor is the least
+  positive number. 0 mismatches on 2,400,000 directed sums per word type
+  with subnormals flushed. `+` and `-` are unchanged in time (Double64 1.96
+  and 1.95 ns, Double32 1.89 and 1.93 ns; exact cancellation 2.00 and 1.94,
+  1.99 and 2.00), and sums with results below the floor measure as on 1.12
+  (19.2 against 20.4 ns, 16.6 against 16.6 ns: the processor's handling of
+  subnormal intermediates dominates both). The pair-with-word sums keep
+  their own cores and tests.
+
+- **The division kernel on a device (after `docs/benchtable.md` was first
+  written).** On an RTX 5090, seven of the fifteen `GPUDouble32` quotient
+  and remainder rows took 0.16 to 0.96 ns per element where the others took
+  0.010 to 0.016.
+  - *What was measured.* Each benchmark input was classed by the route it
+    takes, and each class timed alone on the device. The inlined tiers cost
+    0.009 to 0.016 ns per element; the one-pass general residual 0.04 to
+    0.06; the multi-pass driver `_dr_steps` 0.13 to 0.55; the limb kernel
+    1.05. A device runs its elements in groups of 32 that share control
+    flow, so a group costs what its slowest element costs: 9% of the
+    elements of the row "x 1e3 to 1e6" took `_dr_steps`, and the row took
+    0.26 ns, the time of that route. In the wide rows 16 of 1024 elements
+    took the limb kernel.
+  - *Cause 1: the public `two_sum`.* `_resid2`, `_resid4`, `_dr_pair` and
+    `_dr_steps` used it, and it tests every sum for a non-finite result:
+    about thirty data-dependent branches a pass. The kernel's guards already
+    exclude a non-finite sum (component H.1), so the sums are now
+    `two_sum_`. On the device `_dr_steps` went from 0.13 to 0.55 ns to 0.034
+    to 0.048, the one-pass residual to 0.021. On the host the large-quotient
+    remainders gained 6 to 25% (Double64 `rem`, wide, 71.9 to 60.5 ns; x 1e15
+    to 1e18, 50.3 to 47.0; Double32 `rem`, wide, 21.9 to 16.6, `mod` 33.0 to
+    25.8). An earlier trial that changed `_dr_pair` alone had slowed the
+    host; changing all four together does not.
+  - *Cause 2: the bound `qf < floatmax 2^-2p` on the quotient.* For Float32
+    words that is 2^80, and above it both `_quotrem_general_words` and
+    `_div_wide_words` sent the operands on toward the limb kernel. Nothing in
+    the kernel needs the bound: a trial quotient is at most `qf`, and its
+    product with the divisor is within a rounding of the running remainder.
+    Both tests are now `qf < Inf`; the bound on `|HI(x)|` stays. On the
+    device the 16 elements went from 1.05 ns to 0.014 (quotient, third tier)
+    and 0.05 (remainder). On the host Double32 `div`, `fld` and `cld` on the
+    wide row went from 3.91 to 4.05 ns to 3.23 to 3.38, now faster than
+    1.12.0.
+  - *Result.* The seven rows take 0.026 to 0.051 ns per element, 6 to 21
+    times less (`rem` wide 0.88 to 0.041, `mod` wide 0.96 to 0.051, `div`
+    wide 0.46 to 0.026, `rem` and `mod` for x 1e3 to 1e6 0.26 and 0.16 to
+    0.027). No result changes: both routes are exact.
+  - *Checks.* Against the exact integer division, three modes, quotient and
+    remainder: 0 mismatches of 896,190 for Double32 words and for the
+    carrier with quotients of 2^60 to 2^127, 0 of 375,390 for the carrier
+    over quotients up to 2^200 of range, 0 of 900,000 for Double64, 0 of
+    60,000 for Double64 with quotients of 2^880 to 2^1020, and 0 of
+    2,430,720 on the earlier set. On the device, `div`, `fld`, `cld`, `rem`
+    and `mod` of 392,289 pairs, as `GPUDouble32` and as `Double32`: every
+    word equal to the host's exact kernel. A testset for quotients beyond
+    `floatmax 2^-2p` was added to `test/unit/guarded_kernels.jl` (pair and
+    carrier, flushed and not). The suite passes; the carrier survey (78 of
+    78) and the full survey (201 and 3) are unchanged.
+  - *Not done.* A Float64 tier for the carrier on CUDA, as Double32 has on
+    the host, would shorten the remainder for large quotients further. The
+    carrier is documented and tested as using Float32 words and fixed-width
+    integers only, so it was left.
+
+Times of the implemented tree, nanoseconds per call:
+
+| Operation and inputs | 1.12 | 2.0 before | Implemented |
+|----------------------|------|------------|-------------|
+| Double64 `+`, 0.5 to 2 / exact cancellation | 2.24 / 2.24 | 2.12 / 7.00 | 2.02 / 2.10 |
+| Double64 `-`, 0.5 to 2 / exact cancellation | 2.21 / 2.21 | 2.16 / 7.08 | 1.97 / 2.08 |
+| Double64 `*`, 0.5 to 2 / wide / overflow / underflow | 1.61 / 1.60 / 6.54 / 1.60 | 2.34 / 2.31 / 7.76 / 12.01 | 1.04 / 1.04 / 1.67 / 1.24 |
+| Double64 `/`, 0.5 to 2 / wide / overflow / large numerator | 1.97 / 1.97 / 6.26 / 1.97 | 2.60 / 2.60 / 9.82 / 7.27 | 1.57 / 1.56 / 2.19 / 1.56 |
+| Double64 `x + 1.5`, `x - 1.5`, `x * 1.5`, `x / 1.5` | 1.92 / 1.92 / 1.51 / 2.06 | 2.34 / 2.34 / 4.42 / 3.15 | 1.77 / 1.77 / 0.67 / 1.72 |
+| Double64 `inv`, 0.1 to 2 / wide | 3.56 / 3.56 | 4.24 / 4.26 | 3.12 / 3.11 |
+| Double64 `hypot`, 0.5 to 2 / wide | 16.3 / 21.5 | 15.4 / 21.7 | 14.5 / 4.0 |
+| Double64 `tan`, 0.6 to 1.5 / -6.2 to 6.2 | 85.1 / 103.0 | 93.3 / 108.7 | 81.3 / 96.8 |
+| Double64 `asinh`, -5 to 5 / -64 to 64 | 74.9 / 75.1 | 79.8 / 81.1 | 63.1 / 66.3 |
+| Double64 `div`, `fld`, `cld`, x 0.5 to 20 | 3.4 to 5.5 | 47 to 51 | 1.28 / 1.42 / 1.42 |
+| Double64 `div`, `fld`, `cld`, x 1e15 to 1e18 | 6.4 / 5.2 / 5.2 | 1283 to 1387 | 5.93 / 5.97 / 6.06 |
+| Double64 `div`, `fld`, `cld`, wide, signed | 6.0 / 5.1 / 4.9 | 1519 to 1577 | 6.35 / 6.42 / 6.42 |
+| Double64 `rem`, `mod`, x 0.5 to 20 | 17.0 / 9.7 | 47 / 48 | 5.45 / 5.71 |
+| Double32 `+`, 0.5 to 2 / exact cancellation | 2.06 / 2.05 | 2.12 / 5.97 | 2.05 / 2.19 |
+| Double32 `-`, 0.5 to 2 / exact cancellation | 2.04 / 2.04 | 2.08 / 6.03 | 2.09 / 2.27 |
+| Double32 `*`, 0.5 to 2 / wide / overflow / underflow | 1.42 / 1.45 / 3.98 / 17.73 | 1.60 / 1.62 / 4.24 / 30.83 | 1.19 / 1.24 / 1.64 / 18.9 |
+| Double32 `/`, 0.5 to 2 / wide / overflow / large numerator | 1.79 / 1.79 / 2.65 / 1.79 | 2.38 / 2.38 / 5.94 / 5.71 | 1.69 / 1.69 / 2.02 / 1.70 |
+| Double32 `x + 1.5`, `x - 1.5`, `x * 1.5`, `x / 1.5` | 1.87 / 1.87 / 1.60 / 2.50 | 2.18 / 2.18 / 1.60 / 3.33 | 1.78 / 1.81 / 1.29 / 2.01 |
+| Double32 `inv`, 0.1 to 20 / 1e-20 to 1e-3 / 1e3 to 1e20 | 3.36 / 3.37 / 3.37 | 3.18 / 4.16 / 4.24 | 2.88 / 2.88 / 2.89 |
+| Double32 `hypot`, 0.5 to 2 / wide | 14.5 / 34.8 | 6.4 / 38.0 | 6.5 / 12.0 |
+| Double32 `log10`, 1e-30 to 0.05 / 50 to 1e30 | 34.9 / 35.0 | 43.5 / 43.7 | 35.6 / 36.0 |
+| Double32 `exp`, -87 to -65 / 81 to 88 | 37.9 / 37.9 | 46.1 / 31.0 | 23.2 / 23.0 |
+| Double32 `cos`, `sin`, 1e-6 to 1e-4 | 37.9 / 37.7 | 45.8 / 44.8 | 38.2 / 36.3 |
+| Double32 `log2`, 0.9 to 1.1 / 10 to 1e30 | 30.3 / 32.2 | 34.8 / 31.8 | 26.2 / 23.9 |
+| Double32 `log`, 0.9 to 1.1 / 10 to 1e30 | 32.3 / 35.0 | 34.5 / 31.7 | 26.1 / 24.1 |
+| Double32 `tan`, 0.6 to 1.5 | 89.5 | 100.5 | 86.1 |
+| Double32 `asinh`, -5 to 5 / 1e10 to 1e30 | 83.4 / 58.0 | 91.5 / 60.4 | 69.1 / 45.9 |
+| Double32 `div`, `fld`, `cld`, x 0.5 to 20 | 3.6 / 2.9 / 2.9 | 59 to 63 | 1.10 / 1.21 / 1.25 |
+| Double32 `div`, `fld`, `cld`, wide, signed | 4.6 / 3.5 / 3.6 | 141 to 146 | 3.23 / 3.38 / 3.35 |
+| Double32 `rem`, `mod`, x 0.5 to 20 | 10.0 / 8.3 | 60 / 64 | 6.30 / 6.85 |
+
+Every row is within 10% of 1.12.0 except Double32 `-` on exact cancellation
+(11% slower), Double32 `sqrt` (entry 32, unchanged), and the quotient for
+large quotients: Double64 `fld` and `cld` for x in 1e15 to 1e18 (15 to 17%
+slower), and the wide rows of Double64 (`div` 5% slower, `fld` and `cld` 27
+to 32% slower; the 1.12.0 time of these rows moved by up to 17% between
+runs). The wide rows of Double32 are faster than 1.12.0 since the seventh
+run. The quotient and remainder rows
+are from the fifth benchmark run, the Double32 `inv` row from the sixth and
+the two wide quotient rows from the seventh (`docs/btable.md` holds the
+seventh), the others from the runs made when they
+were implemented. The times in the entries
+and in "The merged form, verified and timed" are those of the prototypes,
+measured with Algorithm 10 as the product kernel and without the upper
+numerator bound; where they differ from this table, this table is what the
+source does.
+
 ## Decisions taken (2026-12-08)
 
 Three choices were left open while the entries were written. They are now
@@ -40,11 +349,20 @@ settled, and the entries are written for the settled form.
    17.5 ns) and on arguments of very different size more than twice as fast
    (21.9 to 8.2 ns). With the other components applied the slower case does
    not appear: the two rows measured 12.4 and 3.6 ns.
-3. **The product kernel is the symmetric one (component D; entry 11, Fix B),
-   for every word type.** It changes the last bits of products relative to 2.0 as it
-   stands and removes the operand ordering. Its measured maximum error was no
-   larger than the current kernel's; the published bound still has to be
-   confirmed before it is written into the source (entry 11).
+3. **The product kernel is a symmetric one, for every word type** (component
+   D). It changes the last bits of products relative to 2.0 as it stood and
+   removes the operand ordering. The decision named Algorithm 10 (entry 11,
+   Fix B); what is implemented is the symmetric form of Algorithm 11, chosen
+   when Algorithm 10 turned out to break the contraction rule (see
+   "Implementation record").
+4. **The Double32 reciprocal takes its Float64 route for high words of 2^-70
+   to 2^70 in magnitude** (entry 22, where it was left as an option), in
+   place of 0.0625 to 32. Taken later the same day. In the added range the
+   result is the nearest pair of the correctly rounded Float64 reciprocal,
+   which differs from the pair kernel's result in the last bits for about
+   half of the arguments (101,280 and 101,119 of 200,000 on 1e-20 to 1e-3
+   and 1e3 to 1e20) and is the more accurate: worst error 0.70 of a last
+   place against 1.34 to 1.40.
 
 **How decision 3 interacts with "bit-identical".** Every entry that compares a
 fix with "the current code" compares two forms built on the same product
@@ -131,7 +449,7 @@ verified and timed").
 | K | The far-magnitude exit of `hypot` | 35 |
 
 **Order of implementation.** D first (it changes product bits; regenerate
-pinned results once). Then A, B, C, E, F, G together: they are one change to
+pinned results once; done, `test/golden/corpus.toml`). Then A, B, C, E, F, G together: they are one change to
 `src/arith/totals.jl` and `src/arith/operators.jl`. Then H, I, J, K in any
 order; each is independent of the others, and I and J use A and D.
 
@@ -148,21 +466,23 @@ order; each is independent of the others, and I and J use A and D.
     return (b - one(b)) < (reinterpret(Unsigned, F(Inf)) - one(b))
 end
 
-# |xh| >= _small(F), false for NaN.
-@inline _above_small(xh::F) where {F<:IEEEFloat} = _magbits(xh) >= reinterpret(Unsigned, _small(F))
+# _small(F) <= |xh| < _big(F), false for NaN. One unsigned compare.
+@inline function _midrange_bits(xh::F) where {F<:IEEEFloat}
+    lo = reinterpret(Unsigned, _small(F))
+    return (_magbits(xh) - lo) < (reinterpret(Unsigned, _big(F)) - lo)
+end
 ```
 
 `_ordinary_bits(z)` selects exactly what `_ordinary(z)` selects: zero has
 magnitude bits 0 and wraps below the range, and infinity and every NaN have
-bits at or above those of `Inf`. `_above_small` differs from
-`abs(xh) >= _small(F)` only for a NaN, and every caller pairs it with
-`_ordinary_bits` of a result that is NaN in that case.
+bits at or above those of `Inf`. `_midrange_bits` is the numerator test of
+the quotient, both ends in one compare.
 
 Where it pays and where it does not, as measured:
 
 | Guard on | Integer test | Entry |
 |----------|--------------|-------|
-| quotient of two pairs, quotient by a word | large gain (2.19 to 1.66 ns, 1.98 to 1.53 ns) | 12, 20 |
+| quotient of two pairs, quotient by a word | large gain (Double32 pairs 2.19 to 1.69 ns, Double64 by a word 2.56 to 1.72 ns, both bounds kept) | 12, 20 |
 | product of two pairs, product by a word | gain once the operand ordering is gone | 11, 19 |
 | reciprocal | gain, and more as a test on the argument | 27 |
 | sum of two pairs, sum with a word | no measurable difference; `_ordinary` is kept | 14, 24 |
@@ -180,18 +500,17 @@ Where it pays and where it does not, as measured:
             Base.unsafe_convert(Ptr{UInt32}, r))
         return (r[] & 0x00008040) != 0          # FTZ (bit 15) or DAZ (bit 6)
     else
-        return iszero(reinterpret(Float32, 0x00800001) * _half_live())
+        return iszero(_FLUSH_PROBE[] * 0.5f0)    # read from memory: not folded
     end
 end
+const _FLUSH_PROBE = Ref(reinterpret(Float32, 0x00800001))
 
 # The operands for which the Float32 division needs the flush-mode form.
 @inline _flush_band(xh::Float32, yh::Float32) = (abs(xh) < Float32(0x1p-78)) & (abs(yh) < Float32(0x1p76))
 @inline _flush_band(xh::F, yh::F) where {F<:IEEEFloat} = false
 ```
 
-`_half_live()` stands for the existing non-foldable probe (keep the body of
-`_needs_flush_division` for that branch). `_needs_flush_division` itself
-stays as it is inside `div_w`, which devices use. Entry 12 explains why the
+`_needs_flush_division` stays as it is inside `div_w`, which devices use. Entry 12 explains why the
 register gives the same answer as the probe.
 
 ### C. Cold exits (`src/arith/totals.jl`)
@@ -209,12 +528,16 @@ operations, and calls the existing total form (`_add_slow`, `_mul_slow`,
     ldexp(one(F), exponent(floatmax(F))) * (1 + 8eps(F))
 
 # `z` is the result of `add_pair_core` on these operands; its high word is
-# zero, infinite or NaN.
+# zero, infinite or NaN, or nonzero below `_sum_floor` (see the
+# implementation record).
 @inline function _add_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
     h0 = xh + yh
     iszero(z[1]) && return (h0, z[2])
-    t = xh * F(0.5) + yh * F(0.5)
-    (isfinite(xh) & isfinite(yh) & (abs(t) >= _certain_overflow(F))) &&
+    isfinite(z[1]) && return _flushes_subnormals() ? _add_slow(xh, xl, yh, yl) : z
+    # Both halvings are exact. The halves also carry the finiteness test,
+    # so that no product has a sum as its only use (the contraction rule).
+    hx, hy = xh * F(0.5), yh * F(0.5)
+    (isfinite(hx) & isfinite(hy) & (abs(hx + hy) >= _certain_overflow(F))) &&
         return (copysign(F(Inf), h0), zero(F))
     return _add_slow(xh, xl, yh, yl)
 end
@@ -237,6 +560,23 @@ end
     return _div_slow(xh, xl, yh, yl)
 end
 
+# A low word that keeps every bit, and lets the core keep every bit, when
+# `div_w` scales the operands by 1/4: zero, or at least floatmin 2^k.
+@inline _scales_exactly(w::F, k::Int) where {F<:IEEEFloat} = iszero(w) | (abs(w) >= ldexp(floatmin(F), k))
+
+# `z` is the result of `div_pair_core`, and the numerator is outside
+# [_small, _big) or `z` is not ordinary. For a numerator at or above `_big`
+# the total form scales both operands by 1/4; its result is `z` provided no
+# scaled quantity falls among the subnormal numbers.
+@inline function _div_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    p = precision(F)
+    if _ordinary_bits(z[1]) & (_magbits(xh) >= reinterpret(Unsigned, _big(F))) &
+       _scales_exactly(xl, p + 3) & _scales_exactly(yl, 2p + 4)
+        return z
+    end
+    return _div_rare(xh, xl, yh, yl)
+end
+
 # The same exits for a pair with a word (component F). Out of line, and the
 # two-pair core is run here so that the exit sees the words the total form
 # would return.
@@ -245,7 +585,7 @@ end
 @noinline _mul_rare_word(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat} =
     _mul_rare(mul_pair_core((xh, xl), (yh, yl)), xh, xl, yh, yl)
 @noinline _div_rare_word(xh::F, xl::F, y::F) where {F<:IEEEFloat} =
-    _div_rare(xh, xl, y, zero(F))
+    _div_rare(div_pair_core((xh, xl), (y, zero(F))), xh, xl, y, zero(F))
 ```
 
 Rules that hold for all of them:
@@ -262,20 +602,51 @@ Rules that hold for all of them:
 - **The overflow exit is required with the zero exit, not an extra.** With the
   zero exit alone the overflow row of Double64 `+` rose from 7.1 to 10.8 ns
   (entry 14).
+- **Why the two thresholds of the large-numerator exit.** The high words and
+  the terms formed from them are far above the subnormal range. A low word
+  of the numerator enters one sum, whose result is a multiple of its last
+  place: `floatmin·2^(p+3)` keeps that at `16·floatmin` or more. A low word
+  of the divisor enters one fused product with the quotient, which is at
+  least 1/8 here; the result is a multiple of the product of their last
+  places, and `floatmin·2^(2p+4)` keeps that at `4·floatmin` or more. For
+  Float16 the thresholds are 1 and 4096, so large Float16 numerators take
+  the total form, as before.
 - The proofs that each exit returns the total form's words are in entry 11
   (product), entry 12 (quotient) and entry 14 (sum).
 
 ### D. The symmetric product kernel (`src/arith/kernels.jl`, decision 3)
 
 ```julia
-# Joldeş, Muller, Popescu (2017), Algorithm 10. Symmetric in x and y.
+# Joldeş, Muller, Popescu (2017), Algorithm 11 in both operand orders, with
+# the mean of the two cross sums. Symmetric in x and y and under negation.
 @inline function mul_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
     xhi, xlo = x
     yhi, ylo = y
     hi, lo = two_prod_(xhi, yhi)
-    return two_hilo_sum_(hi, lo + (xhi * ylo + xlo * yhi))
+    c1 = fma(xlo, yhi, xhi * ylo)
+    c2 = fma(xhi, ylo, xlo * yhi)
+    return two_hilo_sum_(hi, ((lo + lo) + (c1 + c2)) * T(0.5))
 end
 ```
+
+Why this form and not Algorithm 10:
+
+- **The contraction rule.** No product in a kernel may have a sum as its
+  only use, because a device compiler may fuse the two and change the
+  rounding. Algorithm 10 adds two plain cross products. Here each cross
+  product is used by an `fma` alone. The halving at the end is used by a sum
+  and a difference, and is exact, so fusing it would change nothing.
+- **Symmetry.** The two orders enter alike, so `x * y === y * x`. Negating
+  an operand negates both cross sums and therefore the result. Taking the
+  smaller of the two sums is symmetric in the operands but not under
+  negation.
+- **The bound.** The mean of the two cross sums lies between them, rounding
+  is monotonic and the final sum is exact, so the result lies between the
+  two results of Algorithm 11. Its error is at most the larger of theirs,
+  and the bound already cited in the source (`5u²`, Muller and Rideau 2022,
+  Theorem 2.7) applies unchanged.
+- The mean is formed doubled, `2·lo + (c1 + c2)`, and halved last. Doubling
+  and halving are exact, so this is `lo` plus the mean, rounded once.
 
 With it:
 
@@ -290,16 +661,16 @@ With it:
 @inline _batch_mul(x, y) = unsafe_double(Float64, mul_pair_core(HILO(x), HILO(y))...)
 ```
 
-`_ordered_mul_words` has no other use and is deleted. Entry 11 gives the
-measurements, what changes in results, and the bound that has to be confirmed
-before the source comment is rewritten.
+`_ordered_mul_words` has no other use and is deleted, and `_panel_product`
+in the same file drops its own ordering. Entry 11 gives the measurements of
+the ordering's cost; its text about Algorithm 10 describes the prototype.
 
 ### E. The guarded pair kernels (`src/arith/totals.jl`)
 
 ```julia
 @inline function add_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
     z = add_pair_core((xh, xl), (yh, yl))
-    return _ordinary(z[1]) ? z : _add_rare(z, xh, xl, yh, yl)
+    return _sum_ordinary_bits(z[1]) ? z : _add_rare(z, xh, xl, yh, yl)   # _sum_floor(F) <= |z.hi| < Inf
 end
 
 @inline function mul_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
@@ -309,9 +680,9 @@ end
 
 @inline function div_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
     z = div_pair_core((xh, xl), (yh, yl))
-    ok = _ordinary_bits(z[1]) & _above_small(xh)
+    ok = _ordinary_bits(z[1]) & _midrange_bits(xh)
     (ok && !(_flush_band(xh, yh) && _flushes_subnormals())) && return z
-    return _div_rare(xh, xl, yh, yl)
+    return _div_rare(z, xh, xl, yh, yl)
 end
 
 # Zero, subnormal, very large and non-finite heads: the guarded kernel, out
@@ -332,7 +703,10 @@ end
 
 Notes on the merged forms:
 
-- `div_g` has no upper bound on the numerator (entry 12).
+- `div_g` keeps both ends of the numerator range in its test, as one compare.
+  A numerator at or above `_big` returns the bare core's result from the
+  cold exit where that is safe (component C). Entry 12's "no upper bound"
+  was wrong for low words near the subnormal range.
 - `inv_g` tests the argument, not the result (entry 27). The out-of-line
   `_inv_rare` matters: with the guarded kernel written inline after the test,
   the compiler merged the two copies of the core and the gain was lost
@@ -381,7 +755,7 @@ end
 end
 @inline function dvi_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
     z = div_pair_word_core((x.hi, x.lo), y)
-    return _pair(T, (_ordinary_bits(z[1]) & _above_small(x.hi)) ? z : _div_rare_word(x.hi, x.lo, y))
+    return _pair(T, (_ordinary_bits(z[1]) & _midrange_bits(x.hi)) ? z : _div_rare_word(x.hi, x.lo, y))
 end
 ```
 
@@ -415,10 +789,10 @@ last fallback. Entry 1 describes the tiers.
 
 #### H.1 The residual kernel, generic in the word type
 
-The code below is the verified prototype. `two_sum` and `two_prod` are the
+The code below is the source. `two_sum_` (the branch-free sum) and `two_prod` are the
 package's error-free transforms (`two_prod` must use `fma`); the kernel is
 generic in the word type `F` and was tested for `Float64` and `Float32`. Keep
-`Float16` on the existing limb path. Names are suggestions.
+`Float16` on the existing limb path.
 
 ```julia
 @inline _dr_p(::Type{F}) where {F} = precision(F)
@@ -428,10 +802,10 @@ generic in the word type `F` and was tested for `Float64` and `Float32`. Keep
 # a fourth word would be needed. Ten error-free transforms, no branches.
 @inline function _resid2(a1::F, a2::F, bh::F, bl::F, q::F) where {F}
     p1, e1 = two_prod(q, bh); p2, e2 = two_prod(q, bl)
-    d, x1 = two_sum(a1, -p1)
-    m1, n1 = two_sum(a2, -e1); m2, n2 = two_sum(m1, -p2)
-    c, c1 = two_sum(n1, n2); c2, c3 = two_sum(c, -e2)
-    g, h = two_sum(d, m2); h2, w = two_sum(h, c2); g1, g2 = two_sum(g, h2)
+    d, x1 = two_sum_(a1, -p1)
+    m1, n1 = two_sum_(a2, -e1); m2, n2 = two_sum_(m1, -p2)
+    c, c1 = two_sum_(n1, n2); c2, c3 = two_sum_(c, -e2)
+    g, h = two_sum_(d, m2); h2, w = two_sum_(h, c2); g1, g2 = two_sum_(g, h2)
     return g1, g2, w, (x1 == 0) & (c1 == 0) & (c3 == 0)
 end
 
@@ -439,15 +813,15 @@ end
 # by four distillation passes over the seven terms and one renormalization.
 @inline function _resid4(a1::F, a2::F, a3::F, a4::F, bh::F, bl::F, q::F) where {F}
     p1, e1 = two_prod(q, bh); p2, e2 = two_prod(q, bl)
-    s, t1 = two_sum(a1, -p1); s, t2 = two_sum(s, a2); s, t3 = two_sum(s, -p2)
-    s, t4 = two_sum(s, -e1); s, t5 = two_sum(s, a3); s, t6 = two_sum(s, -e2); s, t7 = two_sum(s, a4)
-    r, u1 = two_sum(t1, t2); r, u2 = two_sum(r, t3); r, u3 = two_sum(r, t4)
-    r, u4 = two_sum(r, t5); r, u5 = two_sum(r, t6); r, u6 = two_sum(r, t7)
-    w, v1 = two_sum(u1, u2); w, v2 = two_sum(w, u3); w, v3 = two_sum(w, u4)
-    w, v4 = two_sum(w, u5); w, v5 = two_sum(w, u6)
-    z, y1 = two_sum(v1, v2); z, y2 = two_sum(z, v3); z, y3 = two_sum(z, v4); z, y4 = two_sum(z, v5)
-    w, z = two_sum(w, z); r, w = two_sum(r, w); s, r = two_sum(s, r)
-    r, w = two_sum(r, w); w, z = two_sum(w, z)
+    s, t1 = two_sum_(a1, -p1); s, t2 = two_sum_(s, a2); s, t3 = two_sum_(s, -p2)
+    s, t4 = two_sum_(s, -e1); s, t5 = two_sum_(s, a3); s, t6 = two_sum_(s, -e2); s, t7 = two_sum_(s, a4)
+    r, u1 = two_sum_(t1, t2); r, u2 = two_sum_(r, t3); r, u3 = two_sum_(r, t4)
+    r, u4 = two_sum_(r, t5); r, u5 = two_sum_(r, t6); r, u6 = two_sum_(r, t7)
+    w, v1 = two_sum_(u1, u2); w, v2 = two_sum_(w, u3); w, v3 = two_sum_(w, u4)
+    w, v4 = two_sum_(w, u5); w, v5 = two_sum_(w, u6)
+    z, y1 = two_sum_(v1, v2); z, y2 = two_sum_(z, v3); z, y3 = two_sum_(z, v4); z, y4 = two_sum_(z, v5)
+    w, z = two_sum_(w, z); r, w = two_sum_(r, w); s, r = two_sum_(s, r)
+    r, w = two_sum_(r, w); w, z = two_sum_(w, z)
     return s, r, w, z, (y1 == 0) & (y2 == 0) & (y3 == 0) & (y4 == 0)
 end
 
@@ -456,7 +830,7 @@ end
 # relative error below 2^(13 - p). `ok` is false where either rounding is not
 # certain. `t` has the sign of the part of the sum that `lo` dropped.
 @inline function _dr_pair(g1::F, g2::F, g3::F, g4::F, exact4::Bool) where {F}
-    lo, e = two_sum(g2, g3)
+    lo, e = two_sum_(g2, g3)
     t = e + g4
     exact = (e == 0) & (g4 == 0) | exact4 & ((e == 0) | (g4 == 0))
     tb = t * (1 + _dr_two(F, 13 - _dr_p(F)))
@@ -537,12 +911,12 @@ The multi-step driver, for magnitudes `a = (ah, al)` and `b = (bh, bl)`:
     end
     wantq || return (zero(F), zero(F), rh, rl, true)
     n == 0 && return (q, zero(F), rh, rl, true)
-    s, t = two_sum(Q1, n >= 2 ? Q2 : q)  # the quotient is the sum of the trial integers
+    s, t = two_sum_(Q1, n >= 2 ? Q2 : q)  # the quotient is the sum of the trial integers
     n == 1 && return (s, t, rh, rl, true)
-    t, u = two_sum(t, n >= 3 ? Q3 : q)
+    t, u = two_sum_(t, n >= 3 ? Q3 : q)
     n >= 4 && (QR += q)
     tail = n == 3 ? q : n >= 4 ? QR : zero(F)
-    s, t = two_sum(s, t); t, u = two_sum(t, u); s, t = two_sum(s, t)
+    s, t = two_sum_(s, t); t, u = two_sum_(t, u); s, t = two_sum_(s, t)
     qh, ql, ok3, _ = _dr_pair(s, t, u, tail, n <= 3)
     return (qh, ql, rh, rl, ok3)
 end
@@ -554,8 +928,14 @@ Points an implementer must keep:
   integer: the product is a multiple of the smallest subnormal, so its rounding
   error is representable. No underflow guard is needed on the products.
 - **All sums are error-free**, so a certificate is the only thing that can
-  fail. The guard `|HI(x)| ≤ floatmax·2^-2p` and `qf < floatmax·2^-2p` keeps every
-  intermediate finite.
+  fail. The guard `|HI(x)| ≤ floatmax·2^-2p` and a finite `qf` keep every
+  intermediate finite: a trial quotient is at most `qf`, its product with the
+  divisor is within a rounding of the running remainder, and that never
+  exceeds `|x|`. So the sums are `two_sum_`, without the public `two_sum`'s
+  test for a non-finite sum (about thirty tests a pass), and the quotient has
+  no bound below infinity. With Float32 words `floatmax·2^-2p` is 2^80, and
+  the earlier bound `qf < floatmax·2^-2p` sent every larger quotient to the
+  limb kernel.
 - **Non-final passes underestimate** (`shrink`), so the running remainder stays
   nonnegative and the quotient is a sum of positive integers.
 - **The running remainder needs up to four words.** It is a multiple of the last
@@ -571,59 +951,152 @@ Points an implementer must keep:
 
 The entry point for the quotient alone, which `cld`, `fld` and `div` use:
 
+Three tiers, each returning only what it can prove, then the exact residual
+(`_div_resid`). The second and third were added on 2026-12-08; entry 1
+describes the first and the earlier form of the second.
+
+- **First tier, `_div_exact`, inlined.** One division of the high words
+  settles the integer part for a quotient below `_dr_qmax` that is not close
+  to an integer.
+- **Second tier, in `_div_wide`.** The pair quotient `z`, within
+  `2^(8-2p) zh` of the exact quotient, for `qf < 2^(2p-10)`. Its integer part
+  is taken without a branch on whether `zh` is an integer: for quotients of
+  2^49 to 2^61 it is one about half the time, and that branch was
+  mispredicted. The first division is passed in (`qf`), so the pair quotient
+  costs one more division, and it is the core's formula written out, with no
+  guarded operator in front.
+- **Third tier, same function, for `qf >= _dr_qmax`.**
+  `delta = (a - z b) / bh` from the residual of the pair quotient, so that
+  `Q = zh + zl + delta` within `eps3 = 2^(10-3p) zh`. The identity
+  `Q = z + (a - z b) / b` is exact. The residual is a sum of eight terms: the
+  five large ones are added without error, and the three small ones, the
+  division by `bh` alone and the rounded tail cost less than `2^(6-3p) zh`.
+  `zh` is an integer here. With `l1 + l2 = zl + delta` exactly:
+  `|l1| < 2^(p-2)` gives the low word `floor(l1)` unless `l1 + l2` is within
+  `eps3` of an integer; `|l1| >= 2^(p+2)` gives the low word `l1` unless `l2`,
+  widened by `1 + eps3`, could change its rounding (taking the integer part
+  and a directed step move the quotient by at most 1); `zh` is the high word
+  if the low part, widened the same way, leaves it in place. Between the two
+  ranges of `l1` (four binades of the quotient), and wherever a test fails,
+  the exact residual decides.
+
+`_div_exact` must stay small and inlined, with exactly one call out of line
+behind it. With the second tier inlined, or with a second out-of-line call
+site, the first tier took 4.7 ns in place of 1.3. No special-value test is
+needed in front. A NaN, a zero `x`, or a zero or infinite `y` makes `qf`
+zero, infinite or NaN; each fails every tier and reaches `_quotrem` through
+`_quotrem_fast`. The lower bound on `|x|` in the third tier keeps what
+underflow, or a device that flushes subnormal numbers, can remove from the
+residual far below `eps3`, so the tier needs no `_dr_flush_safe` test.
+
 ```julia
 @noinline _div_resid(x, y, mode) = first(_quotrem_fast(x, y, mode, true))
 
-@noinline function _div_wide(x::DoubleFloat{F}, y::DoubleFloat{F}, mode, qneg, up) where {F}
-    z = abs(x / y)
-    zh, zl = HILO(z)
-    fh = floor(zh)
-    d = zh * _dr_two(F, 8 - 2 * _dr_p(F))
-    T = DoubleFloat{F}
-    if fh == zh                          # the high word is an integer
-        fl = floor(zl); frac = zl - fl
-        if (frac > d) & (1 - frac > d)
-            h, l = two_sum(fh, fl + up)
-            return T(qneg ? -h : h, (qneg ? -l : l) + zero(F))
-        end
-    else
-        frac = (zh - fh) + zl
-        d += _dr_two(F, 2 - _dr_p(F))
-        if (frac > d) & (1 - frac > d)
-            h = fh + up
-            return T(qneg ? -h : h, zero(F))
-        end
-    end
-    return _div_resid(x, y, mode)
-end
-
-@inline function _div_exact(x::DoubleFloat{F}, y::DoubleFloat{F}, mode) where {F}
+@inline function _div_exact(x::T, y::T, mode) where {T<:_DivremPair}
+    F = _dr_word(T)
     xh, yh = HI(x), HI(y)
     qf = abs(xh) / abs(yh)
     qneg = signbit(xh) != signbit(yh)
     up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
     q = floor(qf); frac = qf - q; d = qf * _dr_two(F, 3 - _dr_p(F))
-    lim = _dr_two(F, _dr_p(F) - 4)
-    if (qf < lim) & (frac > d) & (1 - frac > d)
+    if (qf < _dr_qmax(F)) & (frac > d) & (1 - frac > d)
         q += up
-        return DoubleFloat{F}(qneg ? -q : q, zero(F))
+        return _dr_pack(T, qneg ? -q : q, zero(F))
     end
-    (qf >= lim) & (qf < _dr_two(F, 2 * _dr_p(F) - 10)) && return _div_wide(x, y, mode, qneg, up)
+    return _div_wide(x, y, mode, qf)
+end
+
+@noinline _div_wide(x::T, y::T, mode, qf) where {T<:_DivremPair} = _div_wide_words(x, y, mode, qf)
+
+# `qf` is the quotient of the high-word magnitudes, from the caller.
+@inline function _div_wide_words(x::T, y::T, mode, qf) where {T<:_DivremPair}
+    F = _dr_word(T); p = _dr_p(F)
+    xh, xl = HILO(x); yh, yl = HILO(y)
+    qneg = signbit(xh) != signbit(yh)
+    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    big = floatmax(F) * _dr_two(F, -2p)
+    ah, al = signbit(xh) ? (-xh, -xl) : (xh, xl)
+    bh, bl = signbit(yh) ? (-yh, -yl) : (yh, yl)
+    ((qf >= 1) & (qf < big) & (ah <= big)) || return _div_resid(x, y, mode)
+    p1 = qf * bh; e1 = fma(qf, bh, -p1)                # `div_pair_core`, its first division given
+    zh, zl = two_hilo_sum_(qf, fma(-qf, bl, ((ah - p1) - e1) + al) / bh)
+    if qf < _dr_two(F, 2p - 10)
+        fh = floor(zh); int = fh == zh
+        fl = ifelse(int, floor(zl), zero(F))
+        frac = ifelse(int, zl - fl, (zh - fh) + zl)
+        d = zh * _dr_two(F, 8 - 2p) + ifelse(int, zero(F), _dr_two(F, 2 - p))
+        if (frac > d) & (1 - frac > d)
+            h, l = two_sum_(fh, fl + up)
+            return _dr_pack(T, qneg ? -h : h, (qneg ? -l : l) + zero(F))
+        end
+    end
+    ((qf >= _dr_qmax(F)) & (ah >= floatmin(F) * _dr_two(F, 3p + 8))) || return _div_resid(x, y, mode)
+    p1 = zh * bh; e1 = fma(zh, bh, -p1)
+    p2 = zh * bl; e2 = fma(zh, bl, -p2)
+    p3 = zl * bh; e3 = fma(zl, bh, -p3)
+    s, t1 = two_sum_(ah - p1, al); s, t2 = two_sum_(s, -e1); s, t3 = two_sum_(s, -p2); s, t4 = two_sum_(s, -p3)
+    dl = (s + ((((t1 + t2) + (t3 + t4)) - (e2 + e3)) - zl * bl)) / bh
+    l1, l2 = two_sum_(zl, dl)
+    eps3 = zh * _dr_two(F, 10 - 3p)
+    c = 1 + 4eps(F)
+    m = (abs(l1) + 2 + eps3) * c
+    okhi = (zh >= _dr_two(F, p)) & (zh + m == zh) & (zh - m == zh)
+    a1 = abs(l1)
+    if a1 < _dr_two(F, p - 2)
+        fl = floor(l1); frac = (l1 - fl) + l2
+        dA = eps3 + _dr_two(F, 2 - p)
+        if okhi & (frac > dA) & (1 - frac > dA)
+            lo = fl + up
+            return _dr_pack(T, qneg ? -zh : zh, (qneg ? -lo : lo) + zero(F))
+        end
+    elseif a1 >= _dr_two(F, p + 2)
+        m2 = (abs(l2) + 1 + eps3) * c
+        if okhi & (l1 + m2 == l1) & (l1 - m2 == l1)
+            return _dr_pack(T, qneg ? -zh : zh, (qneg ? -l1 : l1) + zero(F))
+        end
+    end
     return _div_resid(x, y, mode)
 end
 ```
 
-`_div_exact` must stay small and inlined, and `_div_wide` and `_div_resid` must
-stay out of line: inlining `_div_wide` took the tier 1 time from 1.3 ns to
-4.7 ns. No special-value test is needed in front. A NaN, a zero `x`, or a zero or
-infinite `y` makes `qf` zero, infinite or NaN; each fails the tier 1 and tier 2
-tests and reaches `_quotrem` through `_quotrem_fast`.
-
 The remainder, with the quotient on request (entry 4 explains the directed
-modes and the details):
+modes and the details). `_quotrem_fast_words` is the inlined part and is the
+whole computation for a quotient below `_dr_qmax`. Its residual is shorter
+than `_resid2`, which the general route keeps:
+
+- `d = ah - q bh` is one `fma`. For `q = 0` it is `ah`. Otherwise `ah >= bh`,
+  the exact value is a multiple of the last place of `bh`, and it is
+  representable when its magnitude is below `2^p` of that place. Rounding is
+  monotone, so a returned `|d| <= bh` proves it; the test runs on every call.
+  With the truncated trial quotient the exact value lies in `(-bh/16, bh)`,
+  so the test can fail only for a directed quotient taken one too high.
+- `al - q bl` is `t + te - e`: `t, te` from one `two_sum_` with `RN(q bl)`,
+  and `e` the error of that product, exact because `q` is an integer.
+- The pair is `rh = RN(d + t)`, `rl = RN(g + w)`, with `g` the error of `rh`
+  and `w = te - e`. It is accepted when `w` is exact (`we == 0`) and the
+  neighbour of `rl` away from zero leaves `rh` in place. A tie, or an inexact
+  `w`, goes to the general route.
+- The directed quotient one above the truncated one needs `|x| >= |y|`
+  (`qf >= 1`): below it `ah` can have bits under the last place of `bh`.
+- No overflow guard: `q bh` is within a factor of two of `ah`, and the `fma`
+  rounds only the difference.
+- The sums are `two_sum_`, the branch-free form. The public `two_sum` tests
+  for a non-finite sum, which cost about 2 ns here.
+
+Four exact words in place of seven, and 3 error-free transforms and one
+rounding test in place of 10 and `_dr_pair`. The accepted pair is stored with
+`_dr_pack` (`unsafe_double`, `unsafe_gpudouble`): the test has proved it
+normalized, and the constructor `T(hi, lo)` would normalize it again, a
+`two_sum` with its tests on every call. On a device that flushes subnormal numbers the tier holds
+under the condition of `_dr_flush_safe`, as the general route does: every
+word it forms is a multiple of the last place of an operand's last nonzero
+word.
 
 ```julia
-@inline function _quotrem_fast_words(x::DoubleFloat{F}, y::DoubleFloat{F}, mode, wantq::Bool) where {F}
+@inline _dr_qmax(::Type{F}) where {F} = _dr_two(F, _dr_p(F) - 4)
+
+@inline function _quotrem_fast_words(x::T, y::T, mode, wantq::Bool) where {T<:_DivremPair}
+    F = _dr_word(T)
     xh, xl = HILO(x); yh, yl = HILO(y)
     ax, ay = abs(xh), abs(yh)
     qf = ax / ay
@@ -633,8 +1106,37 @@ modes and the details):
     up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
     ah, al = xneg ? (-xh, -xl) : (xh, xl)
     bh, bl = yneg ? (-yh, -yl) : (yh, yl)
-    T = DoubleFloat{F}
-    if (qf < _dr_two(F, _dr_p(F) - 4)) & (ax > 0) & (ay < F(Inf))
+    if (qf < _dr_qmax(F)) & (ax > 0) & (ay < F(Inf)) & (!up | (qf >= 1))
+        q = floor(qf) + up
+        d = fma(-q, bh, ah)
+        p = q * bl; e = fma(q, bl, -p)
+        t, te = two_sum_(al, -p)
+        w, we = two_sum_(te, -e)
+        rh, g = two_sum_(d, t)
+        rl = g + w
+        ok = (abs(d) <= bh) & (we == 0) & (rh + rl * (1 + 2eps(F)) == rh)
+        rh, rl = up ? (zero(F) - rh, -rl) : (rh, rl)
+        if ok & (rh >= 0) & _dr_below(rh, rl, bh, bl)
+            return _dr_pack(T, qneg ? -q : q, zero(F)), _dr_pack(T, rneg ? -rh : rh, (rneg ? -rl : rl) + zero(F))
+        end
+    end
+    return _quotrem_general_words(x, y, mode, wantq, qf)
+end
+
+# Every finite case: one pass with the general residual for a quotient below
+# `_dr_qmax`, the multi-step driver above it, and `_quotrem` where a
+# certificate fails or an operand is zero, not finite, or near overflow.
+@noinline function _quotrem_general_words(x::T, y::T, mode, wantq::Bool, qf) where {T<:_DivremPair}
+    F = _dr_word(T)
+    xh, xl = HILO(x); yh, yl = HILO(y)
+    ax, ay = abs(xh), abs(yh)           # qf is ax / ay, from the caller
+    xneg, yneg = signbit(xh), signbit(yh)
+    qneg = xneg != yneg
+    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
+    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    ah, al = xneg ? (-xh, -xl) : (xh, xl)
+    bh, bl = yneg ? (-yh, -yl) : (yh, yl)
+    if (qf < _dr_qmax(F)) & (ax > 0) & (ay < F(Inf))
         q = floor(qf) + up
         g1, g2, g3, ok = _resid2(ah, al, bh, bl, q)
         rh, rl, ok2, _ = _dr_pair(g1, g2, g3, zero(F), true)
@@ -644,7 +1146,7 @@ modes and the details):
         end
     end
     big = floatmax(F) * _dr_two(F, -2 * _dr_p(F))
-    ((ax <= big) & (ax > 0) & (ay < F(Inf)) & (qf < big)) || return _quotrem(x, y, mode)
+    ((ax <= big) & (ax > 0) & (ay < F(Inf)) & (qf < F(Inf))) || return _quotrem(x, y, mode)
     qh, ql, rh, rl, ok = _dr_steps(ah, al, bh, bl, up, wantq)
     ok || return _quotrem(x, y, mode)
     return T(qneg ? -qh : qh, (qneg ? -ql : ql) + zero(F)), T(rneg ? -rh : rh, (rneg ? -rl : rl) + zero(F))
@@ -662,6 +1164,19 @@ Most Double32 pairs fit one `Float64` exactly. These methods are more
 specific than the generic ones above and fall back to them. `_pair32` is in
 component I. Entries 6 and 9 give the reasoning.
 
+The quotient alone. With `a` and `b` the pair values in Float64,
+`qh = RN(a / b)`, the residual `a - qh b` is exact in one `fma`, and
+`ql = RN(r / b)`, so `Q = qh + ql` within `2^-104 qh`: enough for any
+quotient two Float32 pairs can have. The integer `N = floor(Q) + up` is one
+Float64 word for `Q < 2^52`, two words above that, or two words known within
+`u = 1 + 2^-102 qh` once `|ql| >= 2^54`, where every neighbour of `ql` is an
+integer. `h, l` is the nearest Float32 pair of `N`: `l` is certain when the
+error of the sum and `u`, doubled, do not move its rounding, and `h` by the
+test of `_quotrem_fast_words`. A pair that does not fit a Float64 takes the
+generic tiers on its Float32 words (`_div_wide_words`). On a CUDA device the
+extension's overlay of `_div_exact` runs the carrier's kernel instead, so no
+Float64 reaches the device.
+
 ```julia
 @inline function _div_exact(x::Double32, y::Double32, mode)
     xh, yh = HI(x), HI(y)
@@ -669,30 +1184,54 @@ component I. Entries 6 and 9 give the reasoning.
     qneg = signbit(xh) != signbit(yh)
     up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
     q = floor(qf); frac = qf - q; d = qf * Float32(0x1p-21)
-    if (qf < Float32(0x1p20)) & (frac > d) & (1 - frac > d)      # tier 1, Float32
+    if (qf < Float32(0x1p20)) & (frac > d) & (1 - frac > d)      # first tier, Float32
         q += up
-        return Double32(qneg ? -q : q, 0.0f0)
+        return unsafe_double(Float32, qneg ? -q : q, 0.0f0)
     end
-    return _div_wide(x, y, mode, qneg, up)
+    return _div_wide(x, y, mode, qf)
 end
 
-@noinline function _div_wide(x::Double32, y::Double32, mode, qneg, up)
+@noinline function _div_wide(x::Double32, y::Double32, mode, qf)
     xh, xl = Float64(HI(x)), Float64(LO(x)); yh, yl = Float64(HI(y)), Float64(LO(y))
-    a, ea = two_sum(xh, xl); b, eb = two_sum(yh, yl)             # exact iff ea == eb == 0
-    qf = abs(a) / abs(b)
-    q = floor(qf); frac = qf - q; d = qf * 0x1p-51
-    if (ea == 0) & (eb == 0) & (qf < 0x1p49) & (frac > d) & (1 - frac > d)
-        q += up
-        return _pair32(qneg ? -q : q)                            # tier 2, Float64
+    a, ea = two_sum_(xh, xl); b, eb = two_sum_(yh, yl)             # exact iff ea == eb == 0
+    qneg = signbit(xh) != signbit(yh)
+    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    a = abs(a); b = abs(b)
+    qh = a / b
+    ((ea == 0) & (eb == 0)) || return _div_wide_words(x, y, mode, qf)
+    ((qh >= 1) & (qh < Inf)) || return _div_resid(x, y, mode)
+    ql = fma(-qh, b, a) / b
+    e3 = qh * 0x1p-102
+    fh = floor(qh)
+    if fh != qh                                   # Q below 2^52: one word holds the integer
+        frac = (qh - fh) + ql; d = e3 + 0x1p-50
+        ((frac > d) & (1 - frac > d)) || return _div_resid(x, y, mode)
+        return _pair32(qneg ? -(fh + up) : fh + up)
     end
-    return first(_quotrem_fast(x, y, mode, true))                # the Double32 method below
+    aql = abs(ql)
+    if aql < 0x1p50
+        fl = floor(ql); frac = ql - fl; d = e3 + 0x1p-50
+        ((frac > d) & (1 - frac > d)) || return _div_resid(x, y, mode)
+        nl = fl + up; u = 0.0
+    elseif aql >= 0x1p54
+        nl = ql; u = 1 + e3
+    else
+        return _div_resid(x, y, mode)
+    end
+    h = Float32(qh)
+    rs, re = two_sum_(qh - Float64(h), nl)
+    l = Float32(rs)
+    w = 2 * (abs(re) + u)
+    ok = (Float32(rs + w) == l) & (Float32(rs - w) == l) & (h + l * (1 + 2eps(Float32)) == h) & (abs(h) < Inf32)
+    ok || return _div_resid(x, y, mode)
+    return unsafe_double(Float32, qneg ? -h : h, (qneg ? -l : l) + 0.0f0)
 end
 ```
 
 ```julia
 @inline function _quotrem_fast(x::Double32, y::Double32, mode, wantq::Bool)
     xh, xl = Float64(HI(x)), Float64(LO(x)); yh, yl = Float64(HI(y)), Float64(LO(y))
-    a, ea = two_sum(xh, xl); b, eb = two_sum(yh, yl)
+    a, ea = two_sum_(xh, xl); b, eb = two_sum_(yh, yl)
     xneg, yneg = signbit(xh), signbit(yh)
     qneg = xneg != yneg
     rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
@@ -707,7 +1246,10 @@ end
             r = fma(-q, bb, aa); r = up ? 0.0 - r : r
         end
         if (r >= 0) & (r < bb)
-            return _pair32(qneg ? -q : q), _bounded_remainder(_pair32(rneg ? -r : r), y)
+            R = _pair32(rneg ? -r : r)
+            # r < |y| exactly, so its pair is at most |y|: only equality is out of bounds
+            (abs(HI(R)) == abs(HI(y))) && return _pair32(qneg ? -q : q), _bounded_remainder(R, y)
+            return _pair32(qneg ? -q : q), R
         end
     end
     return _quotrem_fast_words(x, y, mode, wantq)      # the generic kernel above
@@ -734,8 +1276,55 @@ Base.fldmod(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:_FastDivrem} =
 ```
 
 `fld` and `cld` reach `div` with `RoundDown` and `RoundUp`. The existing
-methods for `F<:IEEEFloat` stay and serve `Float16`. `rem` with a rounding
-mode is covered in entry 5, and the `GPUDouble32` methods in entry 10.
+methods for `F<:IEEEFloat` stay and serve `Float16`, for which
+`_quotrem_fast` is `_quotrem`. The `GPUDouble32` methods run the generic
+kernel on Float32 words (see the implementation record).
+
+`rem` with a rounding mode:
+
+```julia
+Base.rem(x::DoubleFloat{F}, y::DoubleFloat{F}, ::RoundingMode{:Down}) where {F<:_FastDivrem} =
+    last(_quotrem_fast(x, y, RoundDown, false))
+Base.rem(x::DoubleFloat{F}, y::DoubleFloat{F}, ::RoundingMode{:Up}) where {F<:_FastDivrem} =
+    last(_quotrem_fast(x, y, RoundUp, false))
+
+function Base.rem(x::DoubleFloat{F}, y::DoubleFloat{F}, ::RoundingMode{:Nearest}) where {F<:IEEEFloat}
+    q, r = _quotrem_fast(x, y, RoundToZero, true)
+    (isfinite(HI(r)) & isfinite(HI(y)) & !iszero(HI(r))) || return r
+    ax, ay = abs(x), abs(y)
+    rh, rl = HILO(abs(r))
+    bh, bl = HILO(ay)
+    th = rh + rh
+    isfinite(th) || return _rem_away(x, ax, ay)
+    d = HI(unsafe_double(F, th, rl + rl) - ay)             # 2|r| - |y|, approximately
+    tol = bh * ldexp(one(F), 8 - 2 * precision(F))
+    d < -tol && return r
+    d > tol && return _rem_away(x, ax, ay)
+    hh, hl = bh * F(0.5), bl * F(0.5)                      # at or next to a tie
+    (hh + hh == bh) & (hl + hl == bl) || return _rem_nearest_exact(x, y)
+    s = last(_quotrem_fast(ax, unsafe_double(F, hh, hl), RoundToZero, false))
+    if iszero(HI(s))
+        return _quotient_odd(ax, ay, q) ? _rem_away(x, ax, ay) : r
+    end
+    return HI(s) < hh * F(0.5) ? _rem_away(x, ax, ay) : r
+end
+
+# |x| - (q + 1)|y| as the kernel forms it, with the sign of -x.
+@inline function _rem_away(x::DoubleFloat{F}, ax::DoubleFloat{F}, ay::DoubleFloat{F}) where {F<:IEEEFloat}
+    z = last(_quotrem_fast(ax, ay, RoundUp, false))
+    return signbit(HI(x)) ? -z : z
+end
+```
+
+The result is the truncating remainder `r` or the remainder for the
+quotient one further from zero. Both come from the kernel, each the nearest
+pair of its exact value; the second must not be formed from the first,
+which has been rounded. Next to a tie, with `h = |y|/2` and
+`|x| = k·h + s`: `s` is zero exactly at a tie, next to zero when `|r|` is
+above `h`, and next to `h` when it is below. At a tie `_quotient_odd` reads
+the parity of the quotient from its high word when it is below `2^p`, and
+otherwise from the remainder against `2|y|`. `_rem_nearest_exact` (rational
+arithmetic) serves a divisor whose half is not a pair.
 
 This component does not depend on the others except for `_pair32` and the
 pair quotient `x / y` inside `_div_wide`, whose results components A to G do
@@ -745,6 +1334,8 @@ the merged run below.
 ### I. Double32 through `Float64` and Double64 (`src/elementary/double32.jl`)
 
 Three conversions, each for one situation. They are not interchangeable.
+`_pair32` is defined in `src/arith/operators.jl`, next to `inv`, which is
+called while the package loads.
 
 ```julia
 # 1. An exactly known Float64 value to its nearest Double32 pair. Exact
@@ -1231,6 +1822,12 @@ mismatches; 576 of those reached the fallback).
 | x 0.5 to 2, y 1e-20 to 1e-10 | 11.56 | 1456.70 | 30.29 | 0.38 |
 | wide magnitudes, random signs | 11.85 | 1583.88 | 70.50 | 0.17 |
 
+**Superseded (2026-12-08): the target is met.** With the shorter residual of
+component H.1 the four rows below 2^49 take 5.7 to 6.4 ns, against 9.7 to 9.9
+for 1.12.0; the implementation record has the figures. The text below is the
+state before that change, and its first option (a shorter residual for a
+common shape) is what was done, for every divisor.
+
 **Target not met** after two attempts. The fast path is 3.7 times faster than
 now and 25 to 30% slower than 1.12.0. The remaining cost is the price of an
 exact remainder: 1.12.0 does one pair multiply and one pair subtract (about
@@ -1267,11 +1864,10 @@ quotient is zero, both products are zero, and the residual is `x` itself.
 Two related defects to fix in the same change:
 
 - `rem(x, y, RoundNearest)` overflows the stack for Double64, in 1.12.0 and in
-  2.0. Define it from the kernel: take `(q, r)` from
-  `_quotrem_fast(x, y, RoundToZero, true)`, then subtract `|y|` from `|r|` when
-  `2|r| > |y|`, or when `2|r| == |y|` and `q` is odd. `2r` and the comparison
-  are exact in pair arithmetic; the subtraction `r - y` needs `_dr_pair` over
-  the four words, as in the `edge` handling.
+  2.0. It is defined from the kernel in component H.3. (The first sketch
+  here subtracted `|y|` from the kernel's remainder; that remainder is
+  already rounded, and the result was off in the low word for 3 to 5% of
+  test pairs.)
 - `rem(x, y, RoundDown)` and `rem(x, y, RoundUp)` should forward to
   `last(_quotrem_fast(x, y, mode, false))`.
 
@@ -1487,9 +2083,10 @@ The Double32 method of `_quotrem_fast` (component H) with
 `up` is false, so the `(qf >= 1)` guard never applies and every pair that fits
 a `Float64` with a quotient below 2^49 takes the single-`fma` path, including
 `|x| < |y|` (trial quotient zero, remainder `x`). The `GPUDouble32` methods at
-the end of `src/contract/divrem.jl` convert to Double32 and call `_quotrem`;
-point them at `_quotrem_fast` only if the GPU compilation tests accept the
-`Float64` operations, and otherwise leave them on the limb kernel.
+the end of `src/contract/divrem.jl` do not take this tier, which needs
+`Float64`: they run the generic kernel on their Float32 words, and on a CUDA
+device Double32 does the same through an overlay (see the implementation
+record).
 
 ### Verification
 
@@ -1556,6 +2153,13 @@ Why the two exits return what `mul_w` returns:
   `_mul_slow`.
 
 ### Fix B (adopted; changes low-order bits): a symmetric core, no ordering
+
+**Superseded in the implementation.** This section describes Algorithm 10,
+which was measured as a prototype and then found to break the contraction
+rule. Component D is the kernel in the source: the symmetric form of
+Algorithm 11. The cause of the slowdown, the exits and the guard are as
+described here; the times of the implemented kernel are in "Implementation
+record" (1.04 / 1.04 / 1.67 / 1.24 ns for the four rows).
 
 The kernel is component D.
 
@@ -1655,8 +2259,10 @@ Four components, with nothing outside them:
 
 - B: `_flushes_subnormals` reads the control register, and `_flush_band`
   names the operands that need it;
-- A: `_ordinary_bits` and `_above_small` replace the floating-point range
-  tests, and the upper bound on the numerator is dropped;
+- A: `_ordinary_bits` and `_midrange_bits` replace the floating-point range
+  tests; both ends of the numerator range stay in the test, as one compare
+  (the "no upper bound" form first proposed here was wrong; see the
+  implementation record);
 - C: `_div_rare` returns an infinite or NaN word quotient directly;
 - E and G: `div_g` in its new form, and `@inline` on `Base.:/`.
 
@@ -1672,7 +2278,10 @@ Why each change returns the same words:
   only for a NaN numerator, where the quotient is NaN and fails the first test.
   This was the largest gain on ordinary operands: 2.19 to 1.66 ns for Double32
   and 2.09 to 1.58 ns for Double64.
-- **No upper bound.** For `|xh| ≥ floatmax/8`, `div_w` scales both operands by
+- **No upper bound (wrong as stated; see "Implementation record", item 2).**
+  The claim below fails when a low word is near the subnormal range. The
+  source keeps the bare core's result for a large numerator only under the
+  two conditions of component C. For `|xh| ≥ floatmax/8`, `div_w` scales both operands by
   1/4, which is exact and leaves the core's arithmetic unchanged, so the bare
   core returns the same words whenever nothing in it overflows. If `q·yh` does
   overflow (only possible within one unit of `floatmax`), the residual becomes
@@ -2073,27 +2682,28 @@ return _pair(T, _ordinary(z[1]) & _midrange(x.hi) ? z : _div_slow(x.hi, x.lo, y,
 2. **Four floating-point compares feed the branch** (`|z| > 0`, `|z| < Inf`,
    `|xh| ≥ _small`, `|xh| < _big`).
 3. **The upper bound `|xh| < _big`** sends every numerator above `floatmax/8` to
-   the total form for no reason (entry 12, cause 2).
+   the total form, a second core and a rescaling, where the first core's
+   result is nearly always the answer (entry 12, cause 2).
 
 ### Fix
 
 Component F: the branch-free core `div_pair_word_core`, and `dvi_dbfp_db`
-with one test on integer bits (component A) and no upper bound:
+with one test on integer bits (component A) covering both ends of the
+numerator range:
 
 ```julia
 z = div_pair_word_core((x.hi, x.lo), y)
-return _pair(T, (_ordinary_bits(z[1]) & _above_small(x.hi)) ? z : _div_rare_word(x.hi, x.lo, y))
+return _pair(T, (_ordinary_bits(z[1]) & _midrange_bits(x.hi)) ? z : _div_rare_word(x.hi, x.lo, y))
 ```
 
 - The arithmetic is `dvi_ddfp_dd`'s, operation for operation, so an ordinary
   result has the same words.
-- Dropping the upper bound is safe for the reason given in entry 12: the only
-  product, `hi·y`, is the numerator to within one rounding, and if it does
-  overflow the residual is NaN and the result fails `_ordinary_bits`.
+- The upper bound is not dropped outright (see "Implementation record",
+  item 2): a numerator at or above `floatmax/8` goes to `_div_rare_word`,
+  which returns the two-pair core's result where the total form's scaling
+  is exact.
 - The cold branch is `_div_rare_word` (component C), which returns an
   infinite or NaN word quotient directly and calls `_div_slow` for the rest.
-  The measurements below were taken with `_div_slow` there; the merged form
-  with `_div_rare_word` measured 1.54 ns and returned the same words.
 - A `Float32` flush-mode band is not tested on the hot path here today, and
   this fix does not add one. `_div_rare` and `_div_slow` apply their own test
   once they are reached.
@@ -2111,10 +2721,15 @@ the bottom, and the special-value combinations of entry 17: 0 mismatches.
 | 1.12 | 2.06 |
 | 2.0 now | 3.15 |
 | branch-free core, floating-point guard, both bounds | 2.56 |
-| branch-free core, floating-point guard, no upper bound | 1.98 |
-| branch-free core, integer guard, no upper bound (the fix) | 1.53 |
+| branch-free core, integer guard, both bounds (the fix, as implemented) | 1.72 |
+| rejected: floating-point guard, no upper bound | 1.98 |
+| rejected: integer guard, no upper bound | 1.53 |
 
-Target met: 1.35 times faster than 1.12.0.
+Target met: 1.20 times faster than 1.12.0 (2.06 ÷ 1.72; 1.12 measured again
+with the implemented tree at 2.07). The two rejected rows are prototypes
+that return the wrong words for a numerator at or above `floatmax/8` with a
+low word near the subnormal range; they are kept to show what the upper
+bound costs, 0.19 ns.
 
 ---
 
@@ -2125,8 +2740,8 @@ Report row: `x / 1.5f0` at 0.75 (2.50 ns in 1.12.0, 3.33 ns in 2.0).
 ### Cause
 
 The same as entry 20: a checked kernel inside a second guard, four
-floating-point compares feeding the branch, and an unnecessary upper bound on
-the numerator.
+floating-point compares feeding the branch, and an upper bound on the
+numerator tested by a compare of its own.
 
 ### Fix
 
@@ -2143,10 +2758,13 @@ The entry 20 comparison in `Float32`: 0 mismatches of 400,110.
 |---------|----------------------|
 | 1.12 | 2.50 |
 | 2.0 now | 3.33 |
-| branch-free core, floating-point guard, no upper bound | 2.00 |
-| branch-free core, integer guard, no upper bound (the fix) | 1.48 |
+| branch-free core, integer guard, both bounds (the fix, as implemented) | 2.01 |
+| rejected: floating-point guard, no upper bound | 2.00 |
+| rejected: integer guard, no upper bound | 1.48 |
 
-Target met: 1.7 times faster than 1.12.0. The merged form measured 1.51 ns.
+Target met: 1.24 times faster than 1.12.0 (2.50 ÷ 2.01; 1.12 measured again
+with the implemented tree at 2.53 to 2.56). The rejected rows are the
+prototypes of entry 20, wrong for the same numerators.
 
 ---
 
@@ -2190,7 +2808,8 @@ code does. (This entry was measured with `inv_g` testing its result on
 integer bits; component E's `inv_g` tests the argument, which entry 27 found
 faster still.)
 
-An option that changes results, for a later decision: widen the `Float64`
+**Taken on 2026-12-08 (decision 4), with bounds of 2^-70 and 2^70**; see the
+implementation record. As written when it was an option: widen the `Float64`
 window to every pair that fits a `Float64` (`s = h + l` with `s - h == l`,
 `|hi|` between 2^-100 and 2^100). It measured 2.5 ns on all three rows, and
 its results are the correctly rounded reciprocal, which differs from the pair

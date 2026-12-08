@@ -61,6 +61,7 @@ function subjects(::Type{F}) where {F}
     T = DoubleFloat{F}
     return (
         (DoubleFloats.mul_pair_core, Tuple{W,W}),
+        (DoubleFloats.mul_pair_sym_core, Tuple{W,W}),
         (DoubleFloats.div_pair_core, Tuple{W,W}),
         (DoubleFloats.unsafe_inv_core, Tuple{F,F}),
         (cube, Tuple{T}),

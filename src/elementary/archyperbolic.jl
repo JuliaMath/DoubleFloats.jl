@@ -26,6 +26,26 @@ end
     return copysign(log1p(u), x)
 end
 
+# For 2^-400 <= |x| < 2^53 the square lies in [2^-800, 2^106), 1 + x^2 and
+# its root are at least one and finite, the denominator is at least two and
+# the quotient at least 2^-801. Every intermediate is an ordinary number,
+# so each guarded operator would return its kernel's result, and the bare
+# kernels of arith/batchops.jl give the same words on a shorter chain.
+@inline function _asinh_radical(x::Double64)
+    isnan(x) && return x
+    ax = abs(x)
+    h = HI(ax)
+    if (0x1p-400 <= h) & (h < 0x1p53)
+        one64 = Double64(1.0)
+        x2 = _batch_square(ax)
+        u = _batch_add(ax, _batch_div(x2, _batch_add(one64, _batch_sqrt(_batch_add(one64, x2)))))
+        return copysign(log1p(u), x)
+    end
+    x2 = square(ax)
+    u = ax + x2 / (1.0 + sqrt(1.0 + x2))
+    return copysign(log1p(u), x)
+end
+
 @inline function _acosh_logarithm(x)
     isinf(x) && return x
     return log(x) + logtwo(typeof(x))
