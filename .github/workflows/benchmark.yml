@@ -10,7 +10,7 @@ concurrency:
 jobs:
   compare:
     # Run the regression suite against the 1.13.3 baseline and against this
-    # pull request on the same runner. Use 1.3 as the default limit and
+    # pull request on the same runner. Use 1.80 as the default limit and
     # track documented correctness costs with explicit individual limits.
     runs-on: ubuntu-latest
     steps:
@@ -22,4 +22,4 @@ jobs:
       - name: Compare with release-1.13
         run: |
           set -o pipefail
-          julia benchmark/compare.jl rev:release-1.13 path:. 1.3 2 benchmark/release-1.13-limits.toml | tee -a "$GITHUB_STEP_SUMMARY"
+          julia benchmark/compare.jl rev:release-1.13 path:. 1.80 2 benchmark/release-1.13-limits.toml | tee -a "$GITHUB_STEP_SUMMARY"
