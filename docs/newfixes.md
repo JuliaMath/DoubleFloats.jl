@@ -54,7 +54,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 29 | Double32 `+ word`, `- word` | 0.855 | written |
 | 30 | Double32 `log2` | 0.870 | written |
 | 31 | Double32 `tan` | 0.891 | written |
-| 32 | Double32 `sqrt` | 0.896 | pending |
+| 32 | Double32 `sqrt` | 0.896 | written |
 | 33 | Double32 `asinh` | 0.912 | pending |
 | 34 | Double64 `tan` | 0.912 | pending |
 | 35 | Double32 `hypot` | 0.916 | pending |
@@ -2212,3 +2212,62 @@ The last column subtracts the 9 ns measured for the Double64 tangent in entry
 bit-identical and is expected to land within 2% of 1.12.0; with step 2 the
 call is faster than 1.12.0. Target met on the measured combination of steps 1
 and 2 (within 6%).
+
+---
+
+## 32. Double32 `sqrt`
+
+### Cause
+
+```julia
+@inline function sqrt_w(h::F, l::F) where {F<:IEEEFloat}
+    (_small(F) <= h) & (h < F(Inf)) && return _sqrt_normalized((h, l), sqrt)
+    ...
+end
+```
+
+The kernel is the one 1.12.0 uses (`s = sqrt(h)`, `d = (fma(-s, s, h) + l) / 2s`)
+with two additions:
+
+1. **Normalization.** 1.12.0 returns `(s, d)` as computed. 2.0 passes it
+   through `two_hilo_sum_`, three more additions at the end of the chain. The
+   normalization is required: without it the result differs from the canonical
+   pair on 9% of the arguments in `0.1 to 2` and 11% in `1e-30 to 1e30`
+   (the correction `d` can exceed half a unit in the last place of `s`).
+2. **The range test** in front of the kernel, two compares and a branch.
+
+Measured separately on the benchmark arguments: kernel as in 1.12.0 1.08 ns;
+with normalization 1.11 to 1.13 ns; with normalization and the range test
+(the current code) 1.17 to 1.19 ns.
+
+### Fix
+
+No change is recommended. Three replacements for the range test were measured
+and each was slower than the current one:
+
+| Form | 0.1 to 2 | 1e-30 to 1e30 |
+|------|----------|----------------|
+| current (`(_small(F) <= h) & (h < Inf)`) | 1.17 | 1.19 |
+| one unsigned compare on the bits of `h` | 1.32 | 1.33 |
+| kernel first, then the same test | 1.34 | 1.37 |
+| one floating-point compare (`(h - _small(F)) < Inf`) | 1.32 | 1.34 |
+
+All three return the same words as the current code. The integer test that
+helped division (entry 12) hurts here because it moves `h` to the integer
+unit and back in front of a kernel that is only five operations long.
+
+The floor for a result that is canonical and defined on every input is the
+normalized kernel at 1.11 to 1.13 ns. The current code is within 0.06 ns of
+that floor, and that remainder is the test that keeps negative, zero,
+subnormal and infinite arguments correct.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Best found | 1.12 ÷ now |
+|--------|------|---------|------------|------------|
+| 0.1 to 2 | 1.06 | 1.18 | 1.18 (current code) | 0.90 |
+| 1e-30 to 1e30 | 1.08 | 1.20 | 1.20 (current code) | 0.90 |
+
+Target missed by one to two percent after three attempts. The remaining
+difference buys the canonical result, which the 2.0 accuracy rules require,
+and total behaviour on special arguments.
