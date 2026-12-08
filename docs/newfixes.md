@@ -3,7 +3,9 @@
 This file lists every operation that `docs/reports/relspeedup2.md` shows more
 than 5% slower in the 2.0 tree than in DoubleFloats 1.12.0 (Julia 1.12.7, one
 pinned core, minimum times), worst first. Each entry gives the cause, the fix,
-and what an implementer needs to write it.
+and what an implementer needs to write it. Code that more than one entry uses
+is written once, in "Shared components", and the entries refer to it by
+letter.
 
 Rules that every fix follows:
 
@@ -25,19 +27,21 @@ Three choices were left open while the entries were written. They are now
 settled, and the entries are written for the settled form.
 
 1. **Double32 results that come from a Double64 kernel are narrowed with the
-   plain two-conversion split** (entry 23, step 2), on the argument ranges
+   plain two-conversion split** (component I; entry 23, step 2), on the argument ranges
    measured for each function. This affects entries 23, 25, 26, 28, 30, 31, 33
    and 37. The plain split can return the other neighbour when the remainder
    is exactly a `Float32` midpoint after its first rounding, which changes the
    last bit of the low word and moves the error from just under to just over
    half a unit of that bit. No such case occurred in more than 23 million
    function results measured; the expected rate is about one result in 2^29.
-2. **The far-magnitude exit of `hypot` applies to every word type** (entry
-   35). Results are unchanged. Double64 `hypot` on arguments of similar size
-   becomes about 2 ns slower (15.3 to 17.5 ns) and on arguments of very
-   different size more than twice as fast (21.9 to 8.2 ns).
-3. **The product kernel is the symmetric one of entry 11, Fix B, for every
-   word type.** It changes the last bits of products relative to 2.0 as it
+2. **The far-magnitude exit of `hypot` applies to every word type**
+   (component K; entry 35). Results are unchanged. Measured alone, Double64
+   `hypot` on arguments of similar size becomes about 2 ns slower (15.3 to
+   17.5 ns) and on arguments of very different size more than twice as fast
+   (21.9 to 8.2 ns). With the other components applied the slower case does
+   not appear: the two rows measured 12.4 and 3.6 ns.
+3. **The product kernel is the symmetric one (component D; entry 11, Fix B),
+   for every word type.** It changes the last bits of products relative to 2.0 as it
    stands and removes the operand ordering. Its measured maximum error was no
    larger than the current kernel's; the published bound still has to be
    confirmed before it is written into the source (entry 11).
@@ -51,8 +55,9 @@ contain a product were verified again on the symmetric kernel where the proof
 of the fix depends on it: the exits of the product itself (entry 11) and the
 `hypot` exit (entry 35). The others (entries 34 and 36) replace guarded
 operators by the unguarded kernels those operators call, which is the same
-substitution on either kernel. Implement decision 3 first, regenerate any
-test that pins product bits, and then apply the rest.
+substitution on either kernel. All of them were then run together on the
+symmetric kernel ("The merged form, verified and timed"). Implement decision
+3 first, regenerate any test that pins product bits, and then apply the rest.
 
 ## Ranked list
 
@@ -100,62 +105,315 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 
 ---
 
-## 1. Double64 `cld`
+## How this document is organized
 
-### Cause
+The fixes share a small number of building blocks. Each block is written
+once, in "Shared components" below, in the form it has when every fix is
+applied together. The numbered entries that follow give, for each slow
+operation, the cause, the components it uses, what is specific to it, how it
+was verified, and the measured result. Where an entry and a component
+disagree on code, the component is right: it is the merged form, and the
+merged form is the one that was verified as a whole (see "The merged form,
+verified and timed").
 
-`cld(x, y)` is `div(x, y, RoundUp)`, which is `first(_quotrem(x, y, RoundUp))`
-in `src/contract/divrem.jl`. Every call forms the exact integer quotient *and*
-the exact remainder in integer arithmetic, then throws the remainder away.
+| Component | What it is | Used by entries |
+|-----------|------------|-----------------|
+| A | Range tests on integer bits | 11 to 13, 17, 19 to 22, 27, and through I: 23 to 37 |
+| B | Flush-mode test from the control register | 12, 13, 20, 21 |
+| C | Cold exits for results that are zero, infinite or NaN | 11 to 22, 24, 27, 29 |
+| D | The symmetric product kernel | 11, 19, and every result that contains a pair product |
+| E | The guarded pair kernels `add_g`, `mul_g`, `div_g`, `inv_g` | 11 to 16, 18, 19, 22, 27 |
+| F | Pair-with-word operators | 15, 17, 20, 21, 24, 29 |
+| G | Inlined operator methods | 11 to 21, 24, 29 |
+| H | Exact quotient and remainder | 1 to 10 |
+| I | Double32 through `Float64` and Double64 | 6 to 10, 22, 23, 25, 26, 28, 30, 31, 33, 37 |
+| J | Unguarded kernels inside elementary functions | 31, 33, 34, 36 |
+| K | The far-magnitude exit of `hypot` | 35 |
 
-1. **The quotient is computed through the remainder.** `_exact_divrem` scales
-   all four words to integers and calls `divrem` on them. `cld` needs only the
-   integer part of `x / y`, which a single `Float64` division settles for
-   nearly every input.
-2. **The compact path is a 128-bit software division.** When the four words lie
-   within 126 bits of one another, the operands become `UInt128` and
-   `divrem(::UInt128, ::UInt128)` runs (two library calls, one for the quotient
-   and one for the remainder). With `Base.decompose` on four words and
-   `_round_compact` on two results this costs about 50 ns.
-3. **The window is narrow.** Benchmark pairs carry 108 bits each, so a quotient
-   above about 2^18 already leaves the 126-bit window. `x` in 1e3 to 1e6
-   against `y` in 0.5 to 2 mostly misses it.
-4. **Outside the window every call allocates.** `_wide_divrem` builds `BigInt`
-   operands, divides, and `_divrem_pack` converts back through a `Rational`.
-   That is 1.2 to 1.6 μs.
+**Order of implementation.** D first (it changes product bits; regenerate
+pinned results once). Then A, B, C, E, F, G together: they are one change to
+`src/arith/totals.jl` and `src/arith/operators.jl`. Then H, I, J, K in any
+order; each is independent of the others, and I and J use A and D.
 
-1.12.0 returns `ceil(x / y)` from the rounded pair quotient: fast, and wrong
-whenever the rounded quotient lands on the other side of an integer.
+## Shared components
 
-### Fix: certify the floating-point quotient, fall back only when uncertain
+### A. Range tests on integer bits (`src/arith/totals.jl`)
 
-The exact answer is kept. The integer route stays as the last fallback, and
-three floating-point tiers in front of it return only results they can prove.
+```julia
+@inline _magbits(x::F) where {F<:IEEEFloat} = reinterpret(Unsigned, abs(x))
 
-**Tier 1, one division (quotient below 2^49).** Let `qf = |HI(x)| / |HI(y)|`.
-Both pairs are normalized (`|lo| ≤ ulp(hi)/2`), so the true quotient `Q` of the
-pair values satisfies `|Q - qf| ≤ 3·2^-53·qf < 2^-51·qf`. If `qf` lies more than
-`δ = 2^-50·qf` from the integers on both sides, `trunc(Q) = floor(qf)` is
-certain. The remainder is then certainly nonzero, so the directed modes add one
-without looking at it: `RoundUp` adds one when the signs agree, `RoundDown`
-when they differ.
+# 0 < |z| < Inf: finite and nonzero, NaN excluded. One unsigned compare.
+@inline function _ordinary_bits(z::F) where {F<:IEEEFloat}
+    b = _magbits(z)
+    return (b - one(b)) < (reinterpret(Unsigned, F(Inf)) - one(b))
+end
 
-**Tier 2, one pair division (quotient from 2^49 to 2^96).** Take `z = |x / y|`
-from the pair kernel and apply the same test to the fractional part of the pair,
-with the margin `2^-98·z`. This needs the pair division's relative error to be
-below 2^-98; the kernel's bound must be checked against this before the tier is
-enabled (the stress test below found no counterexample).
+# |xh| >= _small(F), false for NaN.
+@inline _above_small(xh::F) where {F<:IEEEFloat} = _magbits(xh) >= reinterpret(Unsigned, _small(F))
+```
 
-**Tier 3, exact residual (everything else in range).** Described under
-"Shared kernel" below. It forms `x - q·y` exactly with error-free transforms and
-corrects `q` by at most one. It handles exact integer ratios and quotients too
-close to an integer for tiers 1 and 2, and quotients up to the overflow guard by
-repeated reduction.
+`_ordinary_bits(z)` selects exactly what `_ordinary(z)` selects: zero has
+magnitude bits 0 and wraps below the range, and infinity and every NaN have
+bits at or above those of `Inf`. `_above_small` differs from
+`abs(xh) >= _small(F)` only for a NaN, and every caller pairs it with
+`_ordinary_bits` of a result that is NaN in that case.
 
-**Tier 4.** The existing `_quotrem`, unchanged, for non-finite or zero operands,
-results near overflow, and any case where a certificate fails.
+Where it pays and where it does not, as measured:
 
-### Shared kernel (`src/contract/divrem.jl`)
+| Guard on | Integer test | Entry |
+|----------|--------------|-------|
+| quotient of two pairs, quotient by a word | large gain (2.19 to 1.66 ns, 1.98 to 1.53 ns) | 12, 20 |
+| product of two pairs, product by a word | gain once the operand ordering is gone | 11, 19 |
+| reciprocal | gain, and more as a test on the argument | 27 |
+| sum of two pairs, sum with a word | no measurable difference; `_ordinary` is kept | 14, 24 |
+| square root | loss (1.17 to 1.32 ns); the floating-point test is kept | 32 |
+
+### B. Flush-mode test (`src/arith/totals.jl`)
+
+```julia
+# Whether the processor flushes subnormal numbers, read from its control
+# register. The arithmetic probe stays for other architectures.
+@inline function _flushes_subnormals()
+    @static if Sys.ARCH === :x86_64 || Sys.ARCH === :i686
+        r = Ref{UInt32}(0)
+        GC.@preserve r ccall("llvm.x86.sse.stmxcsr", llvmcall, Cvoid, (Ptr{UInt32},),
+            Base.unsafe_convert(Ptr{UInt32}, r))
+        return (r[] & 0x00008040) != 0          # FTZ (bit 15) or DAZ (bit 6)
+    else
+        return iszero(reinterpret(Float32, 0x00800001) * _half_live())
+    end
+end
+
+# The operands for which the Float32 division needs the flush-mode form.
+@inline _flush_band(xh::Float32, yh::Float32) = (abs(xh) < Float32(0x1p-78)) & (abs(yh) < Float32(0x1p76))
+@inline _flush_band(xh::F, yh::F) where {F<:IEEEFloat} = false
+```
+
+`_half_live()` stands for the existing non-foldable probe (keep the body of
+`_needs_flush_division` for that branch). `_needs_flush_division` itself
+stays as it is inside `div_w`, which devices use. Entry 12 explains why the
+register gives the same answer as the probe.
+
+### C. Cold exits (`src/arith/totals.jl`)
+
+A guarded kernel runs its bare core and tests the result. These functions are
+what it calls when the test fails. Each settles the two frequent cases, a
+zero result and a result that is certainly infinite, with one or two word
+operations, and calls the existing total form (`_add_slow`, `_mul_slow`,
+`_div_slow`) for the rest.
+
+```julia
+# 2^emax·(1 + 8ε): half the sum or product of two high words at or above this
+# means the pair result exceeds the largest pair.
+@inline _certain_overflow(::Type{F}) where {F<:IEEEFloat} =
+    ldexp(one(F), exponent(floatmax(F))) * (1 + 8eps(F))
+
+# `z` is the result of `add_pair_core` on these operands; its high word is
+# zero, infinite or NaN.
+@inline function _add_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    h0 = xh + yh
+    iszero(z[1]) && return (h0, z[2])
+    t = xh * F(0.5) + yh * F(0.5)
+    (isfinite(xh) & isfinite(yh) & (abs(t) >= _certain_overflow(F))) &&
+        return (copysign(F(Inf), h0), zero(F))
+    return _add_slow(xh, xl, yh, yl)
+end
+
+# `z` is the result of `mul_pair_core` on these operands.
+@inline function _mul_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    h0 = xh * yh
+    iszero(z[1]) && return (h0, z[2])
+    t = (xh * F(0.5)) * yh
+    (isfinite(xh) & isfinite(yh) & (abs(t) >= _certain_overflow(F))) &&
+        return (copysign(F(Inf), h0), zero(F))
+    return _mul_slow(xh, xl, yh, yl)
+end
+
+# The quotient core's result is not ordinary, or the numerator is small.
+@inline function _div_rare(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    (_flush_band(xh, yh) && _flushes_subnormals()) && return _div_slow(xh, xl, yh, yl)
+    h0 = xh / yh
+    isfinite(h0) || return (h0, zero(F))
+    return _div_slow(xh, xl, yh, yl)
+end
+
+# The same exits for a pair with a word (component F). Out of line, and the
+# two-pair core is run here so that the exit sees the words the total form
+# would return.
+@noinline _add_rare_word(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat} =
+    _add_rare(add_pair_core((xh, xl), (yh, yl)), xh, xl, yh, yl)
+@noinline _mul_rare_word(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat} =
+    _mul_rare(mul_pair_core((xh, xl), (yh, yl)), xh, xl, yh, yl)
+@noinline _div_rare_word(xh::F, xl::F, y::F) where {F<:IEEEFloat} =
+    _div_rare(xh, xl, y, zero(F))
+```
+
+Rules that hold for all of them:
+
+- **The exits add nothing to the hot path.** They sit behind a test that is
+  already there.
+- **`_add_rare` and `_mul_rare` must be given the two-pair core's result.**
+  The zero exit returns `(h0, z[2])`, and `z[2]` has to be the low word the
+  total form computes. A pair-with-word core can leave a zero low word of the
+  other sign: with the word core's result passed in, 3% of a test set of word
+  products differed from the current operator, every one in the sign of a zero
+  low word. Hence the `_word` forms, which recompute with the two-pair core.
+  They are cold, so the second core costs nothing measurable.
+- **The overflow exit is required with the zero exit, not an extra.** With the
+  zero exit alone the overflow row of Double64 `+` rose from 7.1 to 10.8 ns
+  (entry 14).
+- The proofs that each exit returns the total form's words are in entry 11
+  (product), entry 12 (quotient) and entry 14 (sum).
+
+### D. The symmetric product kernel (`src/arith/kernels.jl`, decision 3)
+
+```julia
+# Joldeş, Muller, Popescu (2017), Algorithm 10. Symmetric in x and y.
+@inline function mul_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
+    xhi, xlo = x
+    yhi, ylo = y
+    hi, lo = two_prod_(xhi, yhi)
+    return two_hilo_sum_(hi, lo + (xhi * ylo + xlo * yhi))
+end
+```
+
+With it:
+
+```julia
+# src/arith/operators.jl: delete the method `mul_dbdb_db(x::Double64, y::Double64)`,
+# which called `_ordered_mul_words`. The generic method, unchanged, serves
+# every word type:
+@inline mul_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
+    unsafe_double(T, mul_g(x.hi, x.lo, y.hi, y.lo)...)
+
+# src/arith/batchops.jl
+@inline _batch_mul(x, y) = unsafe_double(Float64, mul_pair_core(HILO(x), HILO(y))...)
+```
+
+`_ordered_mul_words` has no other use and is deleted. Entry 11 gives the
+measurements, what changes in results, and the bound that has to be confirmed
+before the source comment is rewritten.
+
+### E. The guarded pair kernels (`src/arith/totals.jl`)
+
+```julia
+@inline function add_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    z = add_pair_core((xh, xl), (yh, yl))
+    return _ordinary(z[1]) ? z : _add_rare(z, xh, xl, yh, yl)
+end
+
+@inline function mul_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    z = mul_pair_core((xh, xl), (yh, yl))
+    return _ordinary_bits(z[1]) ? z : _mul_rare(z, xh, xl, yh, yl)
+end
+
+@inline function div_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    z = div_pair_core((xh, xl), (yh, yl))
+    ok = _ordinary_bits(z[1]) & _above_small(xh)
+    (ok && !(_flush_band(xh, yh) && _flushes_subnormals())) && return z
+    return _div_rare(xh, xl, yh, yl)
+end
+
+# Zero, subnormal, very large and non-finite heads: the guarded kernel, out
+# of line.
+@noinline function _inv_rare(h::F, l::F) where {F<:IEEEFloat}
+    z = unsafe_inv_core(h, l)
+    return _ordinary_bits(z[1]) ? z : _div_rare(one(F), zero(F), h, l)
+end
+
+@inline function inv_g(h::F, l::F) where {F<:IEEEFloat}
+    b = _magbits(h)
+    lo = reinterpret(Unsigned, ldexp(floatmin(F), 2))         # 4 floatmin
+    hi = reinterpret(Unsigned, ldexp(floatmax(F), -3))        # floatmax / 8
+    (b - lo) < (hi - lo) || return _inv_rare(h, l)
+    return unsafe_inv_core(h, l)
+end
+```
+
+Notes on the merged forms:
+
+- `div_g` has no upper bound on the numerator (entry 12).
+- `inv_g` tests the argument, not the result (entry 27). The out-of-line
+  `_inv_rare` matters: with the guarded kernel written inline after the test,
+  the compiler merged the two copies of the core and the gain was lost
+  (4.8 ns against 3.2 ns for Double64).
+- `sqrt_g`, `square_g` and the others are unchanged.
+
+### F. Pair-with-word operators
+
+```julia
+# src/eft/errorfree.jl: the branch-free form of the three-term `two_diff`
+@inline function two_diff3_(a::T, b::T, c::T) where {T<:FloatWithFMA}
+    s, t = two_diff_(-b, c)
+    x, u = two_sum_(a, s)
+    return two_sum_(x, u + t)
+end
+
+# src/arith/kernels.jl: the branch-free form of `dvi_ddfp_dd`
+@inline function div_pair_word_core(x::Tuple{T,T}, y::T) where {T<:IEEEFloat}
+    xhi, xlo = x
+    hi = xhi / y
+    uh, ul = two_prod_(hi, y)
+    lo = (((xhi - uh) - ul) + xlo) / y
+    return two_hilo_sum_(hi, lo)
+end
+
+# src/arith/operators.jl
+@inline function add_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
+    z = two_sum3_(x.hi, y, x.lo)
+    return _pair(T, _ordinary(z[1]) ? z : _add_rare_word(x.hi, x.lo, y, zero(T)))
+end
+@inline function sub_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
+    z = two_sum3_(x.hi, x.lo, -y)
+    return _pair(T, _ordinary(z[1]) ? z : _add_rare_word(x.hi, x.lo, -y, zero(T)))
+end
+@inline function add_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
+    z = two_sum3_(x, y.hi, y.lo)
+    return _pair(T, _ordinary(z[1]) ? z : _add_rare_word(x, zero(T), y.hi, y.lo))
+end
+@inline function sub_fpdb_db(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat}
+    z = two_diff3_(x, y.hi, y.lo)
+    return _pair(T, _ordinary(z[1]) ? z : _add_rare_word(x, zero(T), -y.hi, -y.lo))
+end
+@inline function mul_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
+    z = mul_pair_word_core((x.hi, x.lo), y)
+    return _pair(T, _ordinary_bits(z[1]) ? z : _mul_rare_word(x.hi, x.lo, y, zero(T)))
+end
+@inline function dvi_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
+    z = div_pair_word_core((x.hi, x.lo), y)
+    return _pair(T, (_ordinary_bits(z[1]) & _above_small(x.hi)) ? z : _div_rare_word(x.hi, x.lo, y))
+end
+```
+
+The pattern is the same in all six: a branch-free core (`two_sum3_` and
+`mul_pair_word_core` already exist), one test on the result, and the cold
+exit of component C. The operand order of each core is the order the current
+checked kernel uses, so ordinary results have the same words. `mul_fpdb_db`
+and `dvi_fpdb_db` call `mul_g` and `div_g` and need no change of their own.
+
+### G. Inlined operator methods (`src/arith/operators.jl`)
+
+Add `@inline` to the twelve one-line methods of `+`, `-`, `*` and `/` for
+two pairs, a pair and a word, and a word and a pair:
+
+```julia
+@inline (Base.:(+))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = add_dbdb_db(x, y)
+@inline (Base.:(+))(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat} = add_dbfp_db(x, y)
+@inline (Base.:(+))(x::T, y::DoubleFloat{T}) where {T<:IEEEFloat} = add_fpdb_db(x, y)
+# and the same for -, * and /
+```
+
+Without it the bodies of `*` and `/` are over the compiler's inlining budget
+and every call returns its result through memory (entry 11, cause 1).
+
+### H. Exact quotient and remainder (`src/contract/divrem.jl`)
+
+Used by `div`, `fld`, `cld`, `rem`, `mod`, `divrem` and `fldmod` of Double64
+and Double32. The exact answer is kept in every case: floating-point tiers
+return only results they can prove, and the existing `_quotrem` remains the
+last fallback. Entry 1 describes the tiers.
+
+#### H.1 The residual kernel, generic in the word type
 
 The code below is the verified prototype. `two_sum` and `two_prod` are the
 package's error-free transforms (`two_prod` must use `fma`); the kernel is
@@ -353,16 +611,430 @@ end
     (qf >= lim) & (qf < _dr_two(F, 2 * _dr_p(F) - 10)) && return _div_wide(x, y, mode, qneg, up)
     return _div_resid(x, y, mode)
 end
-
-Base.div(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:Union{Float32,Float64}} =
-    _div_exact(x, y, mode)
 ```
 
 `_div_exact` must stay small and inlined, and `_div_wide` and `_div_resid` must
 stay out of line: inlining `_div_wide` took the tier 1 time from 1.3 ns to
 4.7 ns. No special-value test is needed in front. A NaN, a zero `x`, or a zero or
 infinite `y` makes `qf` zero, infinite or NaN; each fails the tier 1 and tier 2
-tests and reaches `_quotrem` through `_quotrem_fast` (entry 4 gives its body).
+tests and reaches `_quotrem` through `_quotrem_fast`.
+
+The remainder, with the quotient on request (entry 4 explains the directed
+modes and the details):
+
+```julia
+@inline function _quotrem_fast_words(x::DoubleFloat{F}, y::DoubleFloat{F}, mode, wantq::Bool) where {F}
+    xh, xl = HILO(x); yh, yl = HILO(y)
+    ax, ay = abs(xh), abs(yh)
+    qf = ax / ay
+    xneg, yneg = signbit(xh), signbit(yh)
+    qneg = xneg != yneg
+    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
+    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    ah, al = xneg ? (-xh, -xl) : (xh, xl)
+    bh, bl = yneg ? (-yh, -yl) : (yh, yl)
+    T = DoubleFloat{F}
+    if (qf < _dr_two(F, _dr_p(F) - 4)) & (ax > 0) & (ay < F(Inf))
+        q = floor(qf) + up
+        g1, g2, g3, ok = _resid2(ah, al, bh, bl, q)
+        rh, rl, ok2, _ = _dr_pair(g1, g2, g3, zero(F), true)
+        rh, rl = up ? (zero(F) - rh, -rl) : (rh, rl)
+        if ok & ok2 & (rh >= 0) & _dr_below(rh, rl, bh, bl)
+            return T(qneg ? -q : q, zero(F)), T(rneg ? -rh : rh, (rneg ? -rl : rl) + zero(F))
+        end
+    end
+    big = floatmax(F) * _dr_two(F, -2 * _dr_p(F))
+    ((ax <= big) & (ax > 0) & (ay < F(Inf)) & (qf < big)) || return _quotrem(x, y, mode)
+    qh, ql, rh, rl, ok = _dr_steps(ah, al, bh, bl, up, wantq)
+    ok || return _quotrem(x, y, mode)
+    return T(qneg ? -qh : qh, (qneg ? -ql : ql) + zero(F)), T(rneg ? -rh : rh, (rneg ? -rl : rl) + zero(F))
+end
+```
+
+```julia
+@inline _quotrem_fast(x::DoubleFloat{F}, y::DoubleFloat{F}, mode, wantq::Bool) where {F} =
+    _quotrem_fast_words(x, y, mode, wantq)
+```
+
+#### H.2 Double32: the exact work in one `Float64`
+
+Most Double32 pairs fit one `Float64` exactly. These methods are more
+specific than the generic ones above and fall back to them. `_pair32` is in
+component I. Entries 6 and 9 give the reasoning.
+
+```julia
+@inline function _div_exact(x::Double32, y::Double32, mode)
+    xh, yh = HI(x), HI(y)
+    qf = abs(xh) / abs(yh)
+    qneg = signbit(xh) != signbit(yh)
+    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    q = floor(qf); frac = qf - q; d = qf * Float32(0x1p-21)
+    if (qf < Float32(0x1p20)) & (frac > d) & (1 - frac > d)      # tier 1, Float32
+        q += up
+        return Double32(qneg ? -q : q, 0.0f0)
+    end
+    return _div_wide(x, y, mode, qneg, up)
+end
+
+@noinline function _div_wide(x::Double32, y::Double32, mode, qneg, up)
+    xh, xl = Float64(HI(x)), Float64(LO(x)); yh, yl = Float64(HI(y)), Float64(LO(y))
+    a, ea = two_sum(xh, xl); b, eb = two_sum(yh, yl)             # exact iff ea == eb == 0
+    qf = abs(a) / abs(b)
+    q = floor(qf); frac = qf - q; d = qf * 0x1p-51
+    if (ea == 0) & (eb == 0) & (qf < 0x1p49) & (frac > d) & (1 - frac > d)
+        q += up
+        return _pair32(qneg ? -q : q)                            # tier 2, Float64
+    end
+    return first(_quotrem_fast(x, y, mode, true))                # the Double32 method below
+end
+```
+
+```julia
+@inline function _quotrem_fast(x::Double32, y::Double32, mode, wantq::Bool)
+    xh, xl = Float64(HI(x)), Float64(LO(x)); yh, yl = Float64(HI(y)), Float64(LO(y))
+    a, ea = two_sum(xh, xl); b, eb = two_sum(yh, yl)
+    xneg, yneg = signbit(xh), signbit(yh)
+    qneg = xneg != yneg
+    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
+    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    aa, bb = abs(a), abs(b)
+    qf = aa / bb
+    if (ea == 0) & (eb == 0) & (qf < 0x1p49) & (aa > 0) & (bb < Inf) & (!up | (qf >= 1))
+        q = floor(qf) + up
+        r = fma(-q, bb, aa); r = up ? 0.0 - r : r
+        if !((r >= 0) & (r < bb))                      # trial quotient off by one
+            q += (r < 0) == up ? 1.0 : -1.0
+            r = fma(-q, bb, aa); r = up ? 0.0 - r : r
+        end
+        if (r >= 0) & (r < bb)
+            return _pair32(qneg ? -q : q), _bounded_remainder(_pair32(rneg ? -r : r), y)
+        end
+    end
+    return _quotrem_fast_words(x, y, mode, wantq)      # the generic kernel above
+end
+```
+
+#### H.3 The `Base` methods
+
+```julia
+const _FastDivrem = Union{Float32,Float64}
+
+Base.div(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:_FastDivrem} =
+    _div_exact(x, y, mode)
+Base.rem(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:_FastDivrem} =
+    last(_quotrem_fast(x, y, RoundToZero, false))
+Base.mod(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:_FastDivrem} =
+    last(_quotrem_fast(x, y, RoundDown, false))
+Base.divrem(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:_FastDivrem} =
+    _quotrem_fast(x, y, RoundToZero, true)
+Base.divrem(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:_FastDivrem} =
+    _quotrem_fast(x, y, mode, true)
+Base.fldmod(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:_FastDivrem} =
+    _quotrem_fast(x, y, RoundDown, true)
+```
+
+`fld` and `cld` reach `div` with `RoundDown` and `RoundUp`. The existing
+methods for `F<:IEEEFloat` stay and serve `Float16`. `rem` with a rounding
+mode is covered in entry 5, and the `GPUDouble32` methods in entry 10.
+
+This component does not depend on the others except for `_pair32` and the
+pair quotient `x / y` inside `_div_wide`, whose results components A to G do
+not change. It was verified on its own (entries 1 to 10) and is not part of
+the merged run below.
+
+### I. Double32 through `Float64` and Double64 (`src/elementary/double32.jl`)
+
+Three conversions, each for one situation. They are not interchangeable.
+
+```julia
+# 1. An exactly known Float64 value to its nearest Double32 pair. Exact
+#    rounding of both words; used where the value is the mathematical result
+#    (quotients and remainders in H, the reciprocal in entry 22).
+@inline _pair32(v::Float64) =
+    (h = Float32(v); _nearest_pair(Float32, h, Float32(v - Float64(h))))
+
+# 2. A Double32 with a finite nonzero head to the Double64 of the same value.
+@inline _double32_widen(x::Double32) =
+    unsafe_double(Float64, two_hilo_sum_(Float64(HI(x)), Float64(LO(x)))...)
+
+# 3. A Double64 function result to a Double32, by two conversions. Valid for
+#    a finite result that is not a negative zero (decision 1).
+@inline function _double32_narrow_plain(y::Double64)
+    h, l = HILO(y)
+    r = Float32(h)
+    a = (h - Float64(r)) + l
+    lo = Float32(a)
+    s = r + lo
+    return unsafe_double(Float32, s, (lo - (s - r)) + 0.0f0)
+end
+```
+
+The route that uses 2 and 3, and the arguments each function admits to 3:
+
+```julia
+@inline _double32_plain_range(f, h) = false           # no method: exact narrowing
+@inline _double32_plain_range(::Union{typeof(log10),typeof(log),typeof(log2)}, h) =
+    (zero(h) < h) & (h < Inf32)
+@inline _double32_plain_range(::typeof(exp), h) = (-150.0f0 <= h) & (h <= 88.5f0)
+@inline _double32_plain_range(::typeof(cos), h) = abs(h) <= 4.0f0
+@inline _double32_plain_range(::Union{typeof(sin),typeof(tan)}, h) =
+    (zero(h) < abs(h)) & (abs(h) <= 4.0f0)
+@inline _double32_plain_range(::typeof(asinh), h) = (zero(h) < abs(h)) & (abs(h) < Inf32)
+
+# f evaluated in Double64 for a Double32 argument.
+@inline function _double32_widened(f::F, x::Double32) where {F}
+    h = HI(x)
+    _ordinary_bits(h) || return Double32(f(Double64(x)))      # zero, infinity, NaN: as now
+    y = f(_double32_widen(x))
+    return _double32_plain_range(f, h) ? _double32_narrow_plain(y) : Double32(y)
+end
+```
+
+The three places that evaluate a function in Double64 call it:
+
+```julia
+# src/elementary/double32.jl
+@inline function _double32_fallback(f, x)
+    h, l = HILO(x)
+    if any(g -> f === g, (expm1, log1p, atan, tan, sinh, tanh)) && (iszero(h) & iszero(l))
+        return x
+    end
+    return _double32_widened(f, x)
+end
+# in `_double32_exp_fallback`, the last line becomes
+    return _double32_widened(exp, x)
+
+# src/elementary/widened.jl (the generic method stays for the other pair types)
+@inline (k::_WidenedScalar)(x::Double32) = _double32_widened(k.operation, x)
+```
+
+Rules:
+
+- **The admission is on the argument.** Every form that tested the result
+  after the kernel lost the gain (entry 23).
+- **A range must exclude** every argument whose result can be a negative
+  zero, infinite, NaN, or beyond `floatmax(Float32)`. Subnormal results and
+  subnormal low words need no exclusion. Each range above was measured
+  (entries 23, 25, 26, 28, 31, 33).
+- **`+ 0.0f0` in the split is required**; it turns a `-0.0f0` low word into
+  the `+0.0f0` the exact narrowing stores.
+- **`_double32_widen` is wrong for a negative zero** (the two-sum gives
+  `+0.0`), which is why `_ordinary_bits(h)` comes first.
+- `_pair32` must not be replaced by the plain split, and
+  `Double32(::Float64)` must not be used in its place on a hot path (4 ns;
+  entry 6).
+
+### J. Unguarded kernels inside elementary functions
+
+Where the argument range makes every intermediate an ordinary number, the
+scalar operators' guards cannot fail, and the bare kernels of
+`src/arith/batchops.jl` (`_batch_add`, `_batch_sub`, `_batch_mul`,
+`_batch_div`, `_batch_square`, `_batch_sqrt`) return the same words. With
+component D, `_batch_mul` is the product kernel itself.
+
+```julia
+# src/elementary/trig.jl (the generic method stays for the other word types)
+@inline function sincos_circle(x::Double64)
+    idx = index_npio32(x)
+    rest = x - npio32[idx]
+    sin_part = sin_npio32[idx]
+    cos_part = cos_npio32[idx]
+    sin_rest, cos_rest = sincos_taylor(rest)
+    s = _batch_add(_batch_mul(sin_part, cos_rest), _batch_mul(cos_part, sin_rest))
+    c = _batch_sub(_batch_mul(cos_part, cos_rest), _batch_mul(sin_part, sin_rest))
+    return s, c
+end
+
+@inline _tan_circular_ratio(x::Double64, s, c) =
+    (t = _batch_div(s, c); signbit(x) ? -t : t)
+
+# src/elementary/archyperbolic.jl
+@inline function _asinh_radical(x::Double64)
+    isnan(x) && return x
+    ax = abs(x)
+    h = HI(ax)
+    if (0x1p-400 <= h) & (h < 0x1p53)
+        one64 = Double64(1.0)
+        x2 = _batch_square(ax)
+        u = _batch_add(ax, _batch_div(x2, _batch_add(one64, _batch_sqrt(_batch_add(one64, x2)))))
+        return copysign(log1p(u), x)
+    end
+    x2 = square(ax)
+    u = ax + x2 / (1.0 + sqrt(1.0 + x2))
+    return copysign(log1p(u), x)
+end
+```
+
+The `_batch_*` functions are looked up when these methods are first compiled,
+so the include order of the files does not matter. Entries 34 and 36 give the
+ranges and the reasoning. The Double32 `tan` and `asinh` reach these through
+component I and gain from both (entries 31 and 33).
+
+### K. The far-magnitude exit of `hypot` (`src/arith/totals.jl`, decision 2)
+
+```julia
+@inline _hypot_far(::Type{F}) where {F<:IEEEFloat} = ldexp(one(F), cld(3precision(F) + 8, 2) + 1)   # 2^41 for Float32
+@inline _hypot_low(::Type{F}) where {F<:IEEEFloat} = ldexp(one(F), 2precision(F) + 4)               # 2^52 for Float32
+
+@inline function _hypot_words(divide::D, multiply::M, add::A, xh::F, xl::F, yh::F, yl::F) where {D,M,A,F<:IEEEFloat}
+    (isinf(xh) || isinf(yh)) && return F(Inf), zero(F)
+    (isnan(xh) || isnan(yh)) && return F(NaN), zero(F)
+    signbit(xh) && ((xh, xl) = (-xh, -xl))
+    signbit(yh) && ((yh, yl) = (-yh, -yl))
+    if _less_words(xh, xl, yh, yl)
+        xh, xl, yh, yl = yh, yl, xh, xl
+    end
+    iszero(yh) && return xh, iszero(xl) ? zero(F) : xl
+    # y far below x and the low word of x not far below its head:
+    # the correction x·(y/x)²/2 is under an eighth of a unit of the low word.
+    (yh * _hypot_far(F) < xh) & (abs(xl) * _hypot_low(F) >= xh) && return xh, xl
+    rh, rl = divide(yh, yl, xh, xl)
+    th, tl = multiply(rh, rl, rh, rl)
+    sh, sl = sqrt_w(add(one(F), zero(F), th, tl)...)
+    return multiply(xh, xl, sh, sl)
+end
+```
+
+Only the marked line is new. Entry 35 gives the derivation.
+
+## The merged form, verified and timed
+
+The entries verify each fix against the current code one at a time. To check
+that the components work together, components A to G, I, J and K were
+applied at once to a copy of the package, on top of component D, and compared
+with a reference copy that has component D only (the reference for
+"unchanged results" once decision 3 is in).
+
+**Results.** 44 operations, 30 of them also with subnormals flushed to zero
+(`set_zero_subnormals(true)`): `+`, `-`, `*`, `/` on two pairs; the eight
+pair-and-word and word-and-pair forms; `inv`, `sqrt`, `hypot`; and `sin`,
+`cos`, `sincos`, `tan`, `asinh` for both types, with `log10`, `log`, `log2`
+and `exp` for Double32. Arithmetic ran on 150,196 operand pairs per type:
+exponents over the whole range, sums and differences that cancel exactly or
+in all but the last place, products and quotients at both ends of the range,
+operands of nearby and of very different size, a word equal to plus or minus
+the pair's head, and every combination of fourteen special values. The
+functions ran on 117,000 to 140,000 arguments each. **Every result had the
+same words in both copies: 0 mismatches in all 44 comparisons, and 0 in the
+30 flush-mode comparisons.** (The plain narrowing of component I can differ
+at a rounding tie; none occurred.)
+
+Two things the merged run changed in the components, both recorded above:
+the `_word` forms of the cold exits (component C), and the out-of-line
+`_inv_rare` (component E).
+
+**Times** of the merged copy, nanoseconds per call on the benchmark rows.
+"Reference" is the copy with component D only, so its product rows already
+have the symmetric kernel.
+
+| Operation and inputs | 1.12 | 2.0 now | Reference | Merged |
+|----------------------|------|---------|-----------|--------|
+| Double64 `+`, 0.5 to 2 / exact cancellation | 2.24 / 2.24 | 2.12 / 7.00 | 2.13 / 7.02 | 2.05 / 2.02 |
+| Double64 `-`, 0.5 to 2 / exact cancellation | 2.21 / 2.21 | 2.16 / 7.08 | 2.16 / 7.06 | 2.00 / 2.14 |
+| Double64 `*`, 0.5 to 2 / wide / overflow / underflow | 1.61 / 1.60 / 6.54 / 1.60 | 2.34 / 2.31 / 7.76 / 12.01 | 1.15 / 1.15 / 5.46 / 10.0 | 0.85 / 0.86 / 1.47 / 0.99 |
+| Double64 `/`, 0.5 to 2 / wide / overflow | 1.97 / 1.97 / 6.26 | 2.60 / 2.60 / 9.82 | 2.69 / 2.70 / 9.81 | 1.61 / 1.61 / 1.54 |
+| Double64 `x + 1.5`, `x - 1.5` | 1.92 / 1.92 | 2.34 / 2.34 | 2.34 / 2.35 | 1.78 / 1.78 |
+| Double64 `x * 1.5`, `x / 1.5` | 1.51 / 2.06 | 4.42 / 3.15 | 4.42 / 3.17 | 0.70 / 1.54 |
+| Double64 `inv`, 0.1 to 2 / wide | 3.56 / 3.56 | 4.24 / 4.26 | 4.25 / 4.25 | 3.16 / 3.14 |
+| Double64 `hypot`, 0.5 to 2 / wide | 16.3 / 21.5 | 15.4 / 21.7 | 15.0 / 21.0 | 12.4 / 3.6 |
+| Double64 `tan`, 0.6 to 1.5 / -6.2 to 6.2 | 85.1 / 103.0 | 93.3 / 108.7 | 88.9 / 104.5 | 79.2 / 95.8 |
+| Double64 `asinh`, -5 to 5 / -64 to 64 | 74.9 / 75.1 | 79.8 / 81.1 | 79.7 / 81.1 | 62.5 / 64.9 |
+| Double32 `+`, 0.5 to 2 / exact cancellation | 2.06 / 2.05 | 2.12 / 5.97 | 2.13 / 5.99 | 2.09 / 2.21 |
+| Double32 `-`, 0.5 to 2 / exact cancellation | 2.04 / 2.04 | 2.08 / 6.03 | 2.13 / 6.05 | 2.07 / 2.28 |
+| Double32 `*`, 0.5 to 2 / wide / overflow / underflow | 1.42 / 1.45 / 3.98 / 17.73 | 1.60 / 1.62 / 4.24 / 30.83 | 1.62 / 1.63 / 4.40 / 31.0 | 0.90 / 0.95 / 1.37 / 18.2 |
+| Double32 `/`, 0.5 to 2 / wide / overflow | 1.79 / 1.79 / 2.65 | 2.38 / 2.38 / 5.94 | 2.41 / 2.39 / 5.95 | 1.66 / 1.70 / 1.50 |
+| Double32 `x + 1.5`, `x - 1.5` | 1.87 / 1.87 | 2.18 / 2.18 | 2.19 / 2.19 | 1.77 / 1.84 |
+| Double32 `x * 1.5`, `x / 1.5` | 1.60 / 2.50 | 1.60 / 3.33 | 1.62 / 3.38 | 1.24 / 1.51 |
+| Double32 `inv`, 0.1 to 20 / 1e-20 to 1e-3 / 1e3 to 1e20 | 3.36 / 3.37 / 3.36 | 3.18 / 4.16 / 4.24 | not run | 2.93 / 3.46 / 3.49 |
+| Double32 `hypot`, 0.5 to 2 / wide | 14.5 / 34.8 | 6.4 / 38.0 | 6.4 / 34.0 | 6.4 / 10.8 |
+| Double32 `log10`, 1e-30 to 0.05 / 50 to 1e30 | 34.9 / 35.0 | 43.5 / 43.7 | 44.2 / 44.7 | 33.4 / 33.6 |
+| Double32 `exp`, -87 to -65 / 81 to 88 | 37.9 / 37.9 | 46.1 / 31.0 | 46.0 / 31.3 | 22.2 / 21.9 |
+| Double32 `cos`, 1e-6 to 1e-4 | 37.9 | 45.8 | 45.8 | 38.2 |
+| Double32 `sin`, 1e-6 to 1e-4 | 37.7 | 44.8 | 44.9 | 36.3 |
+| Double32 `log2`, 0.9 to 1.1 / 10 to 1e30 | 30.3 / 32.2 | 34.8 / 31.8 | 34.9 / 31.8 | 25.1 / 22.7 |
+| Double32 `log`, 0.9 to 1.1 / 10 to 1e30 | 32.3 / 35.0 | 34.5 / 31.7 | 35.0 / 31.7 | 25.3 / 23.0 |
+| Double32 `tan`, 0.6 to 1.5 | 89.5 | 100.5 | 96.2 | 85.2 |
+| Double32 `asinh`, -5 to 5 / 1e10 to 1e30 | 83.4 / 58.0 | 91.5 / 60.4 | 91.7 / 60.1 | 67.7 / 44.8 |
+
+Rows inside the `Float64` routes of Double32 (for example `log10` on 0.1 to
+20, 8.0 ns) were unchanged, and `sqrt` was unchanged (1.17 and 1.79 ns).
+
+What the merged times show beyond the single entries:
+
+- **Every measured row is within 10% of 1.12.0** except Double32 `-` on exact
+  cancellation (12% slower, entry 16). Double32 `+` on exact cancellation is
+  8% slower, and the Double32 product that underflows 3% slower (the
+  subnormal arithmetic both versions do).
+- **The cost accepted in decision 2 does not appear.** With the faster
+  quotient and product, Double64 `hypot` on 0.5 to 2 is 12.4 ns with the exit
+  in place, against 15.4 ns now.
+- **Double32 `tan` and `asinh` gain from two components at once** (I and J),
+  which the entries could only estimate: 85.2 and 67.7 ns.
+- **Double64 `inv` is 3.16 ns in the operator**, not the 2.72 ns of the
+  isolated kernel in entry 27; both are inside the target.
+
+---
+
+## 1. Double64 `cld`
+
+### Cause
+
+`cld(x, y)` is `div(x, y, RoundUp)`, which is `first(_quotrem(x, y, RoundUp))`
+in `src/contract/divrem.jl`. Every call forms the exact integer quotient *and*
+the exact remainder in integer arithmetic, then throws the remainder away.
+
+1. **The quotient is computed through the remainder.** `_exact_divrem` scales
+   all four words to integers and calls `divrem` on them. `cld` needs only the
+   integer part of `x / y`, which a single `Float64` division settles for
+   nearly every input.
+2. **The compact path is a 128-bit software division.** When the four words lie
+   within 126 bits of one another, the operands become `UInt128` and
+   `divrem(::UInt128, ::UInt128)` runs (two library calls, one for the quotient
+   and one for the remainder). With `Base.decompose` on four words and
+   `_round_compact` on two results this costs about 50 ns.
+3. **The window is narrow.** Benchmark pairs carry 108 bits each, so a quotient
+   above about 2^18 already leaves the 126-bit window. `x` in 1e3 to 1e6
+   against `y` in 0.5 to 2 mostly misses it.
+4. **Outside the window every call allocates.** `_wide_divrem` builds `BigInt`
+   operands, divides, and `_divrem_pack` converts back through a `Rational`.
+   That is 1.2 to 1.6 μs.
+
+1.12.0 returns `ceil(x / y)` from the rounded pair quotient: fast, and wrong
+whenever the rounded quotient lands on the other side of an integer.
+
+### Fix: certify the floating-point quotient, fall back only when uncertain
+
+The exact answer is kept. The integer route stays as the last fallback, and
+three floating-point tiers in front of it return only results they can prove.
+
+**Tier 1, one division (quotient below 2^49).** Let `qf = |HI(x)| / |HI(y)|`.
+Both pairs are normalized (`|lo| ≤ ulp(hi)/2`), so the true quotient `Q` of the
+pair values satisfies `|Q - qf| ≤ 3·2^-53·qf < 2^-51·qf`. If `qf` lies more than
+`δ = 2^-50·qf` from the integers on both sides, `trunc(Q) = floor(qf)` is
+certain. The remainder is then certainly nonzero, so the directed modes add one
+without looking at it: `RoundUp` adds one when the signs agree, `RoundDown`
+when they differ.
+
+**Tier 2, one pair division (quotient from 2^49 to 2^96).** Take `z = |x / y|`
+from the pair kernel and apply the same test to the fractional part of the pair,
+with the margin `2^-98·z`. This needs the pair division's relative error to be
+below 2^-98; the kernel's bound must be checked against this before the tier is
+enabled (the stress test below found no counterexample).
+
+**Tier 3, exact residual (everything else in range).** Described under
+"Shared kernel" below. It forms `x - q·y` exactly with error-free transforms and
+corrects `q` by at most one. It handles exact integer ratios and quotients too
+close to an integer for tiers 1 and 2, and quotients up to the overflow guard by
+repeated reduction.
+
+**Tier 4.** The existing `_quotrem`, unchanged, for non-finite or zero operands,
+results near overflow, and any case where a certificate fails.
+
+### Code
+
+Component H: the residual kernel, `_div_exact`, `_div_wide` and `_div_resid`.
+`Base.div(x, y, mode)` becomes `_div_exact(x, y, mode)`; `cld` reaches it with
+`mode === RoundUp`.
 
 ### Verification
 
@@ -514,37 +1186,8 @@ once the quotient passes about 2^53 and is off by up to 1e-26 of `|y|` at
 for a quotient below 2^49: one division, one `_resid2`, one `_dr_pair`, one
 range test. Everything else is out of line.
 
-```julia
-@inline function _quotrem_fast(x::DoubleFloat{F}, y::DoubleFloat{F}, mode, wantq::Bool) where {F}
-    xh, xl = HILO(x); yh, yl = HILO(y)
-    ax, ay = abs(xh), abs(yh)
-    qf = ax / ay
-    xneg, yneg = signbit(xh), signbit(yh)
-    qneg = xneg != yneg
-    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
-    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
-    ah, al = xneg ? (-xh, -xl) : (xh, xl)
-    bh, bl = yneg ? (-yh, -yl) : (yh, yl)
-    T = DoubleFloat{F}
-    if (qf < _dr_two(F, _dr_p(F) - 4)) & (ax > 0) & (ay < F(Inf))
-        q = floor(qf) + up
-        g1, g2, g3, ok = _resid2(ah, al, bh, bl, q)
-        rh, rl, ok2, _ = _dr_pair(g1, g2, g3, zero(F), true)
-        rh, rl = up ? (zero(F) - rh, -rl) : (rh, rl)
-        if ok & ok2 & (rh >= 0) & _dr_below(rh, rl, bh, bl)
-            return T(qneg ? -q : q, zero(F)), T(rneg ? -rh : rh, (rneg ? -rl : rl) + zero(F))
-        end
-    end
-    big = floatmax(F) * _dr_two(F, -2 * _dr_p(F))
-    ((ax <= big) & (ax > 0) & (ay < F(Inf)) & (qf < big)) || return _quotrem(x, y, mode)
-    qh, ql, rh, rl, ok = _dr_steps(ah, al, bh, bl, up, wantq)
-    ok || return _quotrem(x, y, mode)
-    return T(qneg ? -qh : qh, (qneg ? -ql : ql) + zero(F)), T(rneg ? -rh : rh, (rneg ? -rl : rl) + zero(F))
-end
-
-Base.mod(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:Union{Float32,Float64}} =
-    last(_quotrem_fast(x, y, RoundDown, false))
-```
+The code is `_quotrem_fast_words` in component H, and `Base.mod` is
+`last(_quotrem_fast(x, y, RoundDown, false))`.
 
 How the directed mode is handled without a second subtraction. The existing
 code divides magnitudes, then for `RoundDown` with unequal signs replaces the
@@ -614,16 +1257,8 @@ and its result is wrong by up to a full divisor for `x` near 1e15 to 1e18.
 
 ### Fix
 
-`_quotrem_fast` from entry 4 with `mode === RoundToZero`:
-
-```julia
-Base.rem(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:Union{Float32,Float64}} =
-    last(_quotrem_fast(x, y, RoundToZero, false))
-Base.divrem(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:Union{Float32,Float64}} =
-    _quotrem_fast(x, y, RoundToZero, true)
-Base.divrem(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:Union{Float32,Float64}} =
-    _quotrem_fast(x, y, mode, true)
-```
+`_quotrem_fast` (component H) with `mode === RoundToZero`; `rem` and both
+`divrem` methods are in the method table there.
 
 `up` is always false here, so the trial quotient is `floor(qf)` and the
 remainder takes the sign of `x`. `|x| < |y|` needs no special case: the trial
@@ -686,35 +1321,8 @@ below 2^38). Double32 gets one more tier that Double64 cannot have: **most
 Double32 pairs fit one `Float64` exactly**, and there the hardware does the
 exact work.
 
-```julia
-@inline _pair32(v::Float64) =
-    (h = Float32(v); _nearest_pair(Float32, h, Float32(v - Float64(h))))
-
-@inline function _div_exact(x::Double32, y::Double32, mode)
-    xh, yh = HI(x), HI(y)
-    qf = abs(xh) / abs(yh)
-    qneg = signbit(xh) != signbit(yh)
-    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
-    q = floor(qf); frac = qf - q; d = qf * Float32(0x1p-21)
-    if (qf < Float32(0x1p20)) & (frac > d) & (1 - frac > d)      # tier 1, Float32
-        q += up
-        return Double32(qneg ? -q : q, 0.0f0)
-    end
-    return _div_wide(x, y, mode, qneg, up)
-end
-
-@noinline function _div_wide(x::Double32, y::Double32, mode, qneg, up)
-    xh, xl = Float64(HI(x)), Float64(LO(x)); yh, yl = Float64(HI(y)), Float64(LO(y))
-    a, ea = two_sum(xh, xl); b, eb = two_sum(yh, yl)             # exact iff ea == eb == 0
-    qf = abs(a) / abs(b)
-    q = floor(qf); frac = qf - q; d = qf * 0x1p-51
-    if (ea == 0) & (eb == 0) & (qf < 0x1p49) & (frac > d) & (1 - frac > d)
-        q += up
-        return _pair32(qneg ? -q : q)                            # tier 2, Float64
-    end
-    return first(_quotrem_fast(x, y, mode, true))                # entry 9
-end
-```
+The code is the Double32 methods of `_div_exact` and `_div_wide` in component
+H, with `_pair32` from component I.
 
 - Tier 1 is the entry 1 test in `Float32`: the true quotient is within
   `3·2^-24·qf` of `qf`, and the margin is `2^-21·qf`.
@@ -756,7 +1364,7 @@ per quotient bit, with the remainder computed and discarded.
 
 ### Fix
 
-`cld` is `div(x, y, RoundUp)` and uses the entry 6 `_div_exact` with
+`cld` is `div(x, y, RoundUp)` and uses the Double32 `_div_exact` of component H with
 `up = !qneg`. Nothing else is needed. With equal signs and a certified
 non-integer quotient the result is `floor(qf) + 1`; an exact multiple fails the
 certificate and is resolved by the residual in `_quotrem_fast`, which returns
@@ -788,7 +1396,7 @@ The same as entry 6: the nine-limb shift-and-subtract division.
 
 ### Fix
 
-`div(x, y)` uses the entry 6 `_div_exact` with `mode === RoundToZero`
+`div(x, y)` uses the Double32 `_div_exact` of component H with `mode === RoundToZero`
 (`up` false). `divrem(x, y)` must call `_quotrem_fast` (entry 9) once and not
 pair `_div_exact` with a separate remainder.
 
@@ -817,36 +1425,9 @@ shift-and-subtract division, then two 288-bit roundings.
 
 ### Fix: the remainder in one `fma` when the pairs fit a `Float64`
 
-```julia
-@inline function _quotrem_fast(x::Double32, y::Double32, mode, wantq::Bool)
-    xh, xl = Float64(HI(x)), Float64(LO(x)); yh, yl = Float64(HI(y)), Float64(LO(y))
-    a, ea = two_sum(xh, xl); b, eb = two_sum(yh, yl)
-    xneg, yneg = signbit(xh), signbit(yh)
-    qneg = xneg != yneg
-    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
-    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
-    aa, bb = abs(a), abs(b)
-    qf = aa / bb
-    if (ea == 0) & (eb == 0) & (qf < 0x1p49) & (aa > 0) & (bb < Inf) & (!up | (qf >= 1))
-        q = floor(qf) + up
-        r = fma(-q, bb, aa); r = up ? 0.0 - r : r
-        if !((r >= 0) & (r < bb))                      # trial quotient off by one
-            q += (r < 0) == up ? 1.0 : -1.0
-            r = fma(-q, bb, aa); r = up ? 0.0 - r : r
-        end
-        if (r >= 0) & (r < bb)
-            return _pair32(qneg ? -q : q), _bounded_remainder(_pair32(rneg ? -r : r), y)
-        end
-    end
-    return _quotrem_fast_words(x, y, mode, wantq)      # the generic entry 4 method
-end
-
-Base.mod(x::Double32, y::Double32) = last(_quotrem_fast(x, y, RoundDown, false))
-```
-
-The generic method of entry 4 keeps its body under another name
-(`_quotrem_fast_words` above) and serves Double32 pairs that do not fit a
-`Float64`, quotients of 2^49 and above, and failed tests.
+The code is the Double32 method of `_quotrem_fast` in component H. The
+generic residual kernel (`_quotrem_fast_words`) serves Double32 pairs that do
+not fit a `Float64`, quotients of 2^49 and above, and failed tests.
 
 Why one `fma` is exact:
 
@@ -900,13 +1481,8 @@ The same as entry 6: the nine-limb shift-and-subtract division.
 
 ### Fix
 
-The entry 9 `_quotrem_fast` with `mode === RoundToZero`:
-
-```julia
-Base.rem(x::Double32, y::Double32) = last(_quotrem_fast(x, y, RoundToZero, false))
-Base.divrem(x::Double32, y::Double32, mode::_DivremModes = RoundToZero) =
-    _quotrem_fast(x, y, mode, true)
-```
+The Double32 method of `_quotrem_fast` (component H) with
+`mode === RoundToZero`; the `Base` methods are in the method table there.
 
 `up` is false, so the `(qf >= 1)` guard never applies and every pair that fits
 a `Float64` with a quotient below 2^49 takes the single-`fma` path, including
@@ -958,28 +1534,11 @@ magnitudes 0.70, product overflows 0.84.
 
 ### Fix A (bit-identical to 2.0): inline the operator, settle zero and certain overflow in the cold branch
 
+Two components: G (`@inline` on `Base.:*`), and the cold exit `_mul_rare` of
+component C, which `mul_g` calls where it called `_mul_slow`:
+
 ```julia
-# src/arith/totals.jl
-@inline _mul_certain_overflow(::Type{F}) where {F<:IEEEFloat} =
-    ldexp(one(F), exponent(floatmax(F))) * (1 + 8eps(F))
-
-# Reached only when the bare core's high word is zero, infinite or NaN.
-@inline function _mul_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    h0 = xh * yh
-    iszero(z[1]) && return (h0, z[2])
-    t = (xh * F(0.5)) * yh
-    (isfinite(xh) & isfinite(yh) & (abs(t) >= _mul_certain_overflow(F))) &&
-        return (copysign(F(Inf), h0), zero(F))
-    return _mul_slow(xh, xl, yh, yl)
-end
-
-@inline function mul_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    z = mul_pair_core((xh, xl), (yh, yl))
-    return _ordinary(z[1]) ? z : _mul_rare(z, xh, xl, yh, yl)
-end
-
-# src/arith/operators.jl
-@inline (Base.:(*))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = mul_dbdb_db(x, y)
+return _ordinary(z[1]) ? z : _mul_rare(z, xh, xl, yh, yl)
 ```
 
 Why the two exits return what `mul_w` returns:
@@ -996,20 +1555,9 @@ Why the two exits return what `mul_w` returns:
   infinity with a zero low word. Products closer to the threshold still go to
   `_mul_slow`.
 
-The exits add nothing to the hot path: they sit behind the `_ordinary` test
-that is already there.
-
 ### Fix B (adopted; changes low-order bits): a symmetric core, no ordering
 
-```julia
-# Joldeş, Muller, Popescu (2017), Algorithm 10. Symmetric in x and y.
-@inline function mul_pair_core(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    xhi, xlo = x
-    yhi, ylo = y
-    hi, lo = two_prod_(xhi, yhi)
-    return two_hilo_sum_(hi, lo + (xhi * ylo + xlo * yhi))
-end
-```
+The kernel is component D.
 
 Every operation in it is commutative in the operands, so `x * y === y * x`
 holds without `_ordered_mul_words`, which is then deleted from the scalar
@@ -1019,27 +1567,11 @@ become commutative as well (entry 19).
 
 With the ordering gone, the guard is the largest remaining cost, and the
 integer test of entry 12 now pays for Double64 too (it did not while the
-ordering dominated). The adopted form is:
+ordering dominated). The adopted `mul_g` is the one in component E:
+`_ordinary_bits` in front of `_mul_rare`. Component D lists the two other
+source changes (the Double64 method of `mul_dbdb_db` and `_batch_mul`).
 
-```julia
-# src/arith/totals.jl
-@inline function mul_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    z = mul_pair_core((xh, xl), (yh, yl))
-    return _ordinary_bits(z[1]) ? z : _mul_rare(z, xh, xl, yh, yl)
-end
-
-# src/arith/operators.jl: delete the method `mul_dbdb_db(x::Double64, y::Double64)`,
-# which called `_ordered_mul_words`. The generic method, unchanged, then
-# serves every word type:
-@inline mul_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
-    unsafe_double(T, mul_g(x.hi, x.lo, y.hi, y.lo)...)
-
-# src/arith/batchops.jl
-@inline _batch_mul(x, y) = unsafe_double(Float64, mul_pair_core(HILO(x), HILO(y))...)
-```
-
-`_ordered_mul_words` has no other use and can be deleted with it. What goes
-with the change:
+What goes with the change:
 
 - Results differ from 2.0 in the last bits. The measured maximum relative error
   was 3.48 u² over 100,000 Double64 products against 3.78 u² for the current
@@ -1080,6 +1612,7 @@ on the new kernel without change.
 | product underflows | 1.60 | 12.01 | 2.03 | 1.26 | 0.94 | 1.70 |
 
 Target met on every row with the adopted form; each is faster than 1.12.0.
+With every component applied the rows measured 0.85, 0.86, 1.47 and 0.99 ns.
 (Fix A alone, with unchanged results, met it on the fast path and on overflow
 and stayed 21% slower on underflow to zero, because the ordering runs before
 the zero exit.)
@@ -1118,55 +1651,14 @@ return _ordinary(z[1]) & (abs(xh) >= _small(F)) & (abs(xh) < _big(F)) ? z : _div
 
 ### Fix
 
-```julia
-# src/arith/totals.jl
+Four components, with nothing outside them:
 
-# Whether the processor flushes subnormal numbers, read from its control
-# register. The arithmetic probe stays for other architectures.
-@inline function _flushes_subnormals()
-    @static if Sys.ARCH === :x86_64 || Sys.ARCH === :i686
-        r = Ref{UInt32}(0)
-        GC.@preserve r ccall("llvm.x86.sse.stmxcsr", llvmcall, Cvoid, (Ptr{UInt32},),
-            Base.unsafe_convert(Ptr{UInt32}, r))
-        return (r[] & 0x00008040) != 0          # FTZ (bit 15) or DAZ (bit 6)
-    else
-        return iszero(reinterpret(Float32, 0x00800001) * _half_live())
-    end
-end
-
-@inline _flush_band(xh::Float32, yh::Float32) = (abs(xh) < Float32(0x1p-78)) & (abs(yh) < Float32(0x1p76))
-@inline _flush_band(xh::F, yh::F) where {F<:IEEEFloat} = false
-
-# Reached only when the core's result is not ordinary or the numerator is small.
-@inline function _div_rare(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    (_flush_band(xh, yh) && _flushes_subnormals()) && return _div_slow(xh, xl, yh, yl)
-    h0 = xh / yh
-    isfinite(h0) || return (h0, zero(F))
-    return _div_slow(xh, xl, yh, yl)
-end
-
-# The two range tests on the integer bits of the magnitudes: one unsigned
-# compare each, with no floating-point compare feeding the branch.
-@inline _magbits(x::F) where {F<:IEEEFloat} = reinterpret(Unsigned, abs(x))
-@inline function _ordinary_bits(z::F) where {F<:IEEEFloat}      # 0 < |z| < Inf
-    b = _magbits(z)
-    return (b - one(b)) < (reinterpret(Unsigned, F(Inf)) - one(b))
-end
-
-@inline function div_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    z = div_pair_core((xh, xl), (yh, yl))
-    ok = _ordinary_bits(z[1]) & (_magbits(xh) >= reinterpret(Unsigned, _small(F)))
-    (ok && !(_flush_band(xh, yh) && _flushes_subnormals())) && return z
-    return _div_rare(xh, xl, yh, yl)
-end
-
-# src/arith/operators.jl
-@inline (Base.:(/))(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = dvi_dbdb_db(x, y)
-```
-
-`_half_live()` stands for the existing non-foldable probe (keep
-`_needs_flush_division`'s body for that branch). `_needs_flush_division` itself
-stays as it is inside `div_w`, which devices use.
+- B: `_flushes_subnormals` reads the control register, and `_flush_band`
+  names the operands that need it;
+- A: `_ordinary_bits` and `_above_small` replace the floating-point range
+  tests, and the upper bound on the numerator is dropped;
+- C: `_div_rare` returns an infinite or NaN word quotient directly;
+- E and G: `div_g` in its new form, and `@inline` on `Base.:/`.
 
 Why each change returns the same words:
 
@@ -1175,9 +1667,8 @@ Why each change returns the same words:
   load, and only happens inside the band `|xh| < 2^-78`. The test moved after
   the core, so ordinary operands never evaluate it; inside the band in flush
   mode the core's result is discarded and `_div_slow` runs, as now.
-- **Integer range tests.** `_ordinary_bits(z)` is `0 < |z| < Inf` on the bit
-  pattern: zero has magnitude bits 0, and infinity and every NaN have bits at or
-  above those of `Inf`. The numerator test differs from `abs(xh) >= _small(F)`
+- **Integer range tests.** Component A states why `_ordinary_bits` selects
+  what `_ordinary` selects. The numerator test differs from `abs(xh) >= _small(F)`
   only for a NaN numerator, where the quotient is NaN and fails the first test.
   This was the largest gain on ordinary operands: 2.19 to 1.66 ns for Double32
   and 2.09 to 1.58 ns for Double64.
@@ -1212,8 +1703,9 @@ to the tests, in both modes.
 | quotient overflows | 2.65 | 5.94 | 1.50 | 1.77 |
 | numerator above the scaling threshold | 1.79 | 5.71 | 1.66 | 1.08 |
 
-Target met on every row; each is now faster than 1.12.0. (The first two
-attempts, with floating-point compares in the guard, left ordinary operands at
+Target met on every row; each is now faster than 1.12.0. With every component
+applied the first, second and fourth rows measured 1.66, 1.70 and 1.50 ns.
+(The first two attempts, with floating-point compares in the guard, left ordinary operands at
 2.19 ns; the integer tests came from entry 20 and were applied here as a
 third step.)
 
@@ -1240,10 +1732,11 @@ The `div_g` guard of entry 12, without the flush probe (it is `Float32` only):
 
 ### Fix
 
-Entry 12's `div_g`, `_div_rare` and the `@inline` on `Base.:/`; nothing is
-specific to `Float64` (`_flush_band` is false, so the register is never read).
+The components of entry 12: `div_g` (E), `_div_rare` (C), the integer tests
+(A) and `@inline` on `Base.:/` (G). Nothing is specific to `Float64`
+(`_flush_band` is false, so the register is never read).
 
-With the integer range tests of entry 12 the single-test layout is the fastest
+With the integer range tests the single-test layout is the fastest
 on every row, so no alternative layout is needed. (Testing the numerator before
 the core was tried with floating-point compares: it helped small numerators and
 slowed ordinary operands, 2.09 to 2.24 ns.)
@@ -1263,7 +1756,8 @@ both underflow modes.
 | quotient overflows | 6.26 | 9.82 | 1.54 | 4.1 |
 | numerator above the scaling threshold | 1.97 | 7.27 | 1.58 | 1.25 |
 
-Target met on every row; each is now faster than 1.12.0.
+Target met on every row; each is now faster than 1.12.0. With every component
+applied the first, second and fourth rows measured 1.61, 1.61 and 1.54 ns.
 
 ---
 
@@ -1290,26 +1784,14 @@ residuals of exactly representable data, loop counters reaching zero).
 
 ### Fix: settle a zero result, and a certain overflow, in the cold branch
 
-```julia
-# src/arith/totals.jl
-# Reached only when the bare core's high word is zero, infinite or NaN.
-@inline function _add_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    h0 = xh + yh
-    iszero(z[1]) && return (h0, z[2])
-    t = xh * F(0.5) + yh * F(0.5)
-    (isfinite(xh) & isfinite(yh) & (abs(t) >= _mul_certain_overflow(F))) &&
-        return (copysign(F(Inf), h0), zero(F))
-    return _add_slow(xh, xl, yh, yl)
-end
+`add_g` (component E) calls the cold exit `_add_rare` (component C) where it
+called `_add_slow`:
 
-@inline function add_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    z = add_pair_core((xh, xl), (yh, yl))
-    return _ordinary(z[1]) ? z : _add_rare(z, xh, xl, yh, yl)
-end
+```julia
+return _ordinary(z[1]) ? z : _add_rare(z, xh, xl, yh, yl)
 ```
 
-`_mul_certain_overflow(F)` is `2^emax·(1 + 8ε)` from entry 11; rename it if it
-is shared.
+The threshold `_certain_overflow(F)` is the one the product exit uses.
 
 Why the words are the same as `add_w`'s:
 
@@ -1347,7 +1829,8 @@ the top two binades, and all combinations of ±0, ±Inf, NaN, ±`floatmax`,
 | exact cancellation, y = x | 2.21 | 7.08 | 2.18 | 1.01 |
 | difference overflows | 7.82 | 7.28 | 2.5 (measured on `+`) | 3.1 |
 
-Target met.
+Target met. With every component applied the first two rows measured 2.00 and
+2.14 ns.
 
 ---
 
@@ -1362,12 +1845,15 @@ runs the total form `add_w` out of line.
 
 ### Fix
 
-Entry 14's `add_g` and `_add_rare`. `+` calls `add_g(x.hi, x.lo, y.hi, y.lo)`
-directly, so nothing else changes. The word forms (`x + 1.5`, `1.5 + x`) have
-their own guards in `add_dbfp_db` and `add_fpdb_db`, with the same
-`_ordinary(z[1]) ? z : _add_slow(...)` shape; give them the same cold branch
-(`_add_rare(z, x.hi, x.lo, y, zero(T))`), so `x + (-HI(x))` with a zero low
-word does not take the slow call either.
+`add_g` with `_add_rare`, as in entry 14 (components E and C). `+` calls
+`add_g(x.hi, x.lo, y.hi, y.lo)` directly, so nothing else changes.
+
+The word forms (`x + 1.5`, `1.5 + x`) have their own guards in `add_dbfp_db`
+and `add_fpdb_db`, with the same `_ordinary(z[1]) ? z : _add_slow(...)` shape.
+Component F gives them the cold exit too, through `_add_rare_word`, so
+`x + (-HI(x))` with a zero low word does not take the slow call either.
+`_add_rare_word` recomputes with the two-pair core because the zero exit
+needs that core's low word (component C).
 
 ### Verification
 
@@ -1381,7 +1867,8 @@ Covered by entry 14: 0 mismatches of 400,288 for `+`.
 | exact cancellation, y = -x | 2.24 | 7.00 | 2.10 | 1.07 |
 | sum overflows | 7.83 | 7.05 | 2.50 | 3.1 |
 
-Target met.
+Target met. With every component applied the rows measured 2.05, 2.02 and
+2.02 ns.
 
 ---
 
@@ -1396,8 +1883,8 @@ difference takes `_add_slow` (6.0 ns against 2.0 ns).
 
 ### Fix
 
-Entry 14's `add_g` and `_add_rare`, unchanged: they are written for any
-`F<:IEEEFloat`. For `Float32` the certain-overflow threshold is
+`add_g` with `_add_rare` (components E and C), unchanged: they are written
+for any `F<:IEEEFloat`. For `Float32` the certain-overflow threshold is
 `2^127·(1 + 8ε)`.
 
 ### Verification
@@ -1414,7 +1901,8 @@ pairs for `-`.
 | difference overflows | 6.70 | 5.98 | 2.4 (measured on `+`) | 2.8 |
 
 Target met on the fast path; exact cancellation lands at the edge of it (10 to
-11% slower than 1.12.0, from 196% slower).
+11% slower than 1.12.0, from 196% slower). With every component applied the
+first two rows measured 2.07 and 2.28 ns.
 
 ---
 
@@ -1444,23 +1932,25 @@ leaves a non-finite or NaN high word, which `_ordinary` rejects.
 
 ### Fix: use the branch-free core that already exists
 
+`mul_dbfp_db` in component F. The first step is the core:
+
 ```julia
-# src/arith/operators.jl
-@inline function mul_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = mul_pair_word_core((x.hi, x.lo), y)
-    return _pair(T, _ordinary(z[1]) ? z : _mul_slow(x.hi, x.lo, y, zero(T)))
-end
+z = mul_pair_word_core((x.hi, x.lo), y)
+return _pair(T, _ordinary(z[1]) ? z : _mul_slow(x.hi, x.lo, y, zero(T)))
 ```
 
 `mul_pair_word_core` (`src/arith/kernels.jl`) is the same schedule as
 `mul_ddfp_dd` with `two_prod_` and `two_hilo_sum_`: one product, two `fma`,
 three additions, no branch. Where every intermediate is finite the two give
 the same words; where one is not, both produce a high word that is infinite or
-NaN and the operator takes `_mul_slow` either way.
+NaN and the operator takes the total form either way.
 
-Optional, measured separately in entry 11: replace `_mul_slow(...)` by
-`_mul_rare(z, x.hi, x.lo, y, zero(T))` so a zero or certainly infinite product
-does not run the total form.
+Component F adds two things to that step, both measured in the merged form:
+the test is `_ordinary_bits`, and the cold branch is `_mul_rare_word`, so a
+zero or certainly infinite product does not run the total form.
+`_mul_rare_word` must recompute with the two-pair core: given the word core's
+result, the zero exit returned a zero low word of the wrong sign on 3% of a
+test set (component C).
 
 ### Verification
 
@@ -1476,7 +1966,9 @@ overflow and 70 of underflow, the word set to ±HI(x), and all combinations of
 | Double64 `x * 1.5` | 1.51 | 4.42 | 1.03 | 1.47 |
 
 Target met. (Double32 `x * 1.5` was level with 1.12.0 at 1.60 ns and becomes
-1.29 ns with the same change.)
+1.29 ns with the same change.) The "Fix" column is the first step alone. With
+the integer test and every other component applied, Double64 measured 0.70 ns
+and Double32 1.24 ns.
 
 ---
 
@@ -1491,7 +1983,8 @@ runs `add_w` out of line (6.0 ns against 2.05 ns).
 
 ### Fix
 
-Entry 14's `add_g` and `_add_rare`, which are generic in the word type.
+`add_g` with `_add_rare` (components E and C), which are generic in the word
+type.
 
 ### Verification
 
@@ -1528,20 +2021,10 @@ magnitudes 0.89, product overflows 0.94.
 
 ### Fix
 
-Entry 11's Fix A (`@inline` on `Base.:*`, `_mul_rare`), with the guard on
-integer bits from entry 12:
-
-```julia
-@inline function mul_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    z = mul_pair_core((xh, xl), (yh, yl))
-    return _ordinary_bits(z[1]) ? z : _mul_rare(z, xh, xl, yh, yl)
-end
-```
-
-`_ordinary_bits` selects exactly the inputs `_ordinary` does (entry 12). For
-Double64 the integer test made no difference to `*` (1.66 against 1.54 ns with
-the floating-point test, because the ordering dominates), so the method can be
-specialized on `Float32` or left generic.
+Entry 11's Fix A (components G and C), with the guard on integer bits:
+`mul_g` of component E. `_ordinary_bits` selects exactly the inputs
+`_ordinary` does (component A). The method is generic: with the symmetric
+kernel the integer test pays for Double64 as well (entry 11).
 
 Double32 does not order its operands in 2.0 as it stands, so `x * y` and
 `y * x` can differ in the last bits: 83,006 of 400,100 test pairs did. With
@@ -1564,7 +2047,8 @@ Bit-identical to the current operator on 400,100 pairs (the entry 11 set, in
 | product overflows | 3.98 | 4.24 | 1.32 | 1.36 | 2.9 |
 | product underflows | 17.73 | 30.83 | 18.10 | 18.14 | 0.98 |
 
-Target met on every row with either kernel. On the symmetric kernel the fix
+Target met on every row with either kernel. With every component applied the
+rows measured 0.90, 0.95, 1.37 and 18.2 ns. On the symmetric kernel the fix
 was compared with the total form built on that kernel: 0 mismatches of
 400,100.
 
@@ -1593,33 +2077,26 @@ return _pair(T, _ordinary(z[1]) & _midrange(x.hi) ? z : _div_slow(x.hi, x.lo, y,
 
 ### Fix
 
+Component F: the branch-free core `div_pair_word_core`, and `dvi_dbfp_db`
+with one test on integer bits (component A) and no upper bound:
+
 ```julia
-# src/arith/kernels.jl: the branch-free form of dvi_ddfp_dd
-@inline function div_pair_word_core(x::Tuple{T,T}, y::T) where {T<:IEEEFloat}
-    xhi, xlo = x
-    hi = xhi / y
-    uh, ul = two_prod_(hi, y)
-    lo = (((xhi - uh) - ul) + xlo) / y
-    return two_hilo_sum_(hi, lo)
-end
-
-# src/arith/operators.jl
-@inline function dvi_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = div_pair_word_core((x.hi, x.lo), y)
-    ok = _ordinary_bits(z[1]) & (_magbits(x.hi) >= reinterpret(Unsigned, _small(T)))
-    return _pair(T, ok ? z : _div_slow(x.hi, x.lo, y, zero(T)))
-end
+z = div_pair_word_core((x.hi, x.lo), y)
+return _pair(T, (_ordinary_bits(z[1]) & _above_small(x.hi)) ? z : _div_rare_word(x.hi, x.lo, y))
 ```
-
-`_ordinary_bits` and `_magbits` are defined in entry 12.
 
 - The arithmetic is `dvi_ddfp_dd`'s, operation for operation, so an ordinary
   result has the same words.
 - Dropping the upper bound is safe for the reason given in entry 12: the only
   product, `hi·y`, is the numerator to within one rounding, and if it does
   overflow the residual is NaN and the result fails `_ordinary_bits`.
-- A `Float32` flush-mode band is not tested here today, and this fix does not
-  add one. `_div_slow` applies its own test once it is reached.
+- The cold branch is `_div_rare_word` (component C), which returns an
+  infinite or NaN word quotient directly and calls `_div_slow` for the rest.
+  The measurements below were taken with `_div_slow` there; the merged form
+  with `_div_rare_word` measured 1.54 ns and returned the same words.
+- A `Float32` flush-mode band is not tested on the hot path here today, and
+  this fix does not add one. `_div_rare` and `_div_slow` apply their own test
+  once they are reached.
 
 ### Verification
 
@@ -1653,8 +2130,8 @@ the numerator.
 
 ### Fix
 
-Entry 20's `div_pair_word_core` and `dvi_dbfp_db`, unchanged; both are generic
-in the word type.
+`div_pair_word_core` and `dvi_dbfp_db` of component F, as in entry 20; both
+are generic in the word type.
 
 ### Verification
 
@@ -1669,7 +2146,7 @@ The entry 20 comparison in `Float32`: 0 mismatches of 400,110.
 | branch-free core, floating-point guard, no upper bound | 2.00 |
 | branch-free core, integer guard, no upper bound (the fix) | 1.48 |
 
-Target met: 1.7 times faster than 1.12.0.
+Target met: 1.7 times faster than 1.12.0. The merged form measured 1.51 ns.
 
 ---
 
@@ -1700,12 +2177,6 @@ end
 ### Fix
 
 ```julia
-# src/arith/totals.jl
-@inline function inv_g(h::F, l::F) where {F<:IEEEFloat}
-    z = unsafe_inv_core(h, l)
-    return _ordinary_bits(z[1]) ? z : _div_slow(one(F), zero(F), h, l)
-end
-
 # src/arith/operators.jl
 @inline function Base.inv(x::Double32)
     a = _bounded_float64(x)
@@ -1713,8 +2184,11 @@ end
 end
 ```
 
-`_ordinary_bits` is from entry 12 and `_pair32` from entry 6. Both select and
-return exactly what the current code does.
+with `_pair32` from component I, and `inv_g` from component E for the
+arguments outside the window. Both select and return exactly what the current
+code does. (This entry was measured with `inv_g` testing its result on
+integer bits; component E's `inv_g` tests the argument, which entry 27 found
+faster still.)
 
 An option that changes results, for a later decision: widen the `Float64`
 window to every pair that fits a `Float64` (`s = h + l` with `s - h == l`,
@@ -1738,7 +2212,9 @@ heads included), zero low words, low words 60 binades below the head, and ±0,
 | 1e-20 to 1e-3 | 3.37 | 4.16 | 3.56 | 0.95 |
 | 1e3 to 1e20 | 3.36 | 4.24 | 3.62 | 0.93 |
 
-Target met (within 7% outside the window, faster inside it).
+Target met (within 7% outside the window, faster inside it). With component
+E's `inv_g` and every other component applied the rows measured 2.93, 3.46
+and 3.49 ns (within 3 to 4% outside the window).
 
 ---
 
@@ -1801,68 +2277,28 @@ Two things follow.
 **Step 1, bit-identical.** Widen with the bare two-sum when the head is
 finite and nonzero:
 
-```julia
-# src/elementary/double32.jl
-@inline _double32_widen(x::Double32) =                    # finite nonzero head only
-    unsafe_double(Float64, two_hilo_sum_(Float64(HI(x)), Float64(LO(x)))...)
-```
+`_double32_widen` of component I.
 
 For a finite nonzero head this returns the words `Double64(x)` returns: 0
 mismatches of 2,000,000 pairs with heads from 2^-149 to `floatmax` and low
 words that were zero, full length, short, or a single bit. It is wrong for a
 negative zero, where the two-sum gives `+0.0` and the constructor keeps
 `-0.0`, and it is not meant for infinities or NaN. One integer test,
-`_ordinary_bits(h)` from entry 12, sends all of those to the current code.
+`_ordinary_bits(h)` (component A), sends all of those to the current code.
 This step alone measured 40.2 ns: 8% better than now, 15% short of 1.12.0.
 
 **Step 2, adopted; changes results only at rounding ties.** Narrow with two
 conversions where the argument guarantees a finite result that is not a
 negative zero:
 
-```julia
-@inline function _double32_narrow_plain(y::Double64)
-    h, l = HILO(y)
-    r = Float32(h)
-    a = (h - Float64(r)) + l
-    lo = Float32(a)
-    s = r + lo
-    return unsafe_double(Float32, s, (lo - (s - r)) + 0.0f0)
-end
+`_double32_narrow_plain` of component I, admitted by a range method on the
+argument's high word. For the three logarithms the range is every positive
+finite argument, `(0 < h) & (h < Inf32)`: each gives a finite logarithm, and
+a zero result (at one) is `+0`.
 
-# Every positive finite argument gives a finite logarithm, and a zero
-# result (at one) is +0.
-@inline _double32_plain_range(::Union{typeof(log10),typeof(log),typeof(log2)}, h) =
-    (zero(h) < h) & (h < Inf32)
-```
-
-Both steps together, at the two places:
-
-```julia
-# src/elementary/double32.jl
-@inline _double32_plain_range(f, h) = false           # no method: exact narrowing
-
-@inline function _double32_widened(f::F, x::Double32) where {F}
-    h = HI(x)
-    _ordinary_bits(h) || return Double32(f(Double64(x)))      # zero, infinity, NaN: as now
-    y = f(_double32_widen(x))
-    return _double32_plain_range(f, h) ? _double32_narrow_plain(y) : Double32(y)
-end
-
-@inline function _double32_fallback(f, x)
-    h, l = HILO(x)
-    if any(g -> f === g, (expm1, log1p, atan, tan, sinh, tanh)) && (iszero(h) & iszero(l))
-        return x
-    end
-    return _double32_widened(f, x)
-end
-
-# src/elementary/widened.jl
-@inline (k::_WidenedScalar)(x::Double32) = _double32_widened(k.operation, x)
-```
-
-The generic `_WidenedScalar` method stays for the other pair types.
-`double32.jl` must be loaded before the first call, not before `widened.jl`
-is read. The admission must be on the **argument**. Every form that tests the
+Both steps together are `_double32_widened` of component I, called at the two
+places named above and in `_double32_exp_fallback`. The admission must be on
+the **argument**. Every form that tests the
 result after the kernel lost the gain (see below).
 
 The final `+ 0.0f0` is required. Without it a remainder that rounds to zero
@@ -1905,7 +2341,7 @@ it (47 to 60 ns against 43.5), so they should not be repeated:
 
 - the current fast test with a concrete return type instead of `Union{Nothing,…}`;
 - passing the two words to an out-of-line general method;
-- all range tests on integer bit patterns (as in entry 12);
+- all range tests on integer bit patterns (as in component A);
 - a branch-free repair of the midpoint case by nudging the high word;
 - a branch-free round-to-odd narrowing (which also differed on 994 of
   3,000,000 pairs at the subnormal and overflow edges).
@@ -1937,7 +2373,7 @@ as now.
 | 50 to 1e30 | 35.0 | 43.7 | 40.4 | 33.2 | 0.87 / 1.05 |
 
 The "Steps 1 and 2" column here and in entries 25 to 37 is `_double32_widened`
-as written above, with its two tests in place and compared word for word with
+of component I, with its two tests in place and compared word for word with
 the current function on the benchmark arguments (0 mismatches in every row).
 It was timed in a script, where the `Float64` route's admission test does not
 run in front of it; in the package that test comes first, as it does now. The
@@ -1945,7 +2381,8 @@ split alone, without the two tests, measured 29.5 ns.
 
 Target missed with the bit-identical step alone (two attempts and five further
 variants); met with step 2, which is adopted. The fast path inside `0.1 to 20`
-is untouched.
+is untouched. In the package with every component applied the two outer rows
+measured 33.4 and 33.6 ns.
 
 ---
 
@@ -1976,26 +2413,22 @@ Use the branch-free three-term sum, which already exists in
 `src/eft/errorfree.jl`, and keep the one test on the result:
 
 ```julia
-# src/arith/operators.jl
-@inline function add_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = two_sum3_(x.hi, y, x.lo)
-    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x.hi, x.lo, y, zero(T)))
-end
-@inline function sub_dbfp_db(x::DoubleFloat{T}, y::T) where {T<:IEEEFloat}
-    z = two_sum3_(x.hi, x.lo, -y)
-    return _pair(T, _ordinary(z[1]) ? z : _add_slow(x.hi, x.lo, -y, zero(T)))
-end
+z = two_sum3_(x.hi, y, x.lo)                  # add_dbfp_db
+z = two_sum3_(x.hi, x.lo, -y)                 # sub_dbfp_db
+z = two_sum3_(x, y.hi, y.lo)                  # add_fpdb_db
+z = two_diff3_(x, y.hi, y.lo)                 # sub_fpdb_db
 ```
 
-The operand order of each call is the order the current kernels use
-(`two_sum(hi, y, lo)` for the sum, `two_sum(hi, lo, -y)` for the difference),
-so the ordinary results are the same words. The word-first forms
-`add_fpdb_db` and `sub_fpdb_db` take the same change with their own operand
-order. Add `@inline` to the four `Base.:+` and `Base.:-` word methods, as in
-entry 11.
+The four operators in full are in component F. The operand order of each
+call is the order the current kernels use, so the ordinary results are the
+same words. The word-first difference needs `two_diff3_`, the branch-free
+form of the three-term `two_diff`, which component F adds; negating the pair
+and adding does not give the current words in every case. The cold branch is
+`_add_rare_word` (entry 15), and the four `Base.:+` and `Base.:-` word
+methods get `@inline` (component G).
 
-`_ordinary_bits` (entry 12) may replace `_ordinary`; it made no measurable
-difference here.
+`_ordinary_bits` in place of `_ordinary` made no measurable difference here,
+so `_ordinary` stays.
 
 ### Verification
 
@@ -2010,7 +2443,7 @@ overflowing, and ±0, ±Inf, NaN in either operand. 0 mismatches.
 | `Double64 + 1.5` | 1.92 | 2.34 | 1.77 | 1.08 |
 | `Double64 - 1.5` | 1.92 | 2.34 | 1.77 | 1.08 |
 
-Target met.
+Target met. With every component applied both measured 1.78 ns.
 
 ---
 
@@ -2026,15 +2459,12 @@ The cause is that of entry 23. Inside `-64 ≤ x ≤ 80` the exponential runs in
 
 ### Fix
 
-**Step 1, bit-identical.** Widen with `_double32_widen` (entry 23) in the
+**Step 1, bit-identical.** Widen with `_double32_widen` (component I) in the
 last line of `_double32_exp_fallback`.
 
 **Step 2, adopted; changes results only at rounding ties.** Use
-`_double32_narrow_plain` (entry 23) wherever the result cannot overflow:
-
-```julia
-@inline _double32_plain_range(::typeof(exp), h) = (-150.0f0 <= h) & (h <= 88.5f0)
-```
+`_double32_narrow_plain` (component I) wherever the result cannot overflow.
+The range is `(-150 <= h) & (h <= 88.5)`.
 
 The exponential is positive, so a result that underflows is `+0` and needs no
 exclusion; subnormal results and subnormal low words narrow correctly
@@ -2044,7 +2474,7 @@ past which the plain split returns NaN where the exact narrowing returns
 From 88.5 upward, and below -150, the exact narrowing stays.
 
 In `_double32_exp_fallback` the final `Double32(exp(Double64(x)))` becomes
-`_double32_widened(exp, x)` (entry 23); nothing else changes. The clamped kernel taken for `h ≤ -87`
+`_double32_widened(exp, x)` (component I); nothing else changes. The clamped kernel taken for `h ≤ -87`
 when its test admits the argument is unchanged.
 
 (The first measurement of this step showed 22 differing results of 1024 in
@@ -2071,7 +2501,9 @@ On the 1024 benchmark arguments of `-87 to -65`: 0 mismatches.
 | 81 to 88 | 37.9 | 31.0 | 25.7 | 21.3 | 1.47 / 1.78 |
 
 Target met with the bit-identical step (within 9% in the worst domain); with
-step 2 every row is 1.75 times as fast as 1.12.0 or better.
+step 2 every row is 1.75 times as fast as 1.12.0 or better. In the package
+with every component applied `-87 to -65` and `81 to 88` measured 22.2 and
+21.9 ns.
 
 ---
 
@@ -2089,17 +2521,12 @@ reduction, and the conversions are below 2% of that.)
 
 ### Fix
 
-**Step 1, bit-identical.** `_double32_widen` in the widened route, as written
-in entry 23 (the cosine goes through `_WidenedScalar`). For the cosine it is
+**Step 1, bit-identical.** `_double32_widen` in the widened route (component
+I; the cosine goes through `_WidenedScalar`). For the cosine it is
 worth 1 ns.
 
-**Step 2, adopted; changes results only at rounding ties.**
-
-```julia
-@inline _double32_plain_range(::typeof(cos), h) = abs(h) <= 4.0f0
-```
-
-The range includes zero and needs no band around the root. Measured:
+**Step 2, adopted; changes results only at rounding ties.** The range is
+`abs(h) <= 4`. It includes zero and needs no band around the root. Measured:
 
 - **Near the root.** The only root within the range is π/2. A pair close to
   it has a low word that fits a `Float64` with its head, so it takes the
@@ -2134,7 +2561,8 @@ range), with the four kinds of low word of entry 23.
 | 50 to 1000 | 459.0 | 463.9 | not measured | not measured | 0.99 |
 
 Target missed with the bit-identical step (two attempts, and the five further
-variants of entry 23); met with step 2, which is adopted.
+variants of entry 23); met with step 2, which is adopted. In the package with
+every component applied the second row measured 38.2 ns.
 
 ---
 
@@ -2164,16 +2592,16 @@ Test the **argument** on its integer bits, and run the bare kernel where the
 reciprocal is certain to be ordinary:
 
 ```julia
-# src/arith/totals.jl
-@inline function inv_g(h::F, l::F) where {F<:IEEEFloat}
-    b = _magbits(h)                                           # entry 12
-    lo = reinterpret(Unsigned, ldexp(floatmin(F), 2))         # 4 floatmin
-    hi = reinterpret(Unsigned, ldexp(floatmax(F), -3))        # floatmax / 8
-    (b - lo) < (hi - lo) && return unsafe_inv_core(h, l)
-    z = unsafe_inv_core(h, l)
-    return _ordinary_bits(z[1]) ? z : _div_slow(one(F), zero(F), h, l)
-end
+b = _magbits(h)
+(b - lo) < (hi - lo) || return _inv_rare(h, l)      # lo, hi: bits of 4·floatmin, floatmax/8
+return unsafe_inv_core(h, l)
 ```
+
+`inv_g` and `_inv_rare` in full are in component E. `_inv_rare` is the
+guarded kernel (`_ordinary_bits` on the result, then `_div_rare`), and it is
+out of line on purpose: written inline after the test, as this entry first
+had it, the compiler merged the two copies of the core in the operator and
+the time rose to 4.8 ns.
 
 One unsigned compare decides. For `4·floatmin ≤ |h| < floatmax/8` the
 reciprocal's high word lies strictly between `8/floatmax` and `1/(4·floatmin)`,
@@ -2202,7 +2630,9 @@ NaN, ±`floatmax`, `floatmin`, ±least subnormal, `4·floatmin`, `floatmax/8`.
 | 0.1 to 2 | 3.56 | 4.24 | 3.10 | 2.72 | 1.31 |
 | 1e-200 to 1e200 | 3.56 | 4.26 | 3.10 | 2.72 | 1.31 |
 
-Target met.
+Target met. The two columns are the kernel measured alone. In the operator
+with every component applied, the argument test with `_inv_rare` measured
+3.16 and 3.14 ns, 1.13 times as fast as 1.12.0.
 
 ---
 
@@ -2218,16 +2648,11 @@ versions spend about 455 ns in the wide argument reduction.
 
 ### Fix
 
-**Step 1, bit-identical.** `_double32_widen` in the widened route (entry 23;
-the sine goes through `_WidenedScalar`).
+**Step 1, bit-identical.** `_double32_widen` in the widened route (component
+I; the sine goes through `_WidenedScalar`).
 
-**Step 2, adopted; changes results only at rounding ties.**
-
-```julia
-@inline _double32_plain_range(::typeof(sin), h) = (zero(h) < abs(h)) & (abs(h) <= 4.0f0)
-```
-
-The range excludes only zero. Measured:
+**Step 2, adopted; changes results only at rounding ties.** The range is
+`(0 < abs(h)) & (abs(h) <= 4)`. It excludes only zero. Measured:
 
 - **Zero must be excluded.** `sin(-0.0)` is `-0.0`, and the plain split
   returns `+0.0` for a negative zero (entry 23). No other argument in the
@@ -2267,7 +2692,8 @@ range), with the four kinds of low word of entry 23.
 | 50 to 1000 | 458.0 | 463.3 | not measured | not measured | 0.99 |
 
 Target missed with the bit-identical step (as in entry 23); met with step 2,
-which is adopted.
+which is adopted. In the package with every component applied the second row
+measured 36.3 ns.
 
 ---
 
@@ -2283,9 +2709,8 @@ result.
 ### Fix
 
 The fix of entry 24 is generic and covers Double32 with no further change:
-`two_sum3_` in `add_dbfp_db`, `sub_dbfp_db`, `add_fpdb_db` and `sub_fpdb_db`,
-one `_ordinary` test, `_add_slow` for the rest, and `@inline` on the operator
-methods.
+the four word sums and differences of component F, one `_ordinary` test,
+`_add_rare_word` for the rest, and `@inline` on the operator methods.
 
 ### Verification
 
@@ -2299,7 +2724,7 @@ drawn as in entry 24. 0 mismatches.
 | `Double32 + 1.5f0` | 1.87 | 2.18 | 1.76 | 1.06 |
 | `Double32 - 1.5f0` | 1.87 | 2.18 | 1.78 | 1.05 |
 
-Target met.
+Target met. With every component applied they measured 1.77 and 1.84 ns.
 
 ---
 
@@ -2316,10 +2741,10 @@ conversions and lost overlap.
 ### Fix
 
 **Step 1, bit-identical.** `_double32_widen` in `_double32_fallback`
-(entry 23). For `log2` this step reaches the target on its own.
+(component I). For `log2` this step reaches the target on its own.
 
 **Step 2, adopted; changes results only at rounding ties.** The range method
-of entry 23 covers `log10`, `log` and `log2` together: every positive finite
+of component I covers `log10`, `log` and `log2` together: every positive finite
 argument. The band next to one is included. There the logarithm is small and
 its low word smaller still, and at exactly one the result is `+0`; none of
 that needs the exact narrowing (entry 23), and the measurement next to one
@@ -2341,7 +2766,9 @@ mismatches).
 | 1.2 to 8 | 32.2 | 6.4 | 6.4 | 6.4 | 5.0 |
 | 10 to 1e30 | 32.2 | 31.8 | 28.5 | 23.0 | 1.13 / 1.40 |
 
-Target met with the bit-identical step; step 2 is adopted on top of it.
+Target met with the bit-identical step; step 2 is adopted on top of it. In
+the package with every component applied the second and fourth rows measured
+25.1 and 22.7 ns.
 
 ---
 
@@ -2364,15 +2791,12 @@ the mean in either version.
 
 ### Fix
 
-1. The fix of entry 34 (unguarded kernels inside `sincos_circle`), which is
+1. Component J (unguarded kernels inside `sincos_circle`, entry 34), which is
    bit-identical and removes 9 ns from the Double64 tangent.
 2. **Step 1 of entry 23**, bit-identical: `_double32_widen` in
-   `_double32_fallback`, through `_double32_widened`.
-3. **Step 2 of entry 23**, adopted; it changes results only at rounding ties:
-
-```julia
-@inline _double32_plain_range(::typeof(tan), h) = (zero(h) < abs(h)) & (abs(h) <= 4.0f0)
-```
+   `_double32_fallback`, through `_double32_widened` (component I).
+3. **Step 2 of entry 23**, adopted; it changes results only at rounding ties.
+   The range is `(0 < abs(h)) & (abs(h) <= 4)`.
 
 Zero is excluded for its sign (the fallback already returns a zero argument
 unchanged before it reaches this test). Within the range the tangent of a
@@ -2392,15 +2816,14 @@ Entry 34 gives the verification of the kernel change.
 
 ### Result
 
-| Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | With entry 34 as well |
+| Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | With component J as well |
 |--------|------|---------|--------|---------------|------------------------|
-| -0.5 to 0.5 | 63.9 | 6.6 | 6.6 | 6.6 | 6.6 |
-| 0.6 to 1.5 | 89.5 | 100.5 | 100.5 | 97.0 | about 88 (estimated) |
+| -0.5 to 0.5 | 63.9 | 6.6 | 6.6 | 6.6 | 6.3 |
+| 0.6 to 1.5 | 89.5 | 100.5 | 100.5 | 97.0 | 85.2 |
 
-The last column subtracts the 9 ns measured for the Double64 tangent in entry
-34; the three changes were not measured together. Target met on the measured
-combination of steps 1 and 2 (within 8.4%); with entry 34 as well the call is
-expected to be level with 1.12.0.
+The last column is the package with every component applied. Target met:
+within 8.4% with steps 1 and 2 alone, and 5% faster than 1.12.0 with
+component J as well.
 
 ---
 
@@ -2480,17 +2903,14 @@ add up:
 
 ### Fix
 
-1. The fix of entry 36 (unguarded kernels in `_asinh_radical`),
+1. Component J (unguarded kernels in `_asinh_radical`, entry 36),
    bit-identical. It removed 22 ns from the Double64 function and 11.5 ns
    from the composition `Double32(asinh(Double64(x)))` when the two were
    measured in a script.
 2. **Step 1 of entry 23**, bit-identical: `_double32_widen` in the widened
-   route (`asinh` goes through `_WidenedScalar`).
-3. **Step 2 of entry 23**, adopted; it changes results only at rounding ties:
-
-```julia
-@inline _double32_plain_range(::typeof(asinh), h) = (zero(h) < abs(h)) & (abs(h) < Inf32)
-```
+   route (component I; `asinh` goes through `_WidenedScalar`).
+3. **Step 2 of entry 23**, adopted; it changes results only at rounding ties.
+   The range is `(0 < abs(h)) & (abs(h) < Inf32)`.
 
 Zero is excluded because `asinh(-0.0)` is `-0.0` and the plain split returns
 `+0.0` for it (measured). Every other finite argument has a finite nonzero
@@ -2512,9 +2932,9 @@ same words on the benchmark arguments.
 | -5 to 5 | 83.4 | 91.5 | 88.6 | 83.1 | 0.94 / 1.00 |
 | 1e10 to 1e30 | 58.0 | 60.4 | 58.2 | 48.7 | 1.00 / 1.19 |
 
-Target met with the bit-identical step; step 2 is adopted on top of it. Entry
-36 lowers the first row by a further 11 ns or so (not measured together with
-the steps here).
+Target met with the bit-identical step; step 2 is adopted on top of it. With
+component J as well, in the package with every component applied, the rows
+measured 67.7 and 44.8 ns: 1.23 and 1.29 times as fast as 1.12.0.
 
 ---
 
@@ -2565,27 +2985,10 @@ below holds unchanged. The times and the verification below were taken on
 the current kernel; the product inside `sincos_circle` becomes a little
 cheaper still on the symmetric one.
 
-```julia
-# src/elementary/trig.jl
-@inline function sincos_circle(x::Double64)
-    idx = index_npio32(x)
-    rest = x - npio32[idx]
-    sin_part = sin_npio32[idx]
-    cos_part = cos_npio32[idx]
-    sin_rest, cos_rest = sincos_taylor(rest)
-    s = _batch_add(_batch_mul(sin_part, cos_rest), _batch_mul(cos_part, sin_rest))
-    c = _batch_sub(_batch_mul(cos_part, cos_rest), _batch_mul(sin_part, sin_rest))
-    return s, c
-end
-
-@inline _tan_circular_ratio(x::Double64, s, c) =
-    (t = _batch_div(s, c); signbit(x) ? -t : t)
-```
-
-Keep the generic method of `sincos_circle` for the other word types.
-The `_batch_*` functions are looked up when `sincos_circle` is first compiled,
-not when `trig.jl` is loaded, so the include order of the two files does not
-matter. The quotient is safe unguarded
+The two methods, `sincos_circle(x::Double64)` and
+`_tan_circular_ratio(x::Double64, s, c)`, are in component J: the four
+products, the sum and the difference become `_batch_mul`, `_batch_add` and
+`_batch_sub`, and the quotient `_batch_div`. The quotient is safe unguarded
 because the route admits it only for `|c| ≥ 0.1` and `|s|` above the root
 limit.
 
@@ -2609,6 +3012,8 @@ arguments down to 2^-30, and heads with zero low words. 0 mismatches.
 | 10 to 100 | 512.7 | 525.3 | not changed | 0.98 |
 
 Target met. `sincos` itself improves from 75 to 68 ns on the same arguments.
+With every component applied (the symmetric product kernel included) the
+second and third rows measured 79.2 and 95.8 ns.
 
 ---
 
@@ -2655,28 +3060,12 @@ None of that arithmetic affects the result. When `y` is far enough below `x`,
 Return `x` before the division when `y` is too small to reach the low word:
 
 ```julia
-# src/arith/totals.jl
-@inline _hypot_far(::Type{F}) where {F<:IEEEFloat} = ldexp(one(F), cld(3precision(F) + 8, 2) + 1)   # 2^41 for Float32
-@inline _hypot_low(::Type{F}) where {F<:IEEEFloat} = ldexp(one(F), 2precision(F) + 4)               # 2^52 for Float32
-
-@inline function _hypot_words(divide::D, multiply::M, add::A, xh::F, xl::F, yh::F, yl::F) where {D,M,A,F<:IEEEFloat}
-    (isinf(xh) || isinf(yh)) && return F(Inf), zero(F)
-    (isnan(xh) || isnan(yh)) && return F(NaN), zero(F)
-    signbit(xh) && ((xh, xl) = (-xh, -xl))
-    signbit(yh) && ((yh, yl) = (-yh, -yl))
-    if _less_words(xh, xl, yh, yl)
-        xh, xl, yh, yl = yh, yl, xh, xl
-    end
-    iszero(yh) && return xh, iszero(xl) ? zero(F) : xl
-    # y far below x and the low word of x not far below its head:
-    # the correction x·(y/x)²/2 is under a quarter unit of the low word.
-    (yh * _hypot_far(F) < xh) & (abs(xl) * _hypot_low(F) >= xh) && return xh, xl
-    rh, rl = divide(yh, yl, xh, xl)
-    th, tl = multiply(rh, rl, rh, rl)
-    sh, sl = sqrt_w(add(one(F), zero(F), th, tl)...)
-    return multiply(xh, xl, sh, sl)
-end
+(yh * _hypot_far(F) < xh) & (abs(xl) * _hypot_low(F) >= xh) && return xh, xl
 ```
+
+placed in `_hypot_words` after the zero test, with `_hypot_far(F)` =
+`2^(cld(3p + 8, 2) + 1)` and `_hypot_low(F)` = `2^(2p + 4)` for precision
+`p` (2^41 and 2^52 for Float32). Component K has the function in full.
 
 Why the two conditions give the current result. With `y/x < 2^-k`
 (`k = 40` for Float32) the kernel computes `1 + t = (1, t)`, its square root
@@ -2688,14 +3077,15 @@ that is zero or shorter than that fails the second condition and takes the
 full kernel, as now. The comparisons are written as products so that an
 overflow gives `Inf`, which decides each test the right way.
 
-**Scope: every word type (decided).** The exit is in `_hypot_words` as
-written above, with no test on the word type. For Float32 pairs the gain is
+**Scope: every word type (decided).** The exit is in `_hypot_words`, with no test on the word type. For Float32 pairs the gain is
 large and nothing is lost, because the `0.5 to 2` domain goes through the
 `Float64` window first. For Float64 pairs the exit takes the wide domain from
 21.9 to 8.2 ns and adds a compare to every call, so `0.5 to 2` goes from 15.3
 to 17.5 ns. That cost on arguments of similar size is accepted for the gain
-on arguments of different size. It leaves Double64 `hypot` on `0.5 to 2` at
-1.12.0's 16.3 ns plus 7%, inside the target.
+on arguments of different size. Measured alone, it leaves Double64 `hypot` on
+`0.5 to 2` at 1.12.0's 16.3 ns plus 7%, inside the target. With the other
+components applied the cost does not appear at all: the quotient and the
+products inside the kernel are faster, and that row measured 12.4 ns.
 
 The derivation above does not depend on which product kernel is in use: with
 the second factor `(1, t/2)` both Algorithm 11 and the symmetric kernel of
@@ -2725,7 +3115,8 @@ mismatches.
 | Double64, wide, log-uniform | 21.5 | 21.7 | 8.2 | 2.6 |
 
 On the symmetric product kernel the four rows measured 6.5, 12.4, 17.5 and
-6.8 ns.
+6.8 ns. With every component applied they measured 6.4, 10.8, 12.4 and
+3.6 ns.
 
 Target met. The shortcut takes 342 of the 1024 wide pairs; on the benchmark
 arguments these include every pair whose squared ratio is zero or subnormal.
@@ -2764,22 +3155,15 @@ Run the unguarded kernels of `src/arith/batchops.jl` where the argument makes
 every intermediate ordinary, and keep the current body elsewhere:
 
 ```julia
-# src/elementary/archyperbolic.jl
-@inline function _asinh_radical(x::Double64)
-    isnan(x) && return x
-    ax = abs(x)
-    h = HI(ax)
-    if (0x1p-400 <= h) & (h < 0x1p53)
-        one64 = Double64(1.0)
-        x2 = _batch_square(ax)
-        u = _batch_add(ax, _batch_div(x2, _batch_add(one64, _batch_sqrt(_batch_add(one64, x2)))))
-        return copysign(log1p(u), x)
-    end
-    x2 = square(ax)
-    u = ax + x2 / (1.0 + sqrt(1.0 + x2))
+if (0x1p-400 <= h) & (h < 0x1p53)                 # h = HI(abs(x))
+    one64 = Double64(1.0)
+    x2 = _batch_square(ax)
+    u = _batch_add(ax, _batch_div(x2, _batch_add(one64, _batch_sqrt(_batch_add(one64, x2)))))
     return copysign(log1p(u), x)
 end
 ```
+
+The method in full is in component J.
 
 For `2^-400 ≤ |x| < 2^53` the square lies in `[2^-800, 2^106)`, `1 + x²` and
 its square root are at least one and finite, the denominator is at least two,
@@ -2809,7 +3193,9 @@ their predecessors, `floatmax`, and the least subnormal. 0 mismatches.
 | -64 to 64 | 75.1 | 81.1 | 58.5 | 1.28 |
 | 1e17 to 1e300 | 38.8 | 34.6 | not changed | 1.12 |
 
-Target met.
+Target met. In the package with every component applied the first two rows
+measured 62.5 and 64.9 ns (1.20 and 1.16 times as fast as 1.12.0); the "Fix"
+column was measured in a script.
 
 ---
 
@@ -2826,10 +3212,10 @@ kernel and 16 ns of conversions and lost overlap.
 ### Fix
 
 **Step 1, bit-identical.** `_double32_widen` in `_double32_fallback`
-(entry 23). For `log` this step reaches the target on its own.
+(component I). For `log` this step reaches the target on its own.
 
 **Step 2, adopted; changes results only at rounding ties.** The range method
-written in entry 23 covers `log10`, `log` and `log2` together: every positive
+of component I covers `log10`, `log` and `log2` together: every positive
 finite argument, the band next to one included.
 
 ### Verification
@@ -2847,7 +3233,9 @@ arguments over the whole range and 1,000,000 next to one, 0 mismatches).
 | 1.2 to 8 | 35.0 | 6.4 | 6.4 | 6.4 | 5.5 |
 | 10 to 1e30 | 35.0 | 31.7 | 28.2 | 23.3 | 1.24 / 1.50 |
 
-Target met with the bit-identical step; step 2 is adopted on top of it.
+Target met with the bit-identical step; step 2 is adopted on top of it. In
+the package with every component applied the second and fourth rows measured
+25.3 and 23.0 ns.
 
 ---
 
@@ -2869,29 +3257,7 @@ the target without it and are faster with it.
 The individual entries are the authority where this table and an entry
 differ; the table is a reading aid.
 
-Shared pieces, to implement once:
-
-- `_magbits`, `_ordinary_bits`, `_flushes_subnormals`, `_flush_band` (entry 12);
-- `_pair32` (entry 6);
-- the rare-path exits `_mul_rare`, `_add_rare`, `_div_rare` (entries 11, 12, 14);
-- `two_sum3_` in the word sums (entry 24);
-- the symmetric `mul_pair_core`, with `_ordered_mul_words` deleted (entry 11);
-  do this first, as "Decisions taken" explains;
-- `_double32_widen` and `_double32_narrow_plain`, with these measured
-  `_double32_plain_range` methods (`h` is the high word of the argument):
-
-  | Function | Admitted |
-  |----------|----------|
-  | `log10`, `log`, `log2` | `0 < h < Inf` |
-  | `exp` | `-150 ≤ h ≤ 88.5` |
-  | `cos` | `abs(h) ≤ 4` |
-  | `sin`, `tan` | `0 < abs(h) ≤ 4` |
-  | `asinh` | `0 < abs(h) < Inf` |
-
-  A function without a method keeps the exact narrowing; give the generic
-  method `_double32_plain_range(f, h) = false`. A new range must exclude every
-  argument whose result can be a negative zero, infinite, NaN, or beyond
-  `floatmax(Float32)`, and should be measured as in entry 23;
-- the `_batch_*` kernels inside `sincos_circle` and `_asinh_radical`
-  (entries 34 and 36);
-- the far-magnitude exit in `_hypot_words`, for every word type (entry 35).
+The shared pieces are written once, in "Shared components" near the top, with
+the order in which to implement them; the measured `_double32_plain_range`
+methods are in component I. "The merged form, verified and timed" gives the
+result of applying them together.
