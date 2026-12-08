@@ -29,9 +29,8 @@ function inputs(::Type{T}, lo, hi, seed = 1) where {T}
     return T[T(h) + T(h) * T(t) * unit for (h, t) in zip(heads, tails)]
 end
 
-function sumover(f::F, xs) where {F}
-    # Mixed arithmetic can return a wider type than the inputs.
-    acc = zero(Base.promote_op(f, eltype(xs)))
+function sumover(f::F, xs; init = zero(eltype(xs))) where {F}
+    acc = init
     @inbounds for x in xs
         acc += f(x)
     end
@@ -112,8 +111,11 @@ for T in (Double64, Double32)
         end
         acc
     end
-    arithmetic["x + Float64"] = @benchmarkable sumover(x -> x + 1.5, $xs)
-    arithmetic["x * Float64"] = @benchmarkable sumover(x -> x * 1.5, $xs)
+    # Mixed arithmetic can return a wider type than the inputs.
+    mixed_add_zero = zero(typeof(first(xs) + 1.5))
+    mixed_mul_zero = zero(typeof(first(xs) * 1.5))
+    arithmetic["x + Float64"] = @benchmarkable sumover(x -> x + 1.5, $xs; init = $mixed_add_zero)
+    arithmetic["x * Float64"] = @benchmarkable sumover(x -> x * 1.5, $xs; init = $mixed_mul_zero)
     arithmetic["x ^ 3"] = @benchmarkable sumover(x -> x^3, $xs)
     arithmetic["x ^ y"] = @benchmarkable sumover(^, $xs, $ys)
     arithmetic["sum"] = @benchmarkable sum($xs)
