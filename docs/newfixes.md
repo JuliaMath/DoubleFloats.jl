@@ -24,7 +24,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | # | Operation | Worst ratio | Entry |
 |---|-----------|-------------|-------|
 | 1 | Double64 `cld` | 0.003 | written |
-| 2 | Double64 `fld` | 0.003 | pending |
+| 2 | Double64 `fld` | 0.003 | written |
 | 3 | Double64 `div` | 0.004 | pending |
 | 4 | Double64 `mod` | 0.007 | pending |
 | 5 | Double64 `rem` | 0.011 | pending |
@@ -361,3 +361,52 @@ three rows with larger quotients miss the 10% target after two attempts:
 - **Above 2^96 (36% of the wide row):** the exact quotient needs every bit down
   to the units place, so the kernel reduces 48 bits per pass. This is 28 times
   faster than the BigInt route but cannot match one rounded division.
+
+---
+
+## 2. Double64 `fld`
+
+### Cause
+
+The same as entry 1. `fld(x, y)` is `div(x, y, RoundDown)`, which runs the full
+exact `_quotrem` (128-bit software division inside a 126-bit window, BigInt
+outside it) and discards the remainder. 1.12.0 returns `floor(x / y)` of the
+rounded pair quotient.
+
+### Fix
+
+No code beyond entry 1: `Base.div(x, y, mode)` becomes `_div_exact(x, y, mode)`
+and `fld` reaches it with `mode === RoundDown`. What is specific to `fld`:
+
+- `up = qneg` in this mode. With equal signs the floor is the truncated
+  quotient; with unequal signs it is one above in magnitude whenever the
+  remainder is nonzero. Tiers 1 and 2 have already shown the quotient is not an
+  integer, so they add `up` without forming the remainder.
+- An exact negative multiple (`fld(-6, 2)`) fails the tier 1 test because the
+  fractional part is zero. It goes to the residual tier, which finds a zero
+  remainder with the ceiling trial quotient, rejects it (`up & (rh == 0)`), and
+  reaches the existing route. To keep exact multiples fast, retry once in
+  `_quotrem_fast` with `up = false` before falling back: a zero remainder there
+  proves the truncated quotient is the answer for every mode.
+- The sign of a zero quotient follows `quotient_negative`, as now.
+
+### Verification
+
+Covered by the entry 1 comparison (`fld` through tiers 1 and 2, and
+`first(_quotrem_fast(x, y, RoundDown))` through the residual tier): bit-identical
+on the benchmark sets and on the stress set.
+
+### Result for `fld`
+
+| Inputs | 1.12 | 2.0 now | Prototype | 1.12 ÷ prototype |
+|--------|------|---------|-----------|------------------|
+| x 0.5 to 20, y 0.5 to 2 (fast-path domain) | 3.41 | 48.31 | 1.42 | 2.4 |
+| same, random signs | 3.42 | 48.11 | 1.67 | 2.0 |
+| x 1e3 to 1e6, y 0.5 to 2 | 3.42 | 490.62 | 1.42 | 2.4 |
+| x 1e6 to 1e12, y 1e-3 to 1 | 3.44 | 1213.74 | 1.56 | 2.2 |
+| x 1e15 to 1e18, y 0.5 to 2 | 5.20 | 1285.90 | 10.99 | 0.47 |
+| x 0.5 to 2, y 1e-20 to 1e-10 | 4.20 | 1455.86 | 6.86 | 0.61 |
+| wide magnitudes, random signs | 5.25 | 1577.31 | 56.70 | 0.09 |
+
+Target met for quotients below 2^49 (faster than 1.12.0). Not met above, for
+the reasons given in entry 1; these rows are 117 to 190 times faster than now.
