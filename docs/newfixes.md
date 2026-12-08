@@ -47,7 +47,7 @@ Ratio is the 1.12.0 time divided by the 2.0 time in the worst domain measured.
 | 22 | Double32 `inv` | 0.794 | written |
 | 23 | Double32 `log10` | 0.801 | written |
 | 24 | Double64 `+ word`, `- word` | 0.821 | written |
-| 25 | Double32 `exp` | 0.822 | pending |
+| 25 | Double32 `exp` | 0.822 | written |
 | 26 | Double32 `cos` | 0.828 | pending |
 | 27 | Double64 `inv` | 0.835 | pending |
 | 28 | Double32 `sin` | 0.840 | pending |
@@ -1782,9 +1782,9 @@ fallback was also bit-identical (0 mismatches of 2,000,014) and measured
 
 ### Verification
 
-Step 1: same words as the current `log10` on the 1024 benchmark arguments of
-`1e-30 to 0.05` (0 mismatches). Step 2: same words on the 2048 arguments of
-both outer domains; it is not exact at ties, as stated.
+Step 1: same words as the current `log10` on the 2048 benchmark arguments of
+the two outer domains (0 mismatches). Step 2: same words on those 2048; it is
+not exact at ties, as stated.
 
 ### Result
 
@@ -1792,7 +1792,7 @@ both outer domains; it is not exact at ties, as stated.
 |--------|------|---------|--------|---------------|------------|
 | 0.1 to 20 | 35.2 | 8.2 | 8.2 | 8.2 | 4.3 |
 | 1e-30 to 0.05 | 34.9 | 43.5 | 40.2 | 29.2 | 0.87 / 1.19 |
-| 50 to 1e30 | 35.0 | 43.7 | not measured | 29.6 | 1.18 with step 2 |
+| 50 to 1e30 | 35.0 | 43.7 | 40.4 | 29.5 | 0.87 / 1.19 |
 
 Target missed with the bit-identical step alone (two attempts and five further
 variants); met with step 2. The fast path inside `0.1 to 20` is untouched.
@@ -1861,3 +1861,56 @@ overflowing, and ±0, ±Inf, NaN in either operand. 0 mismatches.
 | `Double64 - 1.5` | 1.92 | 2.34 | 1.77 | 1.08 |
 
 Target met.
+
+---
+
+## 25. Double32 `exp`
+
+### Cause
+
+The cause is that of entry 23. Inside `-64 ≤ x ≤ 80` the exponential runs in
+`Float64` (5.1 ns against 37.9 in 1.12.0). Below -64 and above 80,
+`_double32_exp_fallback` evaluates `Double32(exp(Double64(x)))`; only for
+`x ≤ -87` does it use the clamped Float32 kernel. The Double64 kernel costs
+16 ns, and the widening and exact narrowing around it bring the call to 46 ns.
+
+### Fix
+
+**Step 1, bit-identical.** Widen with `_double32_widen` (entry 23) in
+`_double32_exp_fallback`:
+
+```julia
+    isfinite(h) || return Double32(exp(Double64(x)))
+    return Double32(exp(_double32_widen(x)))
+```
+
+**Step 2, changes results only at rounding ties.** Use
+`_double32_narrow_plain` (entry 23) where the result and its low word are
+normal:
+
+```julia
+@inline _double32_plain_range(::typeof(exp), h) = (-70.0f0 <= h < -64.0f0) | (80.0f0 < h <= 88.0f0)
+```
+
+Below -70 the low word of the result is subnormal, and the plain narrowing
+rounds it twice: it differed from the current result on 22 of 1024 arguments
+in `-87 to -65`, and on none of 1024 in `-70 to -64.5`. So the band from -87
+to -70 keeps the exact narrowing and gets step 1 only. Above 88 the result
+approaches `floatmax(Float32)` and also keeps the exact narrowing.
+
+### Verification
+
+Step 1: same words as the current `exp` on 3072 arguments in `-87 to -65`,
+`-70 to -64.5` and `81 to 88` (0 mismatches). Step 2: same words on the 2048
+arguments of the last two.
+
+### Result
+
+| Inputs | 1.12 | 2.0 now | Step 1 | Steps 1 and 2 | 1.12 ÷ fix |
+|--------|------|---------|--------|---------------|------------|
+| -60 to 80 | 37.9 | 5.1 | 5.1 | 5.1 | 7.5 |
+| -87 to -65 | 37.9 | 46.1 | 41.4 | 41.4 below -70 | 0.92 |
+| -70 to -64.5 | 37.9 | 34.5 | 28.4 | 18.5 | 1.33 / 2.05 |
+| 81 to 88 | 37.9 | 31.0 | 25.7 | 18.5 | 1.47 / 2.05 |
+
+Target met with the bit-identical step (within 9% in the worst domain).
