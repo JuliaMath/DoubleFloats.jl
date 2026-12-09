@@ -1,8 +1,5 @@
-const _ATAN32_ANCHORS, _ATAN32_COEFFS = setprecision(BigFloat, 256) do
-    pair(v) = HILO(Double32(v))
-    ntuple(i -> pair(atan(BigFloat(i - 1) / 16)), 17),
-        ntuple(i -> pair((-1)^i / BigFloat(2i + 1)), 5)
-end
+# The series after its leading term: -1/3, 1/5, -1/7, 1/9, -1/11.
+const _ATAN32_COEFFS = _GPU32_ATAN_COEFFS[2:6]
 
 const _GPU32_ONE = GPUDouble32(1f0)
 const _GPU32_NAN = GPUDouble32(NaN32)
@@ -12,7 +9,7 @@ const _GPU32_QUARTER_PI = pack(GPUDouble32, (0.5f0 * _GPU32_PI2[1], 0.5f0 * _GPU
 
 @inline function _gpu32_atan_unit(x)
     abs(HI(x)) <= Float32(0x1p-24) && return x
-    return pack(GPUDouble32, _atan_unit_words(words(x)..., _ATAN32_ANCHORS, _ATAN32_COEFFS, Val(3)))
+    return pack(GPUDouble32, _atan_unit_words(words(x)..., _GPU32_ATAN_TABLE, _ATAN32_COEFFS, Val(3)))
 end
 
 @inline function _gpu32_atan(x)

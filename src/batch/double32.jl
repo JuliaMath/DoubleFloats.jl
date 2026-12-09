@@ -52,7 +52,7 @@ end
 @inline function _double32_batch(::typeof(atan), x)
     h, l = HILO(x)
     neg = signbit(h)
-    a, b = _atan_unit_words(abs(h), ifelse(neg, -l, l), _ATAN32_ANCHORS, _ATAN32_COEFFS, Val(3))
+    a, b = _atan_unit_words(abs(h), ifelse(neg, -l, l), _GPU32_ATAN_TABLE, _ATAN32_COEFFS, Val(3))
     return unsafe_double(Float32, ifelse(neg, -a, a), ifelse(neg, -b, b))
 end
 

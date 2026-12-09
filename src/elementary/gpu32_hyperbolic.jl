@@ -1,4 +1,3 @@
-const _GPU32_HALF = GPUDouble32(0.5f0)
 const _GPU32_TWO = GPUDouble32(2f0)
 const _GPU32_LN2_VALUE = pack(GPUDouble32, (_GPU32_LN2[1], _GPU32_LN2[2]))
 

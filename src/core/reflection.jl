@@ -98,11 +98,9 @@ end
 ulp(x::T) where {T<:IEEEFloat} = significand(x) !== -one(T) ? eps(x) : eps(x)/2
 
 posulp(x::T) where {T<:IEEEFloat} = significand(x) !== -one(T) ? eps(x) : eps(x)/2
-negulp(x::T) where {T<:IEEEFloat} = significand(x) !== one(T) ? -eps(x) : -eps(x)/2
 
 ulp(::Type{T}) where {T<:IEEEFloat} = ulp(one(T))
 posulp(::Type{T}) where {T<:IEEEFloat} = ulp(one(T))
-negulp(::Type{T}) where {T<:IEEEFloat} = ulp(one(T))
 
 function Base.eps(x::DoubleFloat{T}) where {T<:IEEEFloat}
     return LO(x) !== zero(T) ? eps(LO(x)) : eps(posulp(HI(x)))

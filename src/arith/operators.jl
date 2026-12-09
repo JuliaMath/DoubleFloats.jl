@@ -108,26 +108,6 @@ Base.:(/)(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double
 @inline dvi_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
     unsafe_double(T, div_g(x.hi, x.lo, y.hi, y.lo)...)
 
-@inline function add_dbdb_db_nonfinite(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = HI(x) + HI(y)
-    return unsafe_double(T, z, z)
-end
-
-@inline function sub_dbdb_db_nonfinite(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = HI(x) - HI(y)
-    return unsafe_double(T, z, z)
-end
-
-@inline function mul_dbdb_db_nonfinite(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = HI(x) * HI(y)
-    return unsafe_double(T, z, z)
-end
-
-@inline function dvi_dbdb_db_nonfinite(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = HI(x) / HI(y)
-    return unsafe_double(T, z, z)
-end
-
 # --- Base operators --------------------------------------------------------
 
 Base.inv(x::DoubleFloat{T}) where {T<:IEEEFloat} = inv_db_db(x)
@@ -287,12 +267,6 @@ true
 ```
 """
 ⊘(x::T, y::T) where {T<:IEEEFloat} = div2(x, y)
-
-# --- cube root of a word, as a pair ------------------------------------
-
-function two_cbrt(a::T) where {T<:FloatWithFMA}
-    return HILO(unsafe_double(T, a, zero(T))^(one(T)/3))
-end
 
 # A Float64 holds the exact value of any finite half pair.
 @inline _half_value(x::Double16) = Float64(HI(x)) + Float64(LO(x))

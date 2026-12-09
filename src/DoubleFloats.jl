@@ -142,7 +142,6 @@ include("routes/evaluate.jl")
 include("routes/guarantee.jl")
 
 # 4. Arithmetic
-include("arith/nonfinite.jl")
 include("arith/kernels.jl")
 include("arith/batchops.jl")
 include("arith/totals.jl")

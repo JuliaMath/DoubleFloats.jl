@@ -8,20 +8,6 @@ Base.@deprecate isposinf(x::DoubleFloat) (isinf(x) && !signbit(x))
 Base.@deprecate isneginf(x::DoubleFloat) (isinf(x) && signbit(x))
 Base.@deprecate showall(x::Union{DoubleFloat,Complex{<:DoubleFloat}}) print(x)
 
-via_df64(fn::F, data) where {F<:Function} = Float64.(fn(Double64.(data)))
-dot_df64(fn::F, data) where {F<:Function} = Float64.(fn.(Double64.(data)))
-
-via_df64(fn::F, data1, data2) where {F<:Function} = Float64.(fn(Double64.(data1), Double64.(data2)))
-dot_df64(fn::F, data1, data2) where {F<:Function} = Float64.(fn.(Double64.(data1), Double64.(data2)))
-
-via_df64(fn1::F1, fn2::F2, data) where {F1<:Function,F2<:Function} = Float64.(fn1(fn2(Double64.(data))))
-dot_df64(fn1::F1, fn2::F2, data) where {F1<:Function,F2<:Function} = Float64.(fn1.(fn2.(Double64.(data))))
-
-via_df64(fn1::F1, fn2::F2, data1, data2) where {F1<:Function,F2<:Function} =
-    Float64.(fn1(fn2(Double64.(data1), Double64.(data2))))
-dot_df64(fn1::F1, fn2::F2, data1, data2) where {F1<:Function,F2<:Function} =
-    Float64.(fn1.(fn2.(Double64.(data1), Double64.(data2))))
-
 """
     @via_df64 f x
 

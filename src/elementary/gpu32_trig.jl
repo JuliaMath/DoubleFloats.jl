@@ -115,16 +115,6 @@ end
     return _gpu32_cw_admits(h, l) ? _gpu32_cody_waite(h, l) : _gpu32_payne_hanek(h, l)
 end
 
-const _GPU32_SIN_SERIES, _GPU32_COS_SERIES = setprecision(BigFloat, 256) do
-    function coefficient(n, sign)
-        b = sign / BigFloat(factorial(big(n)))
-        h = Float32(b)
-        return h, Float32(b - h)
-    end
-    ntuple(j -> coefficient(2j - 1, (-1)^(j - 1)), 9),
-        ntuple(j -> coefficient(2j - 2, (-1)^(j - 1)), 10)
-end
-
 @inline function _gpu32_scale_trig(p, e)
     h, l = p
     if e < -151
@@ -149,7 +139,7 @@ end
     e < -25 && return _gpu32_scale_trig(r, e), (1f0, 0f0)
     t = _exp2_scale(r, e)
     z = square_core(t)
-    return mul_pair_core(t, _gpu32_series(z, _GPU32_SIN_SERIES)), _gpu32_series(z, _GPU32_COS_SERIES)
+    return mul_pair_core(t, _gpu32_series(z, _GPU32_SIN_COEFFS)), _gpu32_series(z, _GPU32_COS_COEFFS)
 end
 
 @inline function _gpu32_sincos_words(h, l)

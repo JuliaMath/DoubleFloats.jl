@@ -235,6 +235,5 @@ routes(::typeof(^), ::Type{GPUDouble32}) = (
         (-Inf, Inf), (-64.0, 64.0), bounded, forward, _ELEMENTARY_FORWARD_LIMIT, false,
         "Normalized operands and round to nearest", "docs/reports/device-power.md"),
 )
-routes(::typeof(^), ::Type{GPUDouble32}, ::Type{GPUDouble32}) = routes(^, GPUDouble32)
 
 @inline Base.:(^)(x::GPUDouble32, y::GPUDouble32) = evaluate(routes(^, GPUDouble32), x, y)

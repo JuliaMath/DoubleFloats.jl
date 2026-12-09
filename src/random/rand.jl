@@ -25,15 +25,6 @@ function Base.rand(rng::AbstractRNG, ::Random.SamplerTrivial{Random.CloseOpen01{
     return DoubleFloat{F}(hi, lo)
 end
 
-function Base.rand(
-    rng::AbstractRNG,
-    ::Random.SamplerTrivial{Random.CloseOpen01{Complex{DoubleFloat{F}}}},
-) where {F<:IEEEFloat}
-    re = rand(rng, DoubleFloat{F})
-    im = rand(rng, DoubleFloat{F})
-    return Complex{DoubleFloat{F}}(re, im)
-end
-
 """
     randpm([rng], T)
     randpm([rng], T, n)
