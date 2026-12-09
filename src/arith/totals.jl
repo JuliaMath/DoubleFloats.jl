@@ -423,10 +423,7 @@ end
 # `div_w`, which devices use.
 @inline function _flushes_subnormals()
     @static if Sys.ARCH === :x86_64 || Sys.ARCH === :i686
-        r = Ref{UInt32}(0)
-        GC.@preserve r ccall("llvm.x86.sse.stmxcsr", llvmcall, Cvoid, (Ptr{UInt32},),
-            Base.unsafe_convert(Ptr{UInt32}, r))
-        return (r[] & 0x00008040) != 0          # FTZ (bit 15) or DAZ (bit 6)
+        return Base.get_zero_subnormals()
     else
         # A value read from memory keeps this product from being folded at
         # compilation.
