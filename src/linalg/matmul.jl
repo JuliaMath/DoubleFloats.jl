@@ -31,13 +31,20 @@
     return hi, lo
 end
 
-function _planes(A::AbstractMatrix{Double64})
+# Split the words of `part(A[i, j])` into the planes H and L. Indexing
+# through `axes` serves a matrix, a view, an adjoint, or a transpose; an
+# adjoint's getindex conjugates, so the planes of `A'` need no flag.
+function _pack_planes!(H, L, A::AbstractMatrix, part::P = identity) where {P}
+    @inbounds for j in axes(A, 2), i in axes(A, 1)
+        H[i, j], L[i, j] = HILO(part(A[i, j]))
+    end
+    return nothing
+end
+
+function _planes(A::AbstractMatrix, part::P = identity) where {P}
     H = Matrix{Float64}(undef, size(A))
     L = Matrix{Float64}(undef, size(A))
-    @inbounds for idx in eachindex(A, H, L)
-        H[idx] = HI(A[idx])
-        L[idx] = LO(A[idx])
-    end
+    _pack_planes!(H, L, A, part)
     return H, L
 end
 
@@ -64,6 +71,24 @@ end
 # into NaN. The scalar kernel gives the IEEE result, so a product with a
 # non-finite high word is recomputed there; C is still untouched.
 _planes_finite(planes...) = all(P -> all(isfinite, P), planes)
+
+# The four real products of a complex product, by the accumulator `acc!`:
+# real = Ar*Br - Ai*Bi, imaginary = Ar*Bi + Ai*Br.
+function _complex_gemm!(acc!::K, C, A, B) where {K}
+    Crh, Crl, Cih, Cil = C
+    Arh, Arl, Aih, Ail = A
+    Brh, Brl, Bih, Bil = B
+    acc!(Crh, Crl, Arh, Arl, Brh, Brl)
+    acc!(Crh, Crl, Aih, Ail, Bih, Bil, true)
+    acc!(Cih, Cil, Arh, Arl, Bih, Bil)
+    acc!(Cih, Cil, Aih, Ail, Brh, Brl)
+    return nothing
+end
+
+@inline _complex_entry(planes, idx...) = @inbounds ComplexDF64(
+    unsafe_double(Float64, planes[1][idx...], planes[2][idx...]),
+    unsafe_double(Float64, planes[3][idx...], planes[4][idx...]),
+)
 
 @inline function _combine!(C::Matrix{TT}, Ch, Cl, α, β) where {TT}
     if α === true && (β === false || iszero(β))
@@ -92,7 +117,21 @@ function _dd_matmul_small!(C, A, B, α, β)
     return C
 end
 
-function LinearAlgebra.mul!(C::Matrix{Double64}, A::Matrix{Double64}, B::Matrix{Double64}, α::Number, β::Number)
+# Operands the plane kernels read: a strided matrix, or its adjoint or
+# transpose. The destination is a Matrix.
+const _PlaneOperand{T} = Union{
+    StridedMatrix{T},
+    LinearAlgebra.Adjoint{T,<:StridedMatrix{T}},
+    LinearAlgebra.Transpose{T,<:StridedMatrix{T}},
+}
+
+function LinearAlgebra.mul!(
+    C::Matrix{Double64},
+    A::_PlaneOperand{Double64},
+    B::_PlaneOperand{Double64},
+    α::Number,
+    β::Number,
+)
     m, K = size(A)
     K2, n = size(B)
     (K == K2 && size(C) == (m, n)) || throw(DimensionMismatch("mul!: sizes $(size(C)) = $(size(A)) * $(size(B))"))
@@ -110,8 +149,8 @@ end
 
 function LinearAlgebra.mul!(
     C::Matrix{Complex{Double64}},
-    A::Matrix{Complex{Double64}},
-    B::Matrix{Complex{Double64}},
+    A::_PlaneOperand{Complex{Double64}},
+    B::_PlaneOperand{Complex{Double64}},
     α::Number,
     β::Number,
 )
@@ -121,35 +160,18 @@ function LinearAlgebra.mul!(
     (m == 0 || n == 0) && return C
     K == 0 && return fill!(C, zero(Complex{Double64}))
     m * n * K < 1024 && return _dd_matmul_small!(C, A, B, α, β)
-    Arh, Arl = _planes(real.(A))
-    Aih, Ail = _planes(imag.(A))
-    Brh, Brl = _planes(real.(B))
-    Bih, Bil = _planes(imag.(B))
-    nBih = .-Bih
-    nBil = .-Bil
-    Crh = zeros(Float64, m, n)
-    Crl = zeros(Float64, m, n)
-    Cih = zeros(Float64, m, n)
-    Cil = zeros(Float64, m, n)
-    _dd_gemm_acc!(Crh, Crl, Arh, Arl, Brh, Brl)     # + Ar*Br
-    _dd_gemm_acc!(Crh, Crl, Aih, Ail, nBih, nBil)   # - Ai*Bi
-    _dd_gemm_acc!(Cih, Cil, Arh, Arl, Bih, Bil)     # + Ar*Bi
-    _dd_gemm_acc!(Cih, Cil, Aih, Ail, Brh, Brl)     # + Ai*Br
-    _planes_finite(Crh, Cih) || return _dd_matmul_small!(C, A, B, α, β)
+    left = (_planes(A, real)..., _planes(A, imag)...)
+    right = (_planes(B, real)..., _planes(B, imag)...)
+    product = ntuple(_ -> zeros(Float64, m, n), Val(4))
+    _complex_gemm!(_dd_gemm_acc!, product, left, right)
+    _planes_finite(product[1], product[3]) || return _dd_matmul_small!(C, A, B, α, β)
     if α === true && (β === false || iszero(β))
         @inbounds for idx in eachindex(C)
-            C[idx] = Complex{Double64}(
-                unsafe_double(Float64, Crh[idx], Crl[idx]),
-                unsafe_double(Float64, Cih[idx], Cil[idx]),
-            )
+            C[idx] = _complex_entry(product, idx)
         end
     else
         @inbounds for idx in eachindex(C)
-            C[idx] =
-                α * Complex{Double64}(
-                    unsafe_double(Float64, Crh[idx], Crl[idx]),
-                    unsafe_double(Float64, Cih[idx], Cil[idx]),
-                ) + β * C[idx]
+            C[idx] = α * _complex_entry(product, idx) + β * C[idx]
         end
     end
     return C
@@ -191,23 +213,13 @@ end
 
 function _mat_tri_mul(A::Matrix{ComplexDF64}, B::Matrix{ComplexDF64})
     all(_mat_packable, A) && all(_mat_packable, B) || return A * B
-    left = _packed_planes(ComplexDF64, size(A))
-    right = _packed_planes(ComplexDF64, size(B))
-    _pack_planes!(left, A)
-    _pack_planes!(right, B)
-    Arh, Arl, Aih, Ail = left
-    Brh, Brl, Bih, Bil = right
-    Crh = zeros(Float64, size(A))
-    Crl = zeros(Float64, size(A))
-    Cih = zeros(Float64, size(A))
-    Cil = zeros(Float64, size(A))
-    _dd_tri_acc!(Crh, Crl, Arh, Arl, Brh, Brl)
-    _dd_tri_acc!(Crh, Crl, Aih, Ail, Bih, Bil, true)
-    _dd_tri_acc!(Cih, Cil, Arh, Arl, Bih, Bil)
-    _dd_tri_acc!(Cih, Cil, Aih, Ail, Brh, Brl)
+    left = (_planes(A, real)..., _planes(A, imag)...)
+    right = (_planes(B, real)..., _planes(B, imag)...)
+    product = ntuple(_ -> zeros(Float64, size(A)), Val(4))
+    _complex_gemm!(_dd_tri_acc!, product, left, right)
     C = similar(A)
-    @inbounds for i in eachindex(C)
-        C[i] = ComplexDF64(unsafe_double(Float64, Crh[i], Crl[i]), unsafe_double(Float64, Cih[i], Cil[i]))
+    for i in eachindex(C)
+        C[i] = _complex_entry(product, i)
     end
     return C
 end
@@ -223,22 +235,10 @@ end
 
 @inline _root_panel(planes, m, n) = map(p -> view(p, 1:m, 1:n), planes)
 
-function _pack_planes!(planes, A::AbstractMatrix{Double64})
-    H, L = planes
-    @inbounds for j in axes(A, 2), i in axes(A, 1)
-        H[i, j], L[i, j] = HILO(A[i, j])
-    end
-    return nothing
-end
-
-function _pack_planes!(planes, A::AbstractMatrix{ComplexDF64})
-    Rh, Rl, Ih, Il = planes
-    @inbounds for j in axes(A, 2), i in axes(A, 1)
-        r, z = reim(A[i, j])
-        Rh[i, j], Rl[i, j] = HILO(r)
-        Ih[i, j], Il[i, j] = HILO(z)
-    end
-    return nothing
+_pack_planes!(planes::NTuple{2,Any}, A::AbstractMatrix{Double64}) = _pack_planes!(planes..., A)
+function _pack_planes!(planes::NTuple{4,Any}, A::AbstractMatrix{ComplexDF64})
+    _pack_planes!(planes[1], planes[2], A, real)
+    return _pack_planes!(planes[3], planes[4], A, imag)
 end
 
 function _root_subproduct!(F, A, B, workspace)
@@ -268,16 +268,9 @@ function _root_subproduct!(F, A, B, C, ::Type{Double64})
 end
 
 function _root_subproduct!(F, A, B, C, ::Type{ComplexDF64})
-    Arh, Arl, Aih, Ail = A
-    Brh, Brl, Bih, Bil = B
-    Crh, Crl, Cih, Cil = C
-    _dd_gemm_acc!(Crh, Crl, Arh, Arl, Brh, Brl)
-    _dd_gemm_acc!(Crh, Crl, Aih, Ail, Bih, Bil, true)
-    _dd_gemm_acc!(Cih, Cil, Arh, Arl, Bih, Bil)
-    _dd_gemm_acc!(Cih, Cil, Aih, Ail, Brh, Brl)
-    @inbounds for j in axes(F, 2), i in axes(F, 1)
-        F[i, j] -=
-            ComplexDF64(unsafe_double(Float64, Crh[i, j], Crl[i, j]), unsafe_double(Float64, Cih[i, j], Cil[i, j]))
+    _complex_gemm!(_dd_gemm_acc!, C, A, B)
+    for j in axes(F, 2), i in axes(F, 1)
+        F[i, j] -= _complex_entry(C, i, j)
     end
     return F
 end
@@ -308,12 +301,15 @@ function Base.:*(A::Matrix{T}, B::Matrix{T}) where {T<:_NarrowPair}
     return invoke(*, Tuple{AbstractMatrix,AbstractMatrix}, A, B)
 end
 
-function Base.:*(A::Matrix{T}, x::Vector{T}) where {T<:_MatrixVectorPair}
+@inline function _matvec_admitted(A, x)
     m, n = size(A)
-    if n != length(x) || m < 8 || n < 8 || Base.get_zero_subnormals() ||
-       !all(_matvec_operand, A) || !all(_matvec_operand, x)
-        return invoke(*, Tuple{AbstractMatrix,AbstractVector}, A, x)
-    end
+    return n == length(x) && m >= 8 && n >= 8 && !Base.get_zero_subnormals() &&
+           all(_matvec_operand, A) && all(_matvec_operand, x)
+end
+
+# The words of A*x in two Float64 buffers. Requires _matvec_admitted.
+function _matvec_planes(A::Matrix{T}, x::Vector{T}) where {T}
+    m, n = size(A)
     heads, tails = zeros(m), zeros(m)
     @inbounds for j in 1:n
         bh, bl = _matvec_words(x[j])
@@ -322,7 +318,28 @@ function Base.:*(A::Matrix{T}, x::Vector{T}) where {T<:_MatrixVectorPair}
             heads[i], tails[i] = _dd_fma_acc(ah, al, bh, bl, heads[i], tails[i])
         end
     end
-    return [T(unsafe_double(Float64, heads[i], tails[i])) for i in 1:m]
+    return heads, tails
+end
+
+function Base.:*(A::Matrix{T}, x::Vector{T}) where {T<:_MatrixVectorPair}
+    _matvec_admitted(A, x) || return invoke(*, Tuple{AbstractMatrix,AbstractVector}, A, x)
+    heads, tails = _matvec_planes(A, x)
+    return [T(unsafe_double(Float64, heads[i], tails[i])) for i in eachindex(heads)]
+end
+
+# The buffers are complete before y is written, so y may alias x.
+function LinearAlgebra.mul!(y::Vector{T}, A::Matrix{T}, x::Vector{T}, α::Number, β::Number) where {T<:_MatrixVectorPair}
+    if length(y) != size(A, 1) || !_matvec_admitted(A, x)
+        return invoke(LinearAlgebra.mul!,
+            Tuple{AbstractVector,AbstractVecOrMat,AbstractVector,Number,Number}, y, A, x, α, β)
+    end
+    heads, tails = _matvec_planes(A, x)
+    plain = α === true && (β === false || iszero(β))
+    @inbounds for i in eachindex(y)
+        v = T(unsafe_double(Float64, heads[i], tails[i]))
+        y[i] = plain ? v : α * v + β * y[i]
+    end
+    return y
 end
 
 @inline _matvec_words(x::Double64) = HILO(x)

@@ -124,3 +124,50 @@ end
     A = fill(Double64(1e200), 40, 40)
     @test all(==(Double64(Inf)), A * A)
 end
+
+@testset "plane kernel with adjoints, transposes, and views" begin
+    g = SplitMix64(41)
+    entry() = Double64(2 * unitfloat!(g) - 1) + Double64(unitfloat!(g)) * 1.0e-17
+    words(X) = [HILO(x) for x in X]
+    zwords(X) = [(HILO(real(x)), HILO(imag(x))) for x in X]
+    for n in (6, 24, 40)
+        A = [entry() for _ in 1:n, _ in 1:n]
+        B = [entry() for _ in 1:n, _ in 1:n]
+        big = [entry() for _ in 1:(n + 3), _ in 1:(n + 2)]
+        V = view(big, 2:(n + 1), 3:(n + 2))
+        @test words(A' * B) == words(Matrix(A') * B)
+        @test words(A * B') == words(A * Matrix(B'))
+        @test words(transpose(A) * transpose(B)) == words(Matrix(transpose(A)) * Matrix(transpose(B)))
+        @test words(V * B) == words(Matrix(V) * B)
+        @test words(A * V') == words(A * Matrix(V'))
+        C0 = [entry() for _ in 1:n, _ in 1:n]
+        @test words(mul!(copy(C0), A', B, 2.0, 0.5)) == words(mul!(copy(C0), Matrix(A'), B, 2.0, 0.5))
+        Az = complex.(A, [entry() for _ in 1:n, _ in 1:n])
+        Bz = complex.(B, [entry() for _ in 1:n, _ in 1:n])
+        @test zwords(Az' * Bz) == zwords(Matrix(Az') * Bz)
+        @test zwords(Az * Bz') == zwords(Az * Matrix(Bz'))
+        @test zwords(transpose(Az) * Bz) == zwords(Matrix(transpose(Az)) * Bz)
+        @test zwords(Az' * Bz') == zwords(Matrix(Az') * Matrix(Bz'))
+        exact = Complex{BigFloat}.(Az)' * Complex{BigFloat}.(Bz)
+        @test maximum(abs, Complex{BigFloat}.(Az' * Bz) - exact) <= 8 * n * eps(Double64(1))
+    end
+end
+
+@testset "mul!(y, A, x) uses the matrix-vector kernel" begin
+    g = SplitMix64(43)
+    for T in (Double64, Double32), (m, n) in ((12, 9), (40, 40), (5, 5))
+        A = [T(2 * unitfloat!(g) - 1) for _ in 1:m, _ in 1:n]
+        x = [T(2 * unitfloat!(g) - 1) for _ in 1:n]
+        y0 = [T(2 * unitfloat!(g) - 1) for _ in 1:m]
+        p = A * x
+        @test all(((a, b),) -> HILO(a) === HILO(b), zip(mul!(copy(y0), A, x), p))
+        if m >= 8
+            @test all(((a, b),) -> HILO(a) === HILO(b), zip(mul!(copy(y0), A, x, 2.0, 0.5), T[2.0 * p[i] + 0.5 * y0[i] for i in 1:m]))
+        end
+        if m == n && m >= 8
+            z = copy(x)
+            @test all(((a, b),) -> HILO(a) === HILO(b), zip(mul!(z, A, z), p))
+        end
+        @test_throws DimensionMismatch mul!(zeros(T, m + 1), A, x)
+    end
+end

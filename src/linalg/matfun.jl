@@ -50,20 +50,25 @@ function _ps_polyval(c::NTuple{N,Double64}, X::AbstractMatrix{E}, mul::F = *) wh
         P[i] = mul(P[i - 1], X)
     end
     J = K ÷ q
-    blockpoly(j) = begin
-        M = Matrix{E}(RT(c[j * q + 1]) * I, n, n)
+    # Block j of the polynomial, written into M.
+    blockpoly!(M, j) = begin
+        fill!(M, zero(E))
+        for i in 1:n
+            M[i, i] = RT(c[j * q + 1])
+        end
         for r in 1:(q - 1)
             j*q + r <= K || break
-            M += RT(c[j * q + r + 1]) * P[r]
+            M .+= RT(c[j * q + r + 1]) .* P[r]
         end
         M
     end
-    S = blockpoly(J)
-    for j in (J - 1):-1:1
-        S = mul(S, P[q]) + blockpoly(j)
+    S = blockpoly!(Matrix{E}(undef, n, n), J)
+    M = Matrix{E}(undef, n, n)
+    # The last step, j = 0, covers degrees 1:q-1 plus the constant term.
+    for j in (J - 1):-1:0
+        S = mul(S, P[q])
+        S .+= blockpoly!(M, j)
     end
-    # final block j = 0 covers degrees 1:q-1 plus the constant term
-    S = mul(S, P[q]) + blockpoly(0)
     return S
 end
 
