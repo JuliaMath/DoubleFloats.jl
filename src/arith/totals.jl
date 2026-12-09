@@ -252,7 +252,7 @@ end
 @inline function _add_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
     h0 = xh + yh
     iszero(z[1]) && return (h0, z[2])
-    isfinite(z[1]) && return _flushes_subnormals() ? _add_slow(xh, xl, yh, yl) : z
+    isfinite(z[1]) && return _use_subnormal_fallback() ? _add_slow(xh, xl, yh, yl) : z
     # Both halvings are exact, so fusing one with the sum would change
     # nothing. The halves also carry the finiteness test.
     hx, hy = xh * F(0.5), yh * F(0.5)
@@ -281,7 +281,7 @@ end
 # scaling cannot make an infinite `xh / yh` finite, numerator and divisor
 # being scaled alike. A zero quotient still takes the total form.
 @inline function _div_rare(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    (_flush_band(xh, yh) && _flushes_subnormals()) && return _div_slow(xh, xl, yh, yl)
+    (_flush_band(xh, yh) && _use_subnormal_fallback()) && return _div_slow(xh, xl, yh, yl)
     h0 = xh / yh
     isfinite(h0) || return (h0, zero(F))
     return _div_slow(xh, xl, yh, yl)
@@ -416,12 +416,13 @@ end
     return x * scale
 end
 
-# Whether the processor flushes subnormal numbers. On x86 this is read from
+# Whether the guarded kernels should take a fallback for subnormal numbers.
+# On the host this follows the arithmetic mode. On x86 this is read from
 # the control register, which costs a store and a load. `_needs_flush_division`
 # finds the same thing out by making a subnormal product, and with gradual
 # underflow that product takes a microcode assist of about 25 ns; it stays in
 # `div_w`, which devices use.
-@inline function _flushes_subnormals()
+@inline function _use_subnormal_fallback()
     @static if Sys.ARCH === :x86_64 || Sys.ARCH === :i686
         return Base.get_zero_subnormals()
     else
@@ -444,7 +445,7 @@ const _FLUSH_PROBE = Ref(reinterpret(Float32, 0x00800001))
 @inline function div_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
     z = div_pair_core((xh, xl), (yh, yl))
     ok = _ordinary_bits(z[1]) & _midrange_bits(xh)
-    (ok && !(_flush_band(xh, yh) && _flushes_subnormals())) && return z
+    (ok && !(_flush_band(xh, yh) && _use_subnormal_fallback())) && return z
     return _div_rare(z, xh, xl, yh, yl)
 end
 

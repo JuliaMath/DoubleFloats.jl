@@ -35,4 +35,12 @@ end
 @overlay CUDA_METHOD_TABLE DoubleFloats._div_exact(x::Double32, y::Double32, mode) =
     Double32(DoubleFloats._div_exact(GPUDouble32(x), GPUDouble32(y), mode))
 
+# The device has no host subnormal-mode register. Use the conservative
+# fallbacks where the guarded word kernels depend on the mode.
+@overlay CUDA_METHOD_TABLE DoubleFloats._use_subnormal_fallback() = true
+# The host methods can widen to Float64. These use the carrier's Float32 kernels.
+@overlay CUDA_METHOD_TABLE Base.inv(x::Double32) = Double32(inv(GPUDouble32(x)))
+@overlay CUDA_METHOD_TABLE Base.hypot(x::Double32, y::Double32) =
+    Double32(hypot(GPUDouble32(x), GPUDouble32(y)))
+
 end # module
