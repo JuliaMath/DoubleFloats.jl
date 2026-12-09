@@ -131,6 +131,26 @@
     end
 end
 
+@testset "Ordering with tied heads and special values" begin
+    for (T, F, U) in ((Double32, Float32, UInt32), (Double64, Float64, UInt64))
+        step = eps(F) / 4
+        nan = reinterpret(U, F(NaN))
+        nan1, nan2 = T(reinterpret(F, nan | U(1))), T(-reinterpret(F, nan | U(2)))
+        lowneg, lozero, lowpos = T(one(F), -step), T(one(F)), T(one(F), step)
+        cases = [T(-Inf), T(-one(F)), T(-zero(F)), T(zero(F)),
+            lowneg, lozero, lowpos, T(Inf), nan2, nan1]
+        for i in eachindex(cases), j in eachindex(cases)
+            expected = i < j && !isnan(cases[i])
+            @test isless(cases[i], cases[j]) == expected
+            @test Base.Order.lt(Base.Order.Forward, cases[i], cases[j]) == expected
+        end
+        input = cases[[9, 5, 8, 3, 10, 7, 1, 6, 4, 2]]
+        @test reinterpret(U, sort(input)) == reinterpret(U, cases)
+        @test reinterpret(U, sort!(copy(input))) == reinterpret(U, cases)
+        @test reinterpret(U, input[sortperm(input)]) == reinterpret(U, cases)
+    end
+end
+
 @testset "Hash of a pair with a nonzero low word" begin
     for F in (Float16, Float32)
         x = DoubleFloat(one(F), eps(F) / F(8))

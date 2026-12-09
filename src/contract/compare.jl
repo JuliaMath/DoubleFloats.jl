@@ -18,11 +18,33 @@
     return (isfinite(x.hi) & (x.lo < y.lo)) | (signbit(x.hi) & !signbit(y.hi))
 end
 
-@inline Base.isless(x::Double32, y::Double32) =
-    !isnan(x.hi) & (!(y.hi <= x.hi) | ((x.hi == y.hi) & _order_tie(x, y)))
+# Taking the high-word result first avoids work on low words and special
+# values on the common path through a sorting comparison.
+@inline function _isless_high_first(x::DoubleFloat, y::DoubleFloat)
+    xh, yh = x.hi, y.hi
+    xh < yh && return true
+    xh == yh && return _order_tie(x, y)
+    return isnan(yh) & !isnan(xh)
+end
 
-@inline Base.isless(x::Double64, y::Double64) =
-    x.hi == y.hi ? _order_tie(x, y) : (!isnan(x.hi) & !(y.hi <= x.hi))
+@inline Base.isless(x::Double32, y::Double32) = _isless_high_first(x, y)
+
+@inline function Base.isless(x::Double64, y::Double64)
+    xh, yh = x.hi, y.hi
+    xb, yb = reinterpret(UInt64, xh), reinterpret(UInt64, yh)
+    # Select the words to compare. This lets loops load both words
+    # together instead of gathering low words only for tied high words.
+    compare_low = (xb == yb) & ((xb & 0x7fffffffffffffff) < 0x7ff0000000000000)
+    a = ifelse(compare_low, x.lo, xh)
+    b = ifelse(compare_low, y.lo, yh)
+    negative_zero_first = (xh == yh) & signbit(xh) & !signbit(yh)
+    return (!isnan(xh) & !(b <= a)) | negative_zero_first
+end
+
+# Base's comparison sort benefits from the early exit on unequal heads.
+# This is the same ordering as isless, including for reverse and stable sorts.
+@inline Base.Order.lt(::Base.Order.ForwardOrdering, x::Double64, y::Double64) =
+    _isless_high_first(x, y)
 
 @inline _same_half(a::UInt16, b::UInt16) = (a == b) | (((a | b) << 1) == 0)
 @inline _half_mag(a::UInt16) = a & 0x7fff
