@@ -96,3 +96,31 @@ end
         end
     end
 end
+
+@testset "packed product with non-finite entries" begin
+    g = SplitMix64(31)
+    entry() = Double64(2 * unitfloat!(g) - 1)
+    reference(A, B) = [sum(A[i, k] * B[k, j] for k in axes(A, 2)) for i in axes(A, 1), j in axes(B, 2)]
+    same(X, Y) = all(((x, y),) -> isequal(x, y) || (isfinite(x) && isfinite(y) && abs(x - y) <= 64 * eps(abs(y))), zip(X, Y))
+    for n in (8, 32, 64), bad in (Inf, -Inf, NaN)
+        A = [entry() for _ in 1:n, _ in 1:n]
+        B = [entry() for _ in 1:n, _ in 1:n]
+        A[2, 3] = Double64(bad)
+        C = A * B
+        R = reference(A, B)
+        @test all(iscanonical, C)
+        @test all(i -> isnan(C[i]) == isnan(R[i]) && isinf(C[i]) == isinf(R[i]), eachindex(C))
+        @test same(C, R)
+        D0 = [entry() for _ in 1:n, _ in 1:n]
+        D = copy(D0)
+        mul!(D, A, B, true, true)
+        @test same(D, R .+ D0)
+        Az = complex.(A, [entry() for _ in 1:n, _ in 1:n])
+        Bz = complex.(B, [entry() for _ in 1:n, _ in 1:n])
+        Cz = Az * Bz
+        Rz = reference(Az, Bz)
+        @test all(i -> isnan(Cz[i]) == isnan(Rz[i]) && isfinite(Cz[i]) == isfinite(Rz[i]), eachindex(Cz))
+    end
+    A = fill(Double64(1e200), 40, 40)
+    @test all(==(Double64(Inf)), A * A)
+end

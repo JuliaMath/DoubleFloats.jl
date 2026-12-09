@@ -522,7 +522,19 @@ Base.csch(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(sinh(m))
 Base.sech(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(cosh(m))
 Base.coth(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(tanh(m))
 
-Base.expm1(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = exp(m) - I
+# 1/(k+1)! for k in 0:25, the coefficients of (exp(x) - 1)/x. At a norm
+# of 1/2 the first omitted term is below 2^-114.
+const _matexpm1_coeffs = ntuple(k -> _invfact(k), 26)
+
+# exp(m) - I cancels every bit of a small m, so below a norm of 1/2 the
+# series for (exp(m) - I)/m is evaluated and multiplied by m.
+function Base.expm1(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat}
+    LinearAlgebra.checksquare(m)
+    if !isempty(m) && opnorm(m, 1) < 0.5
+        return m * _ps_polyval(_matexpm1_coeffs, m)
+    end
+    return exp(m) - I
+end
 Base.log1p(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = log(m + I)
 Base.log2(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = log(m) .* invlogtwo(DoubleFloat{T})
 Base.log10(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = log(m) .* invlogten(DoubleFloat{T})

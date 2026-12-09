@@ -267,3 +267,48 @@ end
         @test abs(exp(small)[1, 1] - expected) < MFEPS
     end
 end
+
+@testset "matrix powers with integer exponents and scalar bases" begin
+    N = Double64[0 1; 0 0]
+    @test N^2.0 == zeros(Double64, 2, 2)
+    @test N^Double64(3) == zeros(Double64, 2, 2)
+    A = Double64[1 2; 3 4] ./ 3
+    @test all(((x, y),) -> isequal(HILO(x), HILO(y)), zip(A^2.0, A^2))
+    @test all(((x, y),) -> isequal(HILO(x), HILO(y)), zip(A^Double64(-3), A^-3))
+    @test complex.(A)^2.0 == complex.(A)^2
+    @test A^(2.0 + 0im) isa Matrix{ComplexDF64}
+    for T in (Double64, Double32)
+        B = T[1 2; 3 4] ./ 8
+        exact = setprecision(BigFloat, 400) do
+            Bb = BigFloat.(B)
+            sum((log(big(2)) * Bb)^k / factorial(big(k)) for k in 0:80)
+        end
+        tol = 64 * eps(T(1)) * maximum(abs, exact)
+        @test (2.0^B) isa Matrix{T}
+        @test maximum(abs, BigFloat.(2.0^B) - exact) <= tol
+        @test maximum(abs, BigFloat.(2^B) - exact) <= tol
+        @test maximum(abs, BigFloat.(T(2)^B) - exact) <= tol
+        @test ℯ^B == exp(B)
+        @test ((2.0 + 0im)^B) isa Matrix{Complex{T}}
+        @test maximum(abs, BigFloat.(real.((2.0 + 0im)^B)) - exact) <= tol
+    end
+end
+
+@testset "matrix expm1" begin
+    D = Double64[1e-20 0; 0 -3e-25]
+    E = expm1(D)
+    @test abs(E[1, 1] - expm1(Double64(1e-20))) <= 4e-20 * eps(Double64(1)) && abs(E[2, 2] - expm1(Double64(-3e-25))) <= 12e-25 * eps(Double64(1))
+    @test iszero(E[1, 2]) && iszero(E[2, 1])
+    g = SplitMix64(77)
+    setprecision(BigFloat, 400) do
+        for scale in (1e-30, 1e-8, 1e-3, 0.05, 0.2, 0.24, 0.26, 1.0, 3.0), T in (Double64, ComplexDF64)
+            M = [Double64(2 * unitfloat!(g) - 1) for _ in 1:4, _ in 1:4]
+            M = T.(M .* (scale / opnorm(M, 1)))
+            Mb = Complex{BigFloat}.(M)
+            exact = sum(Mb^k / factorial(big(k)) for k in 1:120)
+            @test maximum(abs, Complex{BigFloat}.(expm1(M)) - exact) <= 2.0^-98 * max(maximum(abs, exact), scale)
+        end
+    end
+    @test abs(expm1(Double32[1.0f-12;;])[1] - expm1(Double32(1.0f-12))) <= 4.0f-12 * eps(Double32(1))
+    @test_throws DimensionMismatch expm1(zeros(Double64, 2, 3))
+end

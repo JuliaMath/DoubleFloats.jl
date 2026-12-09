@@ -60,6 +60,11 @@ function _dd_gemm_acc!(Ch, Cl, Ah, Al, Bh, Bl, negate = false)
     return nothing
 end
 
+# The branch-free accumulation turns an infinite entry or an overflow
+# into NaN. The scalar kernel gives the IEEE result, so a product with a
+# non-finite high word is recomputed there; C is still untouched.
+_planes_finite(planes...) = all(P -> all(isfinite, P), planes)
+
 @inline function _combine!(C::Matrix{TT}, Ch, Cl, α, β) where {TT}
     if α === true && (β === false || iszero(β))
         @inbounds for idx in eachindex(C)
@@ -99,6 +104,7 @@ function LinearAlgebra.mul!(C::Matrix{Double64}, A::Matrix{Double64}, B::Matrix{
     Ch = zeros(Float64, m, n)
     Cl = zeros(Float64, m, n)
     _dd_gemm_acc!(Ch, Cl, Ah, Al, Bh, Bl)
+    _planes_finite(Ch) || return _dd_matmul_small!(C, A, B, α, β)
     return _combine!(C, Ch, Cl, α, β)
 end
 
@@ -129,6 +135,7 @@ function LinearAlgebra.mul!(
     _dd_gemm_acc!(Crh, Crl, Aih, Ail, nBih, nBil)   # - Ai*Bi
     _dd_gemm_acc!(Cih, Cil, Arh, Arl, Bih, Bil)     # + Ar*Bi
     _dd_gemm_acc!(Cih, Cil, Aih, Ail, Brh, Brl)     # + Ai*Br
+    _planes_finite(Crh, Cih) || return _dd_matmul_small!(C, A, B, α, β)
     if α === true && (β === false || iszero(β))
         @inbounds for idx in eachindex(C)
             C[idx] = Complex{Double64}(
