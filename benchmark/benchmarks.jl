@@ -171,4 +171,65 @@ for T in (Double64, Double32)
     matrices["exp(A), 8"] = @benchmarkable exp($(A[1:8, 1:8]))
     matrices["lu, 16"] = @benchmarkable lu($A)
     matrices["A \\ v, 16"] = @benchmarkable $A \ $v
+
+    # Operations the 2.0.0 reassessment (docs/reassessed.md) targets.
+    more = group["reassess"] = BenchmarkGroup()
+    M = reshape(inputs(T, -1.0, 1.0, 41)[1:1024], 32, 32)
+    A64 = [M M; M M]
+    B64 = [M' M; M M']
+    v64 = inputs(T, -1.0, 1.0, 43)[1:64]
+    y64 = similar(v64)
+    more["A' * B, 64"] = @benchmarkable $A64' * $B64
+    more["mul!(y, A, x), 64"] = @benchmarkable mul!($y64, $A64, $v64)
+    more["hash"] = @benchmarkable foldl((h, x) -> hash(x, h), $xs; init = UInt(0))
+    wide = inputs(T, -3.0, 3.0, 47)
+    more["coth"] = @benchmarkable sumover(coth, $(inputs(T, 0.1, 5.0, 53)))
+    more["cot"] = @benchmarkable sumover(cot, $(inputs(T, 0.1, 3.0, 59)))
+    more["cis"] = @benchmarkable sumover(x -> real(cis(x)), $wide)
+    more["mod2pi"] = @benchmarkable sumover(mod2pi, $(inputs(T, 7.0, 1000.0, 61)))
+    more["mod2pi, negative"] = @benchmarkable sumover(mod2pi, $(inputs(T, -1000.0, -7.0, 67)))
+    zs = Complex{T}.(wide, inputs(T, -3.0, 3.0, 71))
+    for f in (sin, cos, exp)
+        more["complex " * string(f)] = @benchmarkable sumover(z -> real($f(z)), $zs; init = zero($T))
+    end
+    more["clamp.(v, Float64, Float64)"] = @benchmarkable clamp.($wide, -1.0, 1.0)
+    more["x - Float64"] = @benchmarkable sumover(x -> x - 1.5, $xs; init = $mixed_add_zero)
+    ints = round.(inputs(T, -1.0e6, 1.0e6, 73))
+    more["Int128"] = @benchmarkable sum(Int128, $ints)
+end
+
+let more = SUITE["words"] = BenchmarkGroup()
+    a = uniform(N, 0.5, 2.0, 79)
+    b = uniform(N, 0.5, 2.0, 83)
+    dest = Vector{Double64}(undef, N)
+    for (name, f) in (("add2", DoubleFloats.add2), ("mul2", DoubleFloats.mul2))
+        more[name] = @benchmarkable map!($f, $dest, $a, $b)
+    end
+end
+
+let more = SUITE["random"] = BenchmarkGroup()
+    for T in (Double64, Double32)
+        dest = Vector{T}(undef, N)
+        more[string(T)] = @benchmarkable (for i in eachindex($dest); @inbounds $dest[i] = rand($T); end)
+    end
+end
+
+let T = Double16, more = SUITE["Double16"] = BenchmarkGroup()
+    xs = T.(uniform(N, 0.5, 2.0, 89))
+    ys = T.(uniform(N, 0.5, 2.0, 97))
+    more["-"] = @benchmarkable sumover(-, $xs, $ys)
+    more["fld"] = @benchmarkable sumover(fld, $xs, $ys)
+    more["mod"] = @benchmarkable sumover(mod, $xs, $ys)
+end
+
+if isdefined(DoubleFloats, :GPUDouble32)
+    let T = DoubleFloats.GPUDouble32, more = SUITE["GPUDouble32 host"] = BenchmarkGroup()
+        xs = T.(inputs(Double32, 0.5, 2.0, 101))
+        ys = T.(inputs(Double32, 0.5, 2.0, 103))
+        dest = similar(xs)
+        more["^"] = @benchmarkable map!(^, $dest, $xs, $ys)
+        for f in (sin, sinh, tanh)
+            more[string(f)] = @benchmarkable map!($f, $dest, $xs)
+        end
+    end
 end
