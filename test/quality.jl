@@ -64,9 +64,11 @@ const NONPUBLIC_QUALIFIED_NAMES = (
     :tofloat,
 )
 # Julia 1.10 has no public declarations for qualified API names.
+# Base.Order provides the forward sorting comparator for Double32 and Double64.
 const LEGACY_QUALIFIED_NAMES = (
     Symbol("@preserve"),
     Symbol("@propagate_inbounds"),
+    :Order,
     :SamplerTrivial,
     :checksquare,
     :default_rng,
