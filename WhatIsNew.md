@@ -25,7 +25,7 @@ result types on CUDA. [Device guide][devices]
 
 **Decimal text that round-trips.** For finite values, `string(x)` keeps enough
 digits for parsing to recover the value. Use `repr(x)` for a Julia expression
-or `Printf` to choose the display precision. [Release notes][release-notes]
+or `Printf` to choose the display precision. [Display and parsing guide][display]
 
 ## What to check in your code
 
@@ -45,5 +45,5 @@ The [full migration guide][migration] lists legacy names and their replacements.
 
 [benchmarks]: https://github.com/JuliaMath/DoubleFloats.jl/blob/release-2.0.0/docs/benchtable.md
 [devices]: https://github.com/JuliaMath/DoubleFloats.jl/blob/release-2.0.0/docs/src/device.md
-[release-notes]: https://github.com/JuliaMath/DoubleFloats.jl/blob/release-2.0.0/NEWS.md
+[display]: https://github.com/JuliaMath/DoubleFloats.jl/blob/release-2.0.0/docs/src/stringshowparse.md
 [migration]: https://github.com/JuliaMath/DoubleFloats.jl/blob/release-2.0.0/docs/src/upgrade.md
