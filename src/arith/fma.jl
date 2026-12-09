@@ -67,7 +67,7 @@ end
     return _fma_grow_expansion(e, n, p)
 end
 
-function _fma_refined(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat}
+function _fma_refined(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F, sum_pair::A) where {F<:IEEEFloat,A}
     # Each two_prod pair is exact.  Grow the expansion rather than summing
     # the terms into a Double64 so cancellation cannot discard their tails.
     # Four products contribute at most two terms each, and z contributes two
@@ -85,7 +85,7 @@ function _fma_refined(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFl
     # rounds the exact expansion only at the target precision.
     h = l = zero(F)
     @inbounds for i in 1:n
-        h, l = add_g(h, l, e[i], zero(F))
+        h, l = sum_pair(h, l, e[i], zero(F))
     end
     return h, l
 end

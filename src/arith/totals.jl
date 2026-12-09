@@ -630,20 +630,21 @@ end
     return unsafe_double(F, powi_g(HILO(x)..., n)...)
 end
 
-@inline function fma_g(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat}
+@inline function fma_g(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F, sum_pair::A = add_g) where {F<:IEEEFloat,A}
     if !(isfinite(xh) & isfinite(yh) & isfinite(zh))
         return fma(xh, yh, zh), zero(F)
     end
     rh, rl = HILO(_fma_words(xh, xl, yh, yl, zh, zl))
-    isfinite(rh) || return _fma_scaled(xh, xl, yh, yl, zh, zl)
-    return _fma_finish(xh, xl, yh, yl, zh, zl, rh, rl)
+    isfinite(rh) || return _fma_scaled(xh, xl, yh, yl, zh, zl, sum_pair)
+    return _fma_finish(xh, xl, yh, yl, zh, zl, rh, rl, sum_pair)
 end
 
 @inline fma_w(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat} =
     fma_g(xh, xl, yh, yl, zh, zl)
 
+# Carrier refinement uses the word adder so it can compile without a host subnormal-mode query.
 @noinline _fma_slow32(xh::Float32, xl::Float32, yh::Float32, yl::Float32, zh::Float32, zl::Float32) =
-    fma_g(xh, xl, yh, yl, zh, zl)
+    fma_g(xh, xl, yh, yl, zh, zl, add_w)
 
 @inline function fma_w(xh::Float32, xl::Float32, yh::Float32, yl::Float32, zh::Float32, zl::Float32)
     xb, yb = reinterpret(UInt32, xh), reinterpret(UInt32, yh)
@@ -669,18 +670,18 @@ end
     return _fma_slow32(xh, xl, yh, yl, zh, zl)
 end
 
-@inline function _fma_finish(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F, rh::F, rl::F) where {F<:IEEEFloat}
+@inline function _fma_finish(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F, rh::F, rl::F, sum_pair::A) where {F<:IEEEFloat,A}
     # For normalized operands the sum of the component magnitudes is
     # less than four times the larger of the leading product and addend.
     possible_cancellation = abs(rh) < F(0.0625) * max(abs(xh * yh), abs(zh))
     if possible_cancellation && _fma_cancellation_ratio(xh, xl, yh, yl, zh, zl, rh) < F(1)/F(64)
-        rh, rl = _fma_refined(xh, xl, yh, yl, zh, zl)
+        rh, rl = _fma_refined(xh, xl, yh, yl, zh, zl, sum_pair)
     end
     iszero(rh) && iszero(rl) && return copysign(zero(F), fma(xh, yh, zh)), zero(F)
     return rh, rl
 end
 
-@noinline function _fma_scaled(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F) where {F<:IEEEFloat}
+@noinline function _fma_scaled(xh::F, xl::F, yh::F, yl::F, zh::F, zl::F, sum_pair::A) where {F<:IEEEFloat,A}
     # Scaling a product and its addend together exposes cancellation even
     # when the unscaled product or its intermediate sum would overflow.
     if abs(xh) >= abs(yh)
@@ -691,5 +692,5 @@ end
     zh, zl = ldexp_w(zh, zl, -2)
     rh, rl = HILO(_fma_words(xh, xl, yh, yl, zh, zl))
     isfinite(rh) || return ldexp_w(fma(xh, yh, zh), zero(F), 2)
-    return ldexp_w(_fma_finish(xh, xl, yh, yl, zh, zl, rh, rl)..., 2)
+    return ldexp_w(_fma_finish(xh, xl, yh, yl, zh, zl, rh, rl, sum_pair)..., 2)
 end
