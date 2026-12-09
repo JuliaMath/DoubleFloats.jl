@@ -12,7 +12,7 @@ This is the report as regenerated on 2026-12-08 after the changes of [docs/newfi
 - Each entry fills a 1024-element destination with `f(x)` or `f(x, y)` from stored inputs that are identical in both versions. The time is the minimum of 300 samples of 4 passes, then the minimum over 3 alternating rounds, in nanoseconds per call.
 - Inputs are normalized pairs: a head drawn from the domain, plus a low word of up to a quarter ulp of the head. Domains marked log-uniform draw magnitudes log-uniformly. Operations with a word operand use the constant 1.5.
 - 237 entries: 131 for Double64 and 106 for Double32. Raw data is in [relspeedup2.tsv](relspeedup2.tsv).
-- Reproducibility: the 1.12.0 times of this run and of the first run differ by 0.1% at the median and by under 1.6% for 95% of the entries; the largest difference is 7%, in a `cld` entry; the 1.12.0 times of the `div`, `fld` and `cld` entries for large quotients move between runs. The complete table of this run, with each row's time relative to the first run, is in [docs/btable.md](../btable.md).
+- Reproducibility: the 1.12.0 times of this run and of the first run differ by 0.1% at the median and by under 1.6% for 95% of the entries; the largest difference is 7%, in a `cld` entry; the 1.12.0 times of the `div`, `fld` and `cld` entries for large quotients move between runs. The results tables below give each workload's times for the first and seventh runs.
 
 ## Fast-path domains
 

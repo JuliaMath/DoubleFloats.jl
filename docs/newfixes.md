@@ -322,9 +322,8 @@ to 32% slower; the 1.12.0 time of these rows moved by up to 17% between
 runs). The wide rows of Double32 are faster than 1.12.0 since the seventh
 run. The quotient and remainder rows
 are from the fifth benchmark run, the Double32 `inv` row from the sixth and
-the two wide quotient rows from the seventh (`docs/btable.md` holds the
-seventh), the others from the runs made when they
-were implemented. The times in the entries
+the two wide quotient rows from the [seventh run](reports/relspeedup2.md).
+The other rows are from the runs made when each change was implemented. The times in the entries
 and in "The merged form, verified and timed" are those of the prototypes,
 measured with Algorithm 10 as the product kernel and without the upper
 numerator bound; where they differ from this table, this table is what the
