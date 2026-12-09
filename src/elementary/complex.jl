@@ -131,9 +131,20 @@ t5 = t4 ^ 2
 t6 = t1 ^ 2
 t9 = 0.1e1 / (t5 + t6) * t2 * t1
 =#
+# The sum of squares keeps the denominator accurate near a real pole.
+function _tangent_near_pole(x::ComplexDF64)
+    s, c = sincos(real(x))
+    sh, ch = sinh(imag(x)), cosh(imag(x))
+    denominator = square(c) + square(sh)
+    return ComplexDF64((s * c) / denominator, (sh * ch) / denominator)
+end
+
 function _complex_kernel(::typeof(tan), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = 2*real(x), 2*imag(x)
     den = cos(rea) + cosh(ima)
+    if T === Float32 && abs(HI(den)) < 0.125f0 && isfinite(x)
+        return ComplexDF32(_tangent_near_pole(ComplexDF64(x)))
+    end
     rea = sin(rea) / den
     ima = sinh(ima) / den
     return Complex{DoubleFloat{T}}(rea, ima)
@@ -275,6 +286,10 @@ function _complex_kernel(::typeof(tanh), x::Complex{DoubleFloat{T}}) where {T<:I
     end
     rea, ima = 2*real(x), 2*imag(x)
     den = cosh(rea) + cos(ima)
+    if T === Float32 && abs(HI(den)) < 0.125f0 && isfinite(x)
+        wide = _tangent_near_pole(ComplexDF64(-imag(x), real(x)))
+        return ComplexDF32(imag(wide), -real(wide))
+    end
     rea = sinh(rea) / den
     ima = sin(ima) / den
     return Complex{DoubleFloat{T}}(rea, ima)

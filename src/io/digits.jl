@@ -47,6 +47,11 @@ function _shortest(x::DoubleFloat{F}) where {F<:IEEEFloat}
         return (; negative = signbit(hi), digits = rstrip(digits, '0'), exponent = length(digits))
     end
 
+    if (F === Float16 || !iszero(lo)) && !Base.get_zero_subnormals()
+        fast = _ryu_digits(hi, lo)
+        fast === nothing || return fast
+    end
+
     # A word's own shortest decimal sometimes also parses to the pair,
     # particularly for integers and values originally read from decimal.
     text = replace(string(hi), 'f' => 'e')
@@ -61,6 +66,10 @@ function _shortest(x::DoubleFloat{F}) where {F<:IEEEFloat}
     low_spacing = max(exponent(lo), exponent(floatmin(F))) - precision(F) + 1
     span = exponent(hi) - low_spacing + 1
     estimated = ceil(Int, span * log10(2))
+    if 0.125 <= abs(hi) <= 8 && estimated <= dense_limit
+        candidate = _decimal_candidate(b, max(first_count, estimated))
+        isequal(tryparse(typeof(x), candidate), x) && return _decimal_digits(candidate)
+    end
     for n in max(first_count, estimated - 2):max(dense_limit, estimated + 2)
         candidate = _decimal_candidate(b, n)
         isequal(tryparse(typeof(x), candidate), x) && return _decimal_digits(candidate)

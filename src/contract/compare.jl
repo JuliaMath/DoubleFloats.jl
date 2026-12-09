@@ -1,18 +1,10 @@
-# Comparison of two pairs of one type. A normalized pair is a unique
-# representation of its value, so equal values have equal words and order
-# is lexicographic. The low word of a value that is not finite is never
-# read: such a value is its high word.
-#
-# `<` and `isless` decide on the high words first and look further only
-# when those are equal or unordered. Sorting is mostly such first
-# decisions, and a short sort measured twice as fast this way as with the
-# branch-free forms; `==`, `<=`, and `isequal` are branch-free.
-
+# Pair ordering is lexicographic on normalized finite words. The high
+# word alone determines the ordering of nonfinite values.
 @inline Base.:(==)(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
     (x.hi == y.hi) & ((x.lo == y.lo) | !isfinite(x.hi))
 
 @inline Base.:(<)(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
-    (x.hi < y.hi) || ((x.hi == y.hi) & isfinite(x.hi) & (x.lo < y.lo))
+    ifelse(x.hi == y.hi, isfinite(x.hi) & (x.lo < y.lo), x.hi < y.hi)
 
 @inline Base.:(<=)(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
     (x.hi < y.hi) | ((x.hi == y.hi) & (!isfinite(x.hi) | (x.lo <= y.lo)))
@@ -22,11 +14,36 @@
 
 # Equal high words: finite values are ordered by their low words, and -0.0
 # precedes 0.0. Unordered high words: everything that is not NaN precedes NaN.
-@inline Base.isless(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} =
-    (x.hi < y.hi) || (
-        x.hi == y.hi ? (isfinite(x.hi) & (x.lo < y.lo)) | (signbit(x.hi) & !signbit(y.hi)) :
-        !isnan(x.hi) & isnan(y.hi)
-    )
+@inline function _order_tie(x::DoubleFloat, y::DoubleFloat)
+    return (isfinite(x.hi) & (x.lo < y.lo)) | (signbit(x.hi) & !signbit(y.hi))
+end
+
+@inline Base.isless(x::Double32, y::Double32) =
+    !isnan(x.hi) & (!(y.hi <= x.hi) | ((x.hi == y.hi) & _order_tie(x, y)))
+
+@inline Base.isless(x::Double64, y::Double64) =
+    x.hi == y.hi ? _order_tie(x, y) : (!isnan(x.hi) & !(y.hi <= x.hi))
+
+@inline _same_half(a::UInt16, b::UInt16) = (a == b) | (((a | b) << 1) == 0)
+@inline _half_mag(a::UInt16) = a & 0x7fff
+@inline function _half_key(a::UInt16)
+    return a ⊻ ifelse(a < 0x8000, 0x8000, 0xffff)
+end
+@inline function _half_pair_key(x::Double16)
+    h = reinterpret(UInt16, HI(x))
+    hm = _half_mag(h)
+    l = reinterpret(UInt16, LO(x))
+    hkey = ifelse(hm > 0x7c00, 0xffff, _half_key(h))
+    lkey = _half_key(ifelse((hm >= 0x7c00) | iszero(_half_mag(l)), zero(UInt16), l))
+    return (UInt32(hkey) << 16) | UInt32(lkey)
+end
+@inline Base.isless(x::Double16, y::Double16) = _half_pair_key(x) < _half_pair_key(y)
+@inline Base.isequal(x::Double16, y::Double16) = _half_pair_key(x) == _half_pair_key(y)
+@inline function Base.:(==)(x::Double16, y::Double16)
+    a, b = reinterpret(UInt16, HI(x)), reinterpret(UInt16, HI(y))
+    c, d = reinterpret(UInt16, LO(x)), reinterpret(UInt16, LO(y))
+    return _same_half(a, b) & (_half_mag(a) <= 0x7c00) & (_same_half(c, d) | (_half_mag(a) == 0x7c00))
+end
 
 # Comparison of a pair with a number of another type is comparison of the
 # two exact values.
@@ -51,12 +68,12 @@
     W = promote_type(F, G)
     hi = W(HI(x))
     # A value that is not finite is its high word.
-    return isfinite(hi) ? op(W(LO(x)), W(y) - hi) : op(hi, W(y))
+    return ifelse(isfinite(hi), op(W(LO(x)), W(y) - hi), op(hi, W(y)))
 end
 @inline function _mixed(op::O, y::G, x::DoubleFloat{F}) where {O,F<:IEEEFloat,G<:IEEEFloat}
     W = promote_type(F, G)
     hi = W(HI(x))
-    return isfinite(hi) ? op(W(y) - hi, W(LO(x))) : op(W(y), hi)
+    return ifelse(isfinite(hi), op(W(y) - hi, W(LO(x))), op(W(y), hi))
 end
 
 const _MachineInteger = Union{Base.BitInteger64,Bool}
@@ -127,3 +144,14 @@ Base.:(<)(x::DoubleFloat, y::BigFloat) = _exactbig(x) < y
 Base.:(<)(x::BigFloat, y::DoubleFloat) = x < _exactbig(y)
 Base.:(<=)(x::DoubleFloat, y::BigFloat) = _exactbig(x) <= y
 Base.:(<=)(x::BigFloat, y::DoubleFloat) = x <= _exactbig(y)
+
+function Base.sort(x::Vector{Double16}; kwargs...)
+    isempty(kwargs) && length(x) <= typemax(UInt32) || return Base.sort!(copy(x); kwargs...)
+    # Position breaks ties in original order, including NaN payloads.
+    keys = Vector{UInt64}(undef, length(x))
+    @inbounds for i in eachindex(x)
+        keys[i] = (UInt64(_half_pair_key(x[i])) << 32) | UInt32(i)
+    end
+    sort!(keys)
+    return [@inbounds(x[k % UInt32]) for k in keys]
+end

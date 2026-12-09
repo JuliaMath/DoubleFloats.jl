@@ -69,17 +69,17 @@ In the downstream audit, the first mismatch at `θ = Double64(7)/10`, `s = ℓ =
 `m = -1/2` has identical half-angle and Wigner wedge inputs. The real
 coefficient `c` equals the imaginary part of the complex coefficient.
 The real path computes `c*h`. Base's `Complex * Real` method computes
-the corresponding component as `h*c`. The current
-[`mul_pair_core`](../src/arith/kernels.jl) rounds one cross-product
-before fusing the other. Swapping the operands exchanges which product
+the corresponding component as `h*c`. The
+[`mul_pair_core`](../src/arith/kernels.jl) of that time rounded one
+cross-product before fusing the other. Swapping the operands exchanges which product
 rounds first. The observed low words are `5.454556515175358e-18` and
 `5.4545565151753564e-18`. For this case both outputs were within
 `9e-34` absolute error of the 256-bit analytic reference.
 
-DoubleFloats orders finite Double64 operands by magnitude before
-multiplying them. The tie-break uses the low word of the magnitude.
-This order is the same if callers swap or negate operands. Batch
-kernels that need to match scalar products use the same ordering.
+DoubleFloats now computes the cross term in both operand orders and
+takes the mean, so the product is the same if callers swap or negate
+operands, for every word type and with no ordering step. Batch kernels
+that need to match scalar products call the same kernel.
 The hypotenuse batch keeps the fixed product order of its scalar
 word kernel.
 

@@ -50,6 +50,10 @@ literal `0.2`. Use the string literal above when you intend the decimal value.
   and [benchmark results](https://juliamath.github.io/DoubleFloats.jl/dev/benchmark_report/)
   for the tested functions and input ranges.
 
+- [Benchmark tables](docs/benchtable.md) for the speed of each function
+  against DoubleFloats 1.12, by function group and input range, for
+  `Double64` and `Double32` on the CPU and `GPUDouble32` on a CUDA device.
+
 ## Questions and contributions
 
 Ask usage questions on [Julia Discourse](https://discourse.julialang.org/tags/doublefloats).

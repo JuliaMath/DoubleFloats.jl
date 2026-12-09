@@ -136,6 +136,50 @@ Exact.
 @inline _lift(::Type{F}) where {F<:IEEEFloat} = ldexp(one(F), precision(F) + 2)
 @inline _ordinary(zh::F) where {F<:IEEEFloat} = (abs(zh) > zero(F)) & (abs(zh) < F(Inf))
 
+# The same range tests on the integer bits of the magnitude: one unsigned
+# compare each, with no floating-point compare feeding the branch. They pay
+# in front of a product, a quotient and a reciprocal. In front of a sum of a
+# pair and a word they made no difference and in front of a square root they
+# lost, so those keep the floating-point tests.
+@inline _magbits(x::F) where {F<:IEEEFloat} = reinterpret(Unsigned, abs(x))
+
+# 0 < |z| < Inf, which is what `_ordinary` selects: zero has magnitude bits
+# 0 and wraps below the range, and infinity and every NaN have bits at or
+# above those of `Inf`.
+@inline function _ordinary_bits(z::F) where {F<:IEEEFloat}
+    b = _magbits(z)
+    return (b - one(b)) < (reinterpret(Unsigned, F(Inf)) - one(b))
+end
+
+# The least magnitude of a sum's high word for which the guarded sum returns
+# its bare core's result untested. Under gradual underflow only a zero need
+# leave, so for Float16 this is the least positive number. Float32 and Float64
+# can run with subnormal numbers flushed, and there `add_pair_core` and
+# `add_core` differ: the first sums the high words with `two_sum_`, whose two
+# partial errors can each be subnormal while their sum is not, the second
+# with `two_sum_ord_`, which forms that sum in one operation. Every other
+# step is the same. A partial error is a multiple of the last place of the
+# smaller high word, so one can be subnormal only if that word is below
+# floatmin * 2^p; and if the larger high word is at or above
+# floatmin * 2^(2p+2), the smaller is under half its last place, the sum is
+# the larger word, and the partial errors are the smaller word and zero. So
+# the cores can differ only with both high words below floatmin * 2^(2p+2),
+# and then the result's high word is below floatmin * 2^(2p+3).
+@inline _sum_floor(::Type{F}) where {F<:Union{Float32,Float64}} = ldexp(floatmin(F), 2precision(F) + 3)
+@inline _sum_floor(::Type{F}) where {F<:IEEEFloat} = nextfloat(zero(F))
+
+# _sum_floor(F) <= |z| < Inf, and false for a NaN.
+@inline function _sum_ordinary_bits(z::F) where {F<:IEEEFloat}
+    lo = reinterpret(Unsigned, _sum_floor(F))
+    return (_magbits(z) - lo) < (reinterpret(Unsigned, F(Inf)) - lo)
+end
+
+# _small(F) <= |xh| < _big(F), and false for a NaN.
+@inline function _midrange_bits(xh::F) where {F<:IEEEFloat}
+    lo = reinterpret(Unsigned, _small(F))
+    return (_magbits(xh) - lo) < (reinterpret(Unsigned, _big(F)) - lo)
+end
+
 """
     add_core(xh, xl, yh, yl) -> (hi, lo)
 
@@ -180,14 +224,116 @@ end
 @noinline _mul_slow(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat} = mul_w(xh, xl, yh, yl)
 @noinline _div_slow(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat} = div_w(xh, xl, yh, yl)
 
+# --- cold exits of the guarded forms -------------------------------------------
+#
+# A guarded form runs its bare core and tests the result. These are what it
+# calls when the test fails. Each settles the two frequent cases, a zero
+# result and a result that is certainly infinite, with one or two word
+# operations, and calls the total form for the rest. They return the words
+# the total form returns, and sit behind a test that is already there, so
+# they add nothing to the hot path.
+
+# 2^emax (1 + 8eps): half the sum, or half the product, of two high words at
+# or above this means the pair result exceeds the largest pair.
+@inline _certain_overflow(::Type{F}) where {F<:IEEEFloat} =
+    ldexp(one(F), exponent(floatmax(F))) * (1 + 8eps(F))
+
+# `z` is the result of `add_pair_core` on these operands, and its high word
+# is zero, infinite or NaN, or (from `add_g`) nonzero below `_sum_floor`.
+#
+# Zero: the high words did not overflow, so `add_w` does not scale, its core
+# agrees with `add_pair_core` bit for bit, and it returns `(h0, z[2])`. The
+# high word must be `h0`, which carries the sign rule for a zero sum.
+# Certain overflow: halving is exact for operands this large, and the low
+# words move the sum by less than 2eps of it, so the pair overflows and
+# `add_w` returns the signed infinity with a zero low word.
+# Nonzero below `_sum_floor`: `z` is the total form's result unless subnormal
+# numbers are flushed, which the control register tells.
+@inline function _add_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    h0 = xh + yh
+    iszero(z[1]) && return (h0, z[2])
+    isfinite(z[1]) && return _flushes_subnormals() ? _add_slow(xh, xl, yh, yl) : z
+    # Both halvings are exact, so fusing one with the sum would change
+    # nothing. The halves also carry the finiteness test.
+    hx, hy = xh * F(0.5), yh * F(0.5)
+    (isfinite(hx) & isfinite(hy) & (abs(hx + hy) >= _certain_overflow(F))) &&
+        return (copysign(F(Inf), h0), zero(F))
+    return _add_slow(xh, xl, yh, yl)
+end
+
+# `z` is the result of `mul_pair_sym_core` on these operands.
+#
+# Zero: as for the sum; the core's final sum can turn `-0.0` into `+0.0`, so
+# the high word is `xh * yh`. Certain overflow: `0.5 xh` is exact here (a
+# subnormal `xh` cannot overflow a product), and the low words change the
+# pair product by a factor within `1 ± 2eps`.
+@inline function _mul_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    h0 = xh * yh
+    iszero(z[1]) && return (h0, z[2])
+    t = (xh * F(0.5)) * yh
+    (isfinite(xh) & isfinite(yh) & (abs(t) >= _certain_overflow(F))) &&
+        return (copysign(F(Inf), h0), zero(F))
+    return _mul_slow(xh, xl, yh, yl)
+end
+
+# The quotient core's result is not ordinary, or the numerator is small.
+# `div_w` returns `(h0, 0)` whenever its core's high word is not finite, and
+# scaling cannot make an infinite `xh / yh` finite, numerator and divisor
+# being scaled alike. A zero quotient still takes the total form.
+@inline function _div_rare(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    (_flush_band(xh, yh) && _flushes_subnormals()) && return _div_slow(xh, xl, yh, yl)
+    h0 = xh / yh
+    isfinite(h0) || return (h0, zero(F))
+    return _div_slow(xh, xl, yh, yl)
+end
+
+# A low word that keeps every bit, and lets the core keep every bit, when
+# `div_w` scales the operands by 1/4: zero, or at least floatmin 2^k.
+@inline _scales_exactly(w::F, k::Int) where {F<:IEEEFloat} = iszero(w) | (abs(w) >= ldexp(floatmin(F), k))
+
+# `z` is the result of `div_pair_core` on these operands, and the numerator
+# is outside [_small, _big) or `z` is not ordinary.
+#
+# A numerator at or above `_big`: `div_w` scales both operands by 1/4. That
+# leaves the core's arithmetic as it is, and its result is `z`, provided no
+# scaled quantity falls among the subnormal numbers. The high words and the
+# terms formed from them are far above that range. A low word of the
+# numerator enters one sum, whose result is a multiple of its last place:
+# floatmin 2^(p+3) keeps that at 16 floatmin or more. A low word of the
+# divisor enters one fused product with the quotient, which is at least
+# 1/8 here; the result is a multiple of the product of their last places,
+# and floatmin 2^(2p+4) keeps that at 4 floatmin or more. The core cannot
+# overflow short of its result: its only product, `q * yh`, is the numerator
+# to within one rounding, and if that overflows `z` is NaN.
+@inline function _div_rare(z::Tuple{F,F}, xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
+    p = precision(F)
+    if _ordinary_bits(z[1]) & (_magbits(xh) >= reinterpret(Unsigned, _big(F))) &
+       _scales_exactly(xl, p + 3) & _scales_exactly(yl, 2p + 4)
+        return z
+    end
+    return _div_rare(xh, xl, yh, yl)
+end
+
+# The same exits for a pair with a word (operators.jl). Out of line, and the
+# two-pair core is run here: the exits return that core's words, and a
+# pair-with-word core can leave a zero low word of the other sign.
+@noinline _add_rare_word(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat} =
+    _add_rare(add_pair_core((xh, xl), (yh, yl)), xh, xl, yh, yl)
+@noinline _mul_rare_word(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat} =
+    _mul_rare(mul_pair_sym_core((xh, xl), (yh, yl)), xh, xl, yh, yl)
+@noinline _div_rare_word(xh::F, xl::F, y::F) where {F<:IEEEFloat} =
+    _div_rare(div_pair_core((xh, xl), (y, zero(F))), xh, xl, y, zero(F))
+
 @inline function add_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
     # The unordered sum of the high words is the shorter dependency chain.
     # Where it overflows on the way, the result is NaN and the total form is
     # taken; where it does not, it is the ordered sum bit for bit. And an
     # ordinary result means the high words did not overflow, which is when
-    # `add_w` leaves the operands unscaled. So the two forms agree in every bit.
+    # `add_w` leaves the operands unscaled. So the two forms agree in every bit,
+    # where subnormal numbers are flushed as well: results small enough for
+    # the two cores to differ there leave with the zeros (`_sum_floor`).
     z = add_pair_core((xh, xl), (yh, yl))
-    return _ordinary(z[1]) ? z : _add_slow(xh, xl, yh, yl)
+    return _sum_ordinary_bits(z[1]) ? z : _add_rare(z, xh, xl, yh, yl)
 end
 
 """
@@ -203,7 +349,7 @@ larger operand is the one scaled, so the other keeps all its bits.
     sx = ifelse(big & xlarger, F(0.25), one(F))
     sy = ifelse(big & !xlarger, F(0.25), one(F))
     u = ifelse(big, F(4), one(F))
-    zh, zl = mul_pair_core((xh * sx, xl * sx), (yh * sy, yl * sy))
+    zh, zl = mul_pair_sym_core((xh * sx, xl * sx), (yh * sy, yl * sy))
     rh = zh * u
     rl = zl * u
     ok = isfinite(rh)
@@ -213,8 +359,8 @@ larger operand is the one scaled, so the other keeps all its bits.
 end
 
 @inline function mul_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    z = mul_pair_core((xh, xl), (yh, yl))
-    return _ordinary(z[1]) ? z : _mul_slow(xh, xl, yh, yl)
+    z = mul_pair_sym_core((xh, xl), (yh, yl))
+    return _ordinary_bits(z[1]) ? z : _mul_rare(z, xh, xl, yh, yl)
 end
 
 """
@@ -270,10 +416,39 @@ end
     return x * scale
 end
 
+# Whether the processor flushes subnormal numbers. On x86 this is read from
+# the control register, which costs a store and a load. `_needs_flush_division`
+# finds the same thing out by making a subnormal product, and with gradual
+# underflow that product takes a microcode assist of about 25 ns; it stays in
+# `div_w`, which devices use.
+@inline function _flushes_subnormals()
+    @static if Sys.ARCH === :x86_64 || Sys.ARCH === :i686
+        r = Ref{UInt32}(0)
+        GC.@preserve r ccall("llvm.x86.sse.stmxcsr", llvmcall, Cvoid, (Ptr{UInt32},),
+            Base.unsafe_convert(Ptr{UInt32}, r))
+        return (r[] & 0x00008040) != 0          # FTZ (bit 15) or DAZ (bit 6)
+    else
+        # A value read from memory keeps this product from being folded at
+        # compilation.
+        return iszero(_FLUSH_PROBE[] * 0.5f0)
+    end
+end
+const _FLUSH_PROBE = Ref(reinterpret(Float32, 0x00800001))
+
+# The operands for which the Float32 division needs the flush-mode form.
+@inline _flush_band(xh::Float32, yh::Float32) = (abs(xh) < Float32(0x1p-78)) & (abs(yh) < Float32(0x1p76))
+@inline _flush_band(xh::F, yh::F) where {F<:IEEEFloat} = false
+
+# The numerator is tested on its bits, with one unsigned compare for both
+# ends of the range. A numerator at or above `_big` keeps the bare core's
+# result in the cold exit where that is the total form's (`_div_rare`). The
+# flush-mode test comes after the core and behind the band test, so ordinary
+# operands never read the register. The band reaches above `_small`.
 @inline function div_g(xh::F, xl::F, yh::F, yl::F) where {F<:IEEEFloat}
-    F === Float32 && _needs_flush_division(xh, yh) && return _div_slow(xh, xl, yh, yl)
     z = div_pair_core((xh, xl), (yh, yl))
-    return _ordinary(z[1]) & (abs(xh) >= _small(F)) & (abs(xh) < _big(F)) ? z : _div_slow(xh, xl, yh, yl)
+    ok = _ordinary_bits(z[1]) & _midrange_bits(xh)
+    (ok && !(_flush_band(xh, yh) && _flushes_subnormals())) && return z
+    return _div_rare(z, xh, xl, yh, yl)
 end
 
 @inline function inv_w(h::F, l::F) where {F<:IEEEFloat}
@@ -281,7 +456,27 @@ end
     return _ordinary(z[1]) ? z : div_w(one(F), zero(F), h, l)
 end
 
-@inline inv_g(h::F, l::F) where {F<:IEEEFloat} = inv_w(h, l)
+# Zero, subnormal, very large and non-finite heads: the guarded kernel. It
+# must stay out of line. Written inline after the test in `inv_g`, the
+# compiler merged the two copies of the core and the gain was lost.
+@noinline function _inv_rare(h::F, l::F) where {F<:IEEEFloat}
+    z = unsafe_inv_core(h, l)
+    return _ordinary_bits(z[1]) ? z : _div_rare(one(F), zero(F), h, l)
+end
+
+# The test is on the argument, so the branch does not wait for the kernel.
+# For 4 floatmin <= |h| < floatmax / 8 the reciprocal's high word lies
+# strictly between 8 / floatmax and 1 / (4 floatmin): finite, nonzero and
+# normal, so the bare kernel's result is the one `inv_w` returns. The
+# magnitude bits of infinity and NaN are above `hi`, and those of zero and
+# subnormal numbers wrap below `lo`.
+@inline function inv_g(h::F, l::F) where {F<:IEEEFloat}
+    b = _magbits(h)
+    lo = reinterpret(Unsigned, ldexp(floatmin(F), 2))         # 4 floatmin
+    hi = reinterpret(Unsigned, ldexp(floatmax(F), -3))        # floatmax / 8
+    (b - lo) < (hi - lo) || return _inv_rare(h, l)
+    return unsafe_inv_core(h, l)
+end
 
 @inline function square_w(h::F, l::F) where {F<:IEEEFloat}
     z = square_core((h, l))
@@ -375,6 +570,12 @@ end
     return _hypot_words(div_g, mul_g, add_g, xh, xl, yh, yl)
 end
 
+# Thresholds of the far-magnitude exit below: 2^(k+1) with k = cld(3p + 8, 2)
+# for the ratio of the high words, and 2^(2p + 4) for the low word of the
+# larger operand against its head.
+@inline _hypot_far(::Type{F}) where {F<:IEEEFloat} = ldexp(one(F), cld(3precision(F) + 8, 2) + 1)
+@inline _hypot_low(::Type{F}) where {F<:IEEEFloat} = ldexp(one(F), 2precision(F) + 4)
+
 @inline function _hypot_words(divide::D, multiply::M, add::A, xh::F, xl::F, yh::F, yl::F) where {D,M,A,F<:IEEEFloat}
     (isinf(xh) || isinf(yh)) && return F(Inf), zero(F)
     (isnan(xh) || isnan(yh)) && return F(NaN), zero(F)
@@ -384,6 +585,15 @@ end
         xh, xl, yh, yl = yh, yl, xh, xl
     end
     iszero(yh) && return xh, iszero(xl) ? zero(F) : xl
+    # y far below x, and the low word of x not far below its head. With
+    # t = (y/x)^2 < 2^-2k the kernel below forms (1, t), its root (1, t/2),
+    # and the product (xh, xl + xh t/2). The correction xh t/2 is under an
+    # eighth of a unit in the last place of xl, so the low word rounds back
+    # to xl and both words of x are the result. Without the exit the square
+    # of the ratio is subnormal or zero for most such operands. The tests
+    # are products so that an overflow gives Inf, which decides each the
+    # right way.
+    (yh * _hypot_far(F) < xh) & (abs(xl) * _hypot_low(F) >= xh) && return xh, xl
     rh, rl = divide(yh, yl, xh, xl)
     th, tl = multiply(rh, rl, rh, rl)
     sh, sl = sqrt_w(add(one(F), zero(F), th, tl)...)

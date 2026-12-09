@@ -32,3 +32,32 @@ end
     full = @sprintf("%.30f", T(word))
     @test setprecision(() -> @sprintf("%.30f", T(word)), BigFloat, 8) == full
 end
+
+@testset "Rounding interval decimal formatting" begin
+    rng = MersenneTwister(2861)
+    for T in (Double16, Double32, Double64)
+        F = typeof(HI(one(T)))
+        for h in (F(0.1), prevfloat(one(F)), one(F), nextfloat(one(F)), F(10), F(100))
+            for lo in (eps(h) / F(4), -eps(h) / F(4), eps(h) / F(2), -eps(h) / F(2))
+                for s in (one(F), -one(F))
+                    x = T(s * h, s * lo)
+                    @test isequal(parse(T, string(x)), x)
+                end
+            end
+        end
+        # Sample near-unit, large and small heads, including pairs with
+        # exponent gaps that require the general formatter.
+        for _ in 1:512
+            hi = ldexp(F(1 + rand(rng)), rand(rng, -12:12))
+            lo = F(eps(hi) * ldexp(rand(rng) - 0.5, -rand(rng, 0:40)))
+            x = rand(rng, Bool) ? T(hi, lo) : T(-hi, -lo)
+            @test isequal(parse(T, string(x)), x)
+        end
+        hi = F(2)
+        lo = -eps(hi) / F(8)
+        @test DoubleFloats._ryu_digits(hi, lo) !== nothing
+        for x in (T(floatmax(F)), T(floatmin(F)), T(-zero(F)), T(Inf), T(-Inf), T(NaN))
+            @test isequal(parse(T, string(x)), x)
+        end
+    end
+end

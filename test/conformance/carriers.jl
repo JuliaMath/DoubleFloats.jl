@@ -41,7 +41,10 @@
         @test isequal(HI(g), HI(x)) && LO(g) === (isfinite(x) ? LO(x) : 0f0)
         @test isequal(HILO(Double32(g)), HILO(g))
         @test isequal(HILO(-g), HILO(T(-x)))
-        for op in (inv, square, cube, cbrt, floor, ceil, trunc, round)
+        # Keep checking the original word schedule for carrier operations
+        # whose public CPU counterparts now have wider fast paths.
+        @test isequal(HILO(inv(g)), HILO(T(DoubleFloats.inv_db_db(x))))
+        for op in (square, cube, cbrt, floor, ceil, trunc, round)
             @test isequal(HILO(op(g)), HILO(T(op(x))))
         end
         @test HI(x) < 0f0 ? isnan(sqrt(g)) : isequal(HILO(sqrt(g)), HILO(T(sqrt(x))))
@@ -51,9 +54,10 @@
             q = T(y)
             @test (g == q, g < q, g <= q, isequal(g, q), isless(g, q)) ==
                 (x == y, x < y, x <= y, isequal(x, y), isless(x, y))
-            for op in (+, -, *, /, hypot)
+            for op in (+, -, *, /)
                 @test isequal(HILO(op(g, q)), HILO(T(op(x, y))))
             end
+            @test isequal(HILO(hypot(g, q)), DoubleFloats.hypot_g(HILO(x)..., HILO(y)...))
             @test isequal(HILO(fma(g, q, g)), HILO(T(fma(x, y, x))))
         end
     end

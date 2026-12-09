@@ -169,6 +169,7 @@ end
             @test map(x -> BigFloat(x; precision = 1200), pairs) == references
             if F === Float32
                 @test Float64(pairs[1]) === 0x1p-149
+                @test map(x -> BigFloat(Double64(x)), pairs) == references
             end
         end
     finally

@@ -123,6 +123,20 @@ end
     return s, c
 end
 
+# The table entries and the Taylor values are finite and at most one in
+# magnitude, so the guards of the scalar operators cannot fail here, and the
+# bare kernels of arith/batchops.jl return the same words.
+@inline function sincos_circle(x::Double64)
+    idx = index_npio32(x)
+    rest = x - npio32[idx]
+    sin_part = sin_npio32[idx]
+    cos_part = cos_npio32[idx]
+    sin_rest, cos_rest = sincos_taylor(rest)
+    s = _batch_add(_batch_mul(sin_part, cos_rest), _batch_mul(cos_part, sin_rest))
+    c = _batch_sub(_batch_mul(cos_part, cos_rest), _batch_mul(sin_part, sin_rest))
+    return s, c
+end
+
 @inline function tan_circle(x::DoubleFloat{T}) where {T<:IEEEFloat}
     idx = index_npio32(x)
     pipart = npio32[idx]
@@ -225,6 +239,45 @@ end
     return s, c
 end
 
+# One of sin or cos of w for |w| <= π/4 + eps. The Taylor pair is the
+# same; the circle reconstruction forms only the requested combination, with
+# the same operations as `sincos_circle`, so the value is bit-identical to
+# the corresponding element of `sincos_quadrant`.
+@inline function _circle_part(w::DoubleFloat{T}, ::Val{wantsine}) where {T<:IEEEFloat,wantsine}
+    idx = index_npio32(w)
+    rest = w - npio32[idx]
+    sin_rest, cos_rest = sincos_taylor(rest)
+    return wantsine ? sin_npio32[idx] * cos_rest + cos_npio32[idx] * sin_rest :
+                      cos_npio32[idx] * cos_rest - sin_npio32[idx] * sin_rest
+end
+
+@inline function _quadrant_part(w::DoubleFloat{T}, v::Val{wantsine}) where {T<:IEEEFloat,wantsine}
+    if abs(HI(w)) <= _trig_taylor_cutoff
+        return sincos_taylor(w)[wantsine ? 1 : 2]
+    elseif signbit(HI(w))
+        z = _circle_part(-w, v)
+        return wantsine ? -z : z
+    end
+    return _circle_part(w, v)
+end
+
+# sin (wantsine) or cos of x for 0 <= x < 6.28125, as `sincos_kernel`
+# computes it but without the other function's circle reconstruction.
+@inline function _sincos_part(x::DoubleFloat{T}, v::Val{wantsine}) where {T<:IEEEFloat,wantsine}
+    !isfinite(x) && return _special_value(typeof(x), NaN)
+    q = unsafe_trunc(Int, _trig_quadrant_value(HI(x)))
+    if q == 0
+        return _quadrant_part(x, v)
+    elseif q == 1
+        return wantsine ? _quadrant_part(x_minus_halfpi(x), Val(false)) : -_quadrant_part(x_minus_halfpi(x), Val(true))
+    elseif q == 2
+        return -_quadrant_part(x_minus_onepi(x), v)
+    elseif q == 3
+        return wantsine ? -_quadrant_part(x_minus_threehalfpi(x), Val(false)) : _quadrant_part(x_minus_threehalfpi(x), Val(true))
+    end
+    return _quadrant_part(x_minus_twopi(x), v)
+end
+
 function Base.cos(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x
     _trig_domain(x, "cos(x) is defined only for finite x")
@@ -285,12 +338,12 @@ const _TRIG_ROOT_LIMIT = 0x1p-45
 
 @inline function _cos_circular(x)
     ax = abs(x)
-    return _trig_root(cos, last(sincos_kernel(ax)), ax)
+    return _trig_root(cos, _sincos_part(ax, Val(false)), ax)
 end
 
 @inline function _sin_circular(x)
     ax = abs(x)
-    s = _trig_root(sin, first(sincos_kernel(ax)), ax)
+    s = _trig_root(sin, _sincos_part(ax, Val(true)), ax)
     return signbit(x) ? -s : s
 end
 
@@ -338,6 +391,11 @@ end
     t = s / c
     return signbit(x) ? -t : t
 end
+
+# The route admits the quotient only for |c| >= 0.1 and |s| above the root
+# limit, so it is an ordinary number and needs no guard.
+@inline _tan_circular_ratio(x::Double64, s, c) =
+    (t = _batch_div(s, c); signbit(x) ? -t : t)
 
 @inline _tan_circular(x) = _tan_circular_ratio(x, sincos_kernel(abs(x))...)
 @inline _cot_pole_admits(x) = isfinite(x) && _cot_pole_admits(x, tan(x))

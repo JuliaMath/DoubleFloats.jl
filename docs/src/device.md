@@ -25,6 +25,11 @@ x = CuArray(Double32[1, 2, 3])
 y = acosh.(x)  # CuArray{Double32}
 ```
 
+The exact quotient and remainder functions of `Double32` (`div`, `fld`,
+`cld`, `rem`, `mod`, `divrem`, `fldmod`) also compute with `GPUDouble32`
+on CUDA, in `Float32` words and fixed-width integers. They return the
+same words as on the CPU.
+
 On CUDA, real `acosh` returns NaN below 1, and real `asech` returns NaN
 outside `[0, 1]`. On the CPU, these inputs raise `DomainError` even when
 CUDA is loaded.

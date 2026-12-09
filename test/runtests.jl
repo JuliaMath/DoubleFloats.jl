@@ -33,6 +33,7 @@ include("unit/promote.jl")
 
 include("unit/prearith.jl")
 include("unit/arithmetic.jl")
+include("unit/guarded_kernels.jl")
 include("unit/fma.jl")
 include("unit/modrem.jl")
 include("unit/functions.jl")

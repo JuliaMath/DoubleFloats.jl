@@ -17,7 +17,7 @@
     if precision(G) > precision(F)
         high = _widen_word(G, hi)
         low = _widen_word(G, lo)
-        return iszero(low) ? high : high + low
+        return ifelse(iszero(low), high, high + low)
     end
     return _round_to(G, hi, lo)
 end
@@ -104,8 +104,22 @@ end
 end
 
 # Set precision on the result so conversions leave the ambient precision alone.
-_exactbig(x::DoubleFloat, min_precision::Integer = precision(BigFloat)) =
-    _bigfloat_pair(HILO(x)..., max(min_precision, _exact_precision(x)))
+function _exactbig(x::DoubleFloat{F}, min_precision::Integer = precision(BigFloat)) where {F}
+    h, l = HILO(x)
+    word_bits = precision(F)
+    if F === Float16 && min_precision >= 41 && isfinite(h) && !iszero(h)
+        return BigFloat(Float64(x); precision = min_precision)
+    end
+    eh, el = _word_magnitude_bits(h) >> (word_bits-1), _word_magnitude_bits(l) >> (word_bits-1)
+    if el > 0 && eh >= el && min_precision >= (Int(eh) - Int(el) + word_bits + 1)
+        if F === Float32 && isfinite(h)
+            exact = _exact_float64_pair(Float64(h), Float64(l))
+            exact === nothing || return BigFloat(exact; precision = min_precision)
+        end
+        return _bigfloat_pair(h, l, min_precision)
+    end
+    return _bigfloat_pair(h, l, max(min_precision, _exact_precision(x)))
+end
 
 function _bigfloat_pair(hi, lo, p)
     _word_iszero(hi) && !_word_iszero(lo) && return _bigfloat_word(lo, p)

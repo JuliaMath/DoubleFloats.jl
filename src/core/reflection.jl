@@ -47,7 +47,13 @@ end
 end
 
 @inline function Base.abs(a::DoubleFloat{T}) where {T<:IEEEFloat}
-    return ifelse(signbit(a) & !isnan(a), -a, a)
+    U = _uinttype(T)
+    hi, lo = reinterpret(U, HI(a)), reinterpret(U, LO(a))
+    hmag, lmag = hi << 1, lo << 1
+    infbits = reinterpret(U, T(Inf)) << 1
+    sign = (hi & (one(U) << (8sizeof(T) - 1))) & ifelse(hmag <= infbits, typemax(U), zero(U))
+    losign = sign & ifelse((lmag > zero(U)) & (lmag <= infbits), typemax(U), zero(U))
+    return unsafe_double(T, reinterpret(T, hi ⊻ sign), reinterpret(T, lo ⊻ losign))
 end
 
 """

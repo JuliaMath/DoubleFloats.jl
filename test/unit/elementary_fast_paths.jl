@@ -73,3 +73,16 @@
         @test signbit(HI(f(Double64(-0.0))))
     end
 end
+
+@testset "Widened hypotenuse and complex tangent" begin
+    h = Float16(0.09814453125)
+    x = Double16(h, Float16(-1.3709068298339844e-5))
+    expected = Double16(hypot(BigFloat(x), BigFloat(h)))
+    @test hypot(x, h) === hypot(h, x) === expected
+
+    w = setprecision(BigFloat, 256) do
+        ComplexDF32(Double32(big(pi) / 2), Double32(0x1p-49))
+    end
+    reference = tan(Complex{BigFloat}(w))
+    @test abs(Complex{BigFloat}(tan(w)) - reference) <= 4 * BigFloat(eps(Double32)) * abs(reference)
+end

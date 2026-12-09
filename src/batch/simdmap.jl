@@ -151,3 +151,122 @@ _batch_same_axis(axis, x::AbstractVector) = axes(x, 1) == axis
     sources = map(x -> _batch_source(dest, x), args)
     return _batch_scalar!(f, dest, sources, axis)
 end
+
+# Plain dense broadcasts use the same kernels as simdmap!. Restrict the
+# dispatch to unexpanded, unfused operands with safe storage.
+const _PlainPairStyle = Base.Broadcast.DefaultArrayStyle{1}
+const _BroadcastPair = Union{Double32,Double64}
+
+@inline _dense_broadcast_source(dest, x) =
+    axes(x) == axes(dest) && (x === dest || !_batch_overlaps(dest, x))
+
+@inline _default_broadcast!(dest, bc) =
+    invoke(copyto!, Tuple{AbstractArray,Base.Broadcast.Broadcasted}, dest, bc)
+
+@inline _ordinary_batch_pair(x) = 0.0625 <= abs(HI(x)) <= 32
+@inline _ordinary_batch_pairs(x, y) = _ordinary_batch_pair(x) & _ordinary_batch_pair(y)
+@inline _floor_batch_range(x) = abs(HI(x)) < 128
+@inline function _floor_batch(x::DoubleFloat{F}) where {F}
+    h, l = HILO(x)
+    nearest = floor(h)
+    bits = reinterpret(_uinttype(F), l)
+    sign = one(bits) << (8 * sizeof(F) - 1)
+    step = (h == nearest) & (bits > sign)
+    return unsafe_double(F, ifelse(step, nearest - one(F), nearest), zero(F))
+end
+@inline _division_batch(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F} =
+    unsafe_double(F, div_pair_core(HILO(x), HILO(y))...)
+@inline _ordered_product_batch(x::Double64, y::Double64) =
+    unsafe_double(Float64, _panel_product(HILO(x)..., HILO(y)...)...)
+@inline _half_root_batch(x::Double16) = _half_root_split(Float32(HI(x)) + Float32(LO(x)))
+
+@inline _broadcast_kernel(f, T) = nothing
+@inline _broadcast_kernel(::typeof(floor), ::Type{<:_BroadcastPair}) =
+    _BatchKernel(_floor_batch_range, _floor_batch)
+@inline _broadcast_kernel(::typeof(inv), ::Type{Double64}) = _BatchKernel(_ordinary_batch_pair, _batch_inv)
+@inline _broadcast_kernel(::typeof(inv), ::Type{Double32}) =
+    _BatchKernel(x -> _inv_float64(x) !== nothing, _single_inv_batch)
+@inline function _single_inv_batch(x::Double32)
+    result = inv(Float64(HI(x)) + Float64(LO(x)))
+    h = Float32(result)
+    l = Float32(result - Float64(h))
+    # Admission keeps the reciprocal finite and normal, so Fast2Sum
+    # normalizes even a residual rounded to the high-word midpoint.
+    s, e = two_hilo_sum_(h, l)
+    return unsafe_double(Float32, s, ifelse(iszero(l), 0f0, e))
+end
+@inline _broadcast_kernel(::typeof(sqrt), ::Type{Double32}) =
+    routes(sqrt, Double32, _BatchCall(Double32))
+@inline _broadcast_kernel(::typeof(sqrt), ::Type{Double16}) =
+    _BatchKernel(x -> _half_root_argument(x) !== nothing, _half_root_batch)
+@inline _broadcast_kernel(::typeof(/), ::Type{<:_BroadcastPair}) =
+    _BatchKernel(_ordinary_batch_pairs, _division_batch)
+@inline _broadcast_kernel(::typeof(*), ::Type{Double64}) =
+    _BatchKernel(_ordinary_batch_pairs, _ordered_product_batch)
+
+@inline function _plain_pair_broadcast!(kernel, f, dest, args)
+    # Unlike a simdmap! route with multiple choices, every operation here
+    # has just one predicate. Test the lanes with a SIMD reduction.
+    for start in 1:256:length(dest)
+        block = start:min(start + 255, length(dest))
+        good = true
+        @inbounds @simd for i in block
+            good &= _batch_eligible(kernel, args, i)
+        end
+        _batch_apply!(good ? kernel : nothing, f, dest, args, block)
+    end
+    return dest
+end
+
+const _PlainPairUnary = Union{typeof(floor),typeof(inv),typeof(sqrt)}
+const _PlainPairBinary = Union{typeof(/),typeof(*)}
+function Base.copyto!(
+    dest::Vector{T}, bc::Base.Broadcast.Broadcasted{_PlainPairStyle,A,F,Tuple{Vector{T}}},
+) where {T<:DoubleFloat,A,F<:_PlainPairUnary}
+    x = only(bc.args)
+    kernel = _broadcast_kernel(bc.f, T)
+    if kernel !== nothing && length(dest) >= 64 && axes(bc) == axes(dest) &&
+       _dense_broadcast_source(dest, x) && !Base.get_zero_subnormals()
+        return _plain_pair_broadcast!(kernel, bc.f, dest, bc.args)
+    end
+    return _default_broadcast!(dest, bc)
+end
+
+function Base.copyto!(
+    dest::Vector{T}, bc::Base.Broadcast.Broadcasted{_PlainPairStyle,A,F,Tuple{Vector{T},Vector{T}}},
+) where {T<:DoubleFloat,A,F<:_PlainPairBinary}
+    x, y = bc.args
+    kernel = _broadcast_kernel(bc.f, T)
+    if kernel !== nothing && length(dest) >= 64 && axes(bc) == axes(dest) &&
+       _dense_broadcast_source(dest, x) && _dense_broadcast_source(dest, y) && !Base.get_zero_subnormals()
+        return _plain_pair_broadcast!(kernel, bc.f, dest, bc.args)
+    end
+    return _default_broadcast!(dest, bc)
+end
+
+function Base.copyto!(
+    dest::Vector{Float64}, bc::Base.Broadcast.Broadcasted{_PlainPairStyle,A,Type{Float64},Tuple{Vector{T}}},
+) where {T<:Union{Double16,Double32},A}
+    x = only(bc.args)
+    if axes(bc) != axes(dest) || !_dense_broadcast_source(dest, x) || Base.get_zero_subnormals()
+        return _default_broadcast!(dest, bc)
+    end
+    if T === Double16
+        ordinary = true
+        @inbounds @simd for i in eachindex(x)
+            hi = Float32(HI(x[i]))
+            ordinary &= (0f0 < abs(hi)) & (abs(hi) < Inf32)
+        end
+        if ordinary
+            @inbounds @simd for i in eachindex(dest, x)
+                dest[i] = Float64(HI(x[i])) + Float64(LO(x[i]))
+            end
+            return dest
+        end
+    end
+    @inbounds @simd for i in eachindex(dest, x)
+        hi, lo = Float64(HI(x[i])), Float64(LO(x[i]))
+        dest[i] = ifelse(iszero(lo), hi, hi + lo)
+    end
+    return dest
+end

@@ -429,6 +429,13 @@ end
     return hi, lo
 end
 
+# branch-free form of the three-term `two_diff`: `a - b - c`.
+@inline function two_diff3_(a::T, b::T, c::T) where {T<:FloatWithFMA}
+    s, t = two_diff_(-b, c)
+    x, u = two_sum_(a, s)
+    return two_sum_(x, u + t)
+end
+
 @inline function two_sum4_(a::T, b::T, c::T, d::T) where {T<:FloatWithFMA}
     h, t1 = two_sum_(a, b)
     h, t2 = two_sum_(h, c)
