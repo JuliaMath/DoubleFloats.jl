@@ -13,20 +13,24 @@ const maxhyp_fp64max = 710.4758600739439
 @inline _sinh_asymptotic(x) = copysign(_cosh_asymptotic(x), x)
 @inline _cosh_asymptotic(x) = mul_by_half(exp(abs(x)))
 
+# The routes before this one leave 1 < |x| < 37.5, so w = exp(|x|) and its
+# reciprocal are ordinary numbers and the unguarded operations apply.
 @inline function _sinh_ordinary(x)
     w = exp(abs(x))
-    return copysign(mul_by_half(w - inv(w)), x)
+    return copysign(mul_by_half(_batch_sub(w, _batch_inv(w))), x)
 end
 
 @inline function _cosh_ordinary(x)
     w = exp(abs(x))
-    return mul_by_half(w + inv(w))
+    return mul_by_half(_batch_add(w, _batch_inv(w)))
 end
 
+# Here 0 <= w < exp(-2), so 1 - w and 1 + w lie in (0.86, 1.14) whether
+# or not w has underflowed, and their quotient is ordinary.
 @inline function _tanh_ordinary(x)
     isnan(x) && return x
     w = exp(-mul_by_two(abs(x)))
-    return copysign((1.0 - w) / (1.0 + w), x)
+    return copysign(_batch_div(_batch_sub(1.0, w), _batch_add(1.0, w)), x)
 end
 
 @inline _csch_overflow(x) = copysign(zero(x), x)
@@ -83,8 +87,8 @@ end
 @inline function _sinhcosh(x::Double64)
     if 1.0 < abs(HI(x)) < 37.5
         w = exp(abs(x))
-        wi = inv(w)
-        return copysign(mul_by_half(w - wi), x), mul_by_half(w + wi)
+        wi = _batch_inv(w)
+        return copysign(mul_by_half(_batch_sub(w, wi)), x), mul_by_half(_batch_add(w, wi))
     end
     return sinh(x), cosh(x)
 end
