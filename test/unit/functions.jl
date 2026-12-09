@@ -138,3 +138,20 @@ end
         end
     end
 end
+
+@testset "results keep the type of their argument" begin
+    for T in (Double64, Double32, Double16)
+        @test (@inferred cis(T(0.5))) isa Complex{T}
+        @test (@inferred cispi(T(0.5))) isa Complex{T}
+        @test cis(T(NaN)) isa Complex{T} && isnan(real(cis(T(NaN)))) && isnan(imag(cis(T(NaN))))
+        @test cispi(T(NaN)) isa Complex{T}
+        @test_throws DomainError cis(T(Inf))
+        @test (@inferred agm(T(1), T(2))) isa T
+        @test (@inferred agm1(T(2))) isa T
+        @test SpecialFunctions.ellipk(T(0.5)) isa T
+        @test abs(BigFloat(agm(T(1), T(2))) - big"1.4567910310469068691864323832650819749738639432213") <= 8 * eps(T(1.5))
+    end
+    g = SplitMix64(11)
+    xs = [Double64(6 * unitfloat!(g) - 3) + Double64(unitfloat!(g)) * 1.0e-17 for _ in 1:20_000]
+    @test all(x -> isequal(HILO(real(cis(x))), HILO(cos(x))) && isequal(HILO(imag(cis(x))), HILO(sin(x))), xs)
+end

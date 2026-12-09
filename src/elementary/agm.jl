@@ -15,7 +15,7 @@ function agm(x::T, y::T) where {T<:Real}
     a, b = x, y
     d = abs(a - b)
     while true
-        c = (a + b) * 0.5
+        c = (a + b) * T(0.5)    # a Float64 literal would widen a narrower pair
         b = sqrt(a * b)
         a = c
         dnew = abs(a - b)

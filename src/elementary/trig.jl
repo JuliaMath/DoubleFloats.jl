@@ -350,10 +350,11 @@ end
 
 Base.cot(x::Double64) = _cot_reciprocal(x)
 
+# One evaluation gives both parts. A NaN argument gives NaN in both.
 function Base.cis(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnan(x) && return x
     isinf(x) && throw(DomainError(x, "cis(x) is defined only for finite x"))
-    return cos(x) + im*sin(x)
+    s, c = sincos(x)
+    return complex(c, s)
 end
 
 # The small-angle bands reach the Taylor pair directly. Cosine stays
