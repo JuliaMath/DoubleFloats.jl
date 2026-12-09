@@ -119,11 +119,11 @@ recorded backend support.
   two zeros, so `sort`, `unique`, and `Dict` treat these values as they
   treat machine floats. Comparison of infinities and of NaN no longer
   depends on what the low word holds.
-- `Double32` sorting compares the high words first and consults the low
-  words only for ties. `Double64` uses the same early exit in Base's
-  sorting order. Its standalone `isless` selects the words to compare,
-  so vectorized loops can load both words together while retaining
-  signed-zero and NaN ordering. See [the comparison methods](src/contract/compare.jl).
+- Base's sorting order for `Double32` and `Double64` compares the high
+  words first and consults the low words only for ties. Standalone
+  `isless` selects the words to compare, so vectorized loops can load
+  both words together while retaining signed-zero and NaN ordering.
+  See [the comparison methods](src/contract/compare.jl).
 - A pair is no longer comparable with a tuple of words: `x == HILO(x)` is
   `false` and `x < (hi, lo)` is a `MethodError`. Compare with
   `Double64(hi, lo)`.
