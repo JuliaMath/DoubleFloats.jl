@@ -291,14 +291,6 @@ end
     (t = _batch_div(s, c); signbit(x) ? -t : t)
 
 @inline _tan_circular(x) = _tan_circular_ratio(x, sincos_kernel(abs(x))...)
-@inline _cot_pole_admits(x) = isfinite(x) && _cot_pole_admits(x, tan(x))
-
-@inline function _cot_pole_admits(x, t)
-    cutoff = eps(one(x))
-    # The coarse modulus alone can report a pole for a large argument.
-    return abs(t) <= cutoff && abs(mod1pi(x)) <= cutoff
-end
-@inline _cot_pole(x::T) where {T} = T(Inf)
 @inline function _cot_reciprocal(x)
     isnan(x) && return x
     _trig_domain(x, "cot(x) is defined only for finite x")
@@ -334,9 +326,10 @@ end
         (-_TRIG_CIRCULAR_LIMIT, _TRIG_CIRCULAR_LIMIT), (-_TRIG_CIRCULAR_LIMIT, _TRIG_CIRCULAR_LIMIT)),
     _host_elementary_route("Float128 or MPFR tangent", Returns(true), _tan_wide_checked, (-Inf, Inf), (-64.0, 64.0)),
 )
+# As in Base, the cotangent is the reciprocal of the tangent everywhere. No
+# pair is a nonzero multiple of pi, so the only infinite results are at
+# the zeros, with the sign of the zero.
 @inline routes(::typeof(cot), ::Type{Double64}) = (
-    Route("pole convention", _cot_pole_admits, _cot_pole, (-Inf, Inf), (0.0, 0.0),
-        exact, forward, 0.0, false, "Existing cotangent pole convention", "planning/checkpoint.md"),
     _host_elementary_route("reciprocal of tangent", Returns(true), _cot_reciprocal, (-Inf, Inf), (-64.0, 64.0)),
 )
 
@@ -355,13 +348,7 @@ function Base.tan(x::Double64)
     return _tan_wide_checked(x)
 end
 
-# Reuse the tangent when the pole test needs it.
-function Base.cot(x::Double64)
-    isnan(x) && return x
-    _trig_domain(x, "cot(x) is defined only for finite x")
-    t = tan(x)
-    return _cot_pole_admits(x, t) ? _cot_pole(x) : inv(t)
-end
+Base.cot(x::Double64) = _cot_reciprocal(x)
 
 function Base.cis(x::DoubleFloat{T}) where {T<:IEEEFloat}
     isnan(x) && return x

@@ -80,15 +80,21 @@ end
 @testset "modpi" begin
     # The Double32 cases halve and quarter by an integer: a Float64 literal
     # times a Double32 is a Double64 (no promotion narrows).
-    @test iszero(DoubleFloats.mod1pi(Double64(pi)))
-    @test iszero(DoubleFloats.mod2pi(2*Double64(pi)))
-    @test iszero(DoubleFloats.modhalfpi(0.5*Double64(pi)))
-    @test iszero(DoubleFloats.modqrtrpi(0.25*Double64(pi)))
+    # The period is pi itself, as in Base (`mod2pi(Float64(2pi))` is not
+    # zero): a pair just above a multiple of pi reduces to a tiny value, and
+    # one just below it to a value just below the period.
+    setprecision(BigFloat, 512) do
+        for T in (Double64, Double32, Double16),
+            (f, q) in ((DoubleFloats.mod1pi, 1), (DoubleFloats.mod2pi, 2), (DoubleFloats.modhalfpi, 1 // 2), (DoubleFloats.modqrtrpi, 1 // 4))
 
-    @test iszero(DoubleFloats.mod1pi(Double32(pi)))
-    @test iszero(DoubleFloats.mod2pi(2*Double32(pi)))
-    @test iszero(DoubleFloats.modhalfpi(Double32(pi)/2))
-    @test iszero(DoubleFloats.modqrtrpi(Double32(pi)/4))
+            x = T(pi) * q
+            period = q * big(pi)
+            r = f(x)
+            @test 0 <= r && BigFloat(r) < period
+            want = mod(BigFloat(x), period)
+            @test abs(BigFloat(r) - want) <= 4 * eps(T(period))
+        end
+    end
 
     @test 0 < DoubleFloats.mod1pi(Double64(pi)*10) < eps(Double64(pi)*10)
     @test 0 < DoubleFloats.mod2pi(Double64(pi)*10) < eps(2*Double64(pi)*10)
@@ -102,8 +108,8 @@ end
 end
 
 @testset "rempi" begin
-    @test iszero(DoubleFloats.rem2pi(2*Double64(pi)))
-    @test iszero(DoubleFloats.rem2pi(2*Double32(pi)))
+    @test 0 <= DoubleFloats.rem2pi(2*Double64(pi)) < 1e-30
+    @test 0 <= DoubleFloats.rem2pi(2*Double32(pi)) < 1e-13
 end
 
 @testset "hypot" begin

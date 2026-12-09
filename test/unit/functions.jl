@@ -113,3 +113,28 @@ end
     @test isapprox(asech(f64b), asech(d64b))
     @test isapprox(acoth(f64a), acoth(d64a))
 end
+
+@testset "cotangent is the reciprocal of the tangent" begin
+    setprecision(BigFloat, 512) do
+        for T in (Double64, Double32, Double16)
+            F = typeof(HI(one(T)))
+            tiny = T(F(F === Float16 ? 1.0e-4 : 1.0e-30))
+            @test relerr(cot(tiny), inv(exactbig(tiny))) <= 1
+            @test relerr(cot(-tiny), inv(exactbig(-tiny))) <= 1
+            @test HILO(cot(T(0.0))) === HILO(T(Inf))
+            @test HILO(cot(T(-0.0))) === HILO(T(-Inf))
+            @test isnan(cot(T(NaN)))
+            @test_throws DomainError cot(T(Inf))
+            # The pair nearest a multiple of pi is not a pole. (For Double16
+            # the reciprocal there exceeds the range of the type.)
+            for k in (T === Double16 ? () : (1, 2, -1, 3))
+                x = k * T(pi)
+                @test isfinite(cot(x))
+            end
+        end
+        for k in vcat(-100:-1, 1:100)
+            x = k * Double64(pi)
+            @test relerr(cot(x), cot(exactbig(x))) <= 2
+        end
+    end
+end
