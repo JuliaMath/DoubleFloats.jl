@@ -8,14 +8,6 @@
     end
 end
 
-@inline function clean0s(hi::T, lo::T) where {T}
-    if !iszero(hi)
-        hi, lo
-    else
-        lo, hi
-    end
-end
-
 #=
     _Basic building blocks for a triple-double intermediate format_
 
@@ -61,21 +53,6 @@ end
 
 @inline function sub333(a::Tuple{T,T,T}, b::Tuple{T,T,T}) where {T<:AbstractFloat}
     return sub333(a[1], a[2], a[3], b[1], b[2], b[3])
-end
-
-function sub232(ahi::T, amd::T, bhi::T, bmd::T, blo::T) where {T<:AbstractFloat}
-    zhi, t1 = two_diff(ahi, bhi)
-    t2, t3 = two_diff(amd, bmd)
-    t7, t4 = two_sum(t1, t2)
-    t5 = t3 + t4
-    zmd = t5 - blo
-    zmd += t7
-    zhi, zmd = clean0s(zhi, zmd)
-    return zhi, zmd
-end
-
-@inline function sub232(a::Tuple{T,T}, b::Tuple{T,T,T}) where {T<:AbstractFloat}
-    return sub232(a[1], a[2], b[1], b[2], b[3])
 end
 
 function mul323(a::Tuple{T,T,T}, b::Tuple{T,T}) where {T<:AbstractFloat}
