@@ -1,6 +1,6 @@
 # Performance fixes for operations slower in 2.0 than in 1.12
 
-This file lists every operation that `docs/reports/relspeedup2.md`, as first run (commit `fdb00d94`; the report has since been regenerated on the fixed tree, with that run as its "before" columns), shows more
+This file lists every operation that `docs/reports/relspeedup2.md`, as first run on commit `fdb00d94`, shows more
 than 5% slower in the 2.0 tree than in DoubleFloats 1.12.0 (Julia 1.12.7, one
 pinned core, minimum times), worst first. Each entry gives the cause, the fix,
 and what an implementer needs to write it. Code that more than one entry uses
@@ -322,7 +322,7 @@ to 32% slower; the 1.12.0 time of these rows moved by up to 17% between
 runs). The wide rows of Double32 are faster than 1.12.0 since the seventh
 run. The quotient and remainder rows
 are from the fifth benchmark run, the Double32 `inv` row from the sixth and
-the two wide quotient rows from the [seventh run](reports/relspeedup2.md).
+the two wide quotient rows from the [seventh run](https://github.com/JuliaMath/DoubleFloats.jl/blob/031e9f27b6324a0a83ee48b44a834dbd9eb3d484/docs/reports/relspeedup2.md).
 The other rows are from the runs made when each change was implemented. The times in the entries
 and in "The merged form, verified and timed" are those of the prototypes,
 measured with Algorithm 10 as the product kernel and without the upper

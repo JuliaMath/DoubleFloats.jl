@@ -15,7 +15,7 @@
 # Run it with the Julia you want to measure, for example `julia +1.12`, pinned to
 # one core with `taskset -c 2`.
 
-using TOML
+using Serialization
 
 const REPOSITORY = "https://github.com/JuliaMath/DoubleFloats.jl"
 
@@ -82,10 +82,8 @@ const DOMAINS32 = Dict(
 
 # --- worker --------------------------------------------------------------------
 
-function worker(output)
-    # The packages load first so that the macro below is defined when the
-    # helpers are expanded.
-    Core.eval(Main, :(using DoubleFloats, BenchmarkTools))
+function load_workloads()
+    Core.eval(Main, :(using DoubleFloats))
     @eval Main begin
         function uniform(n, seed)
             state = UInt64(seed)
@@ -127,6 +125,12 @@ function worker(output)
 
         negated(xs) = map(-, xs)
 
+        # Keep the sum with -x away from the exact zero of the cancellation case.
+        function near_cancellation(a::Vector{T}) where {T}
+            F = typeof(HI(first(a)))
+            return [-x * (one(T) - T(2) * T(eps(F)) * T(2 * i / length(a))) for (i, x) in enumerate(a)]
+        end
+
         function signed(xs, seed)
             u = uniform(length(xs), seed)
             return [u[i] < 0.5 ? -xs[i] : xs[i] for i in eachindex(xs)]
@@ -137,7 +141,7 @@ function worker(output)
         # division, where the numerator is below `_small` or above `_big`); the
         # `out` entries are the inputs that take it. `scale` sets the magnitudes:
         # `wide` keeps every product and quotient of the drawn values finite.
-        function binary_entries(T)
+        function binary_entries(T, near_words)
             F = T === Double64 ? Float64 : Float32
             wide = T === Double64 ? (1e-100, 1e100) : (1e-15, 1e15)
             huge = (0.6 * floatmax(F), 0.9 * floatmax(F))
@@ -151,9 +155,7 @@ function worker(output)
             hy = draw(T, huge..., :lin, 13)
             bx = draw(T, big..., :log, 11)
             tx = draw(T, tiny..., :log, 11)
-            # a number just below the next power of two keeps the sum with -x well
-            # away from the exact zero of the entry below it
-            nearneg = [-x * (one(T) - T(2) * T(eps(F)) * T(2 * i / 1024)) for (i, x) in enumerate(a)]
+            nearneg = near_words === nothing ? near_cancellation(a) : [T(hi, lo) for (hi, lo) in near_words]
             return [
                 ("+", +, a, b, "0.5 to 2", "in"),
                 ("+", +, wx, wy, "wide magnitudes, random signs", "in"),
@@ -235,35 +237,49 @@ function worker(output)
             return best / length(xs)
         end
     end
+end
+
+function foreach_workload(visit, T, domains, near_words = nothing)
+    for name in sort!(collect(keys(domains)))
+        f = getfield(Base, Symbol(name))
+        for (label, lo, hi, inside, spacing) in domains[name]
+            visit(name, label, inside, f, Main.draw(T, lo, hi, spacing, 19), nothing)
+        end
+    end
+    wide = T === Double64 ? (1e-150, 1e150) : (1e-15, 1e15)
+    for (name, f, lo, hi, spacing, label) in (
+        ("hypot", hypot, 0.5, 2.0, :lin, "0.5 to 2"),
+        ("hypot", hypot, wide..., :log, "wide, log-uniform"),
+        ("atan(y, x)", atan, 0.5, 2.0, :lin, "0.5 to 2"),
+        ("atan(y, x)", atan, -5.0, 5.0, :lin, "-5 to 5"),
+    )
+        xs = Main.draw(T, lo, hi, spacing, 13)
+        ys = Main.draw(T, lo, hi, spacing, 17)
+        visit(name, label, "any", f, xs, ys)
+    end
+    for (name, f, xs, ys, label, inside) in vcat(Main.binary_entries(T, near_words), Main.divrem_entries(T))
+        visit(name, label, inside, f, xs, ys)
+    end
+end
+
+function write_fixtures(output)
+    load_workloads()
+    Base.invokelatest() do
+        # Save the candidate's words in a format both versions can read.
+        for_type(T) = HILO.(near_cancellation(draw(T, 0.5, 2.0, :lin, 11)))
+        serialize(output, (Double64 = for_type(Double64), Double32 = for_type(Double32)))
+    end
+end
+
+function worker(output, fixtures)
+    load_workloads()
+    words = deserialize(fixtures)
     Base.invokelatest() do
         open(output, "w") do io
-            for (T, domains) in ((Double64, DOMAINS64), (Double32, DOMAINS32))
-                for name in sort!(collect(keys(domains)))
-                    f = getfield(Base, Symbol(name))
-                    for (label, lo, hi, inside, spacing) in domains[name]
-                        xs = Main.draw(T, lo, hi, spacing, 19)
-                        ns = try
-                            Main.ns_per_call(f, xs)
-                        catch err
-                            println(stderr, "failed: ", T, " ", name, " ", label, ": ", err)
-                            NaN
-                        end
-                        println(io, join((T, name, label, inside, ns), '\t'))
-                    end
-                end
-                # Two-argument functions.
-                for (name, f, lo, hi, spacing, label) in (
-                    ("hypot", hypot, 0.5, 2.0, :lin, "0.5 to 2"),
-                    ("hypot", hypot, T === Double64 ? 1e-150 : 1e-15, T === Double64 ? 1e150 : 1e15, :log, "wide, log-uniform"),
-                    ("atan(y, x)", atan, 0.5, 2.0, :lin, "0.5 to 2"),
-                    ("atan(y, x)", atan, -5.0, 5.0, :lin, "-5 to 5"),
-                )
-                    xs = Main.draw(T, lo, hi, spacing, 13)
-                    ys = Main.draw(T, lo, hi, spacing, 17)
-                    println(io, join((T, name, label, "any", Main.ns_per_call(f, xs, ys)), '\t'))
-                end
-                for (name, f, xs, ys, label, inside) in vcat(Main.binary_entries(T), Main.divrem_entries(T))
-                    println(io, join((T, name, label, inside, Main.ns_per_call(f, xs, ys)), '\t'))
+            for (T, domains, near_words) in ((Double64, DOMAINS64, words.Double64), (Double32, DOMAINS32, words.Double32))
+                foreach_workload(T, domains, near_words) do name, label, inside, f, xs, ys
+                    ns = Main.ns_per_call(f, xs, ys)
+                    println(io, join((T, name, label, inside, ns), '\t'))
                 end
             end
         end
@@ -284,38 +300,45 @@ end
 
 function environment(spec)
     env = mktempdir()
-    run(`$(Base.julia_cmd()) --project=$env -e "using Pkg; $(addcommand(spec)); Pkg.add(\"BenchmarkTools\"; io = devnull)"`)
+    run(`$(Base.julia_cmd()) --project=$env -e "using Pkg; $(addcommand(spec))"`)
     return env
 end
 
-function measure!(best, env)
-    output = tempname()
-    run(`$(Base.julia_cmd()) --project=$env $(@__FILE__) --worker $output`)
+function measure!(best, env, output, fixtures)
+    run(`$(Base.julia_cmd()) --project=$env $(@__FILE__) --worker $output $fixtures`)
     for line in eachline(output)
         t, name, label, inside, ns = split(line, '\t')
         key = (t, name, label, inside)
         time = parse(Float64, ns)
-        isnan(time) || (best[key] = min(get(best, key, Inf), time))
+        best[key] = min(get(best, key, Inf), time)
     end
 end
 
 function driver(a, b, rounds)
     enva, envb = environment(a), environment(b)
     besta, bestb = Dict{NTuple{4,String},Float64}(), Dict{NTuple{4,String},Float64}()
-    for _ in 1:rounds
-        measure!(besta, enva)
-        measure!(bestb, envb)
+    mktempdir() do scratch
+        fixtures = joinpath(scratch, "fixtures.jls")
+        output = joinpath(scratch, "times.tsv")
+        run(`$(Base.julia_cmd()) --project=$envb $(@__FILE__) --fixtures $fixtures`)
+        for _ in 1:rounds
+            measure!(besta, enva, output, fixtures)
+            measure!(bestb, envb, output, fixtures)
+        end
     end
+    keys(besta) == keys(bestb) || error("The benchmark versions produced different workload sets")
     println("# A: ", a, ". B: ", b, ". Julia ", VERSION, ", ", Sys.CPU_NAME, ". Minimum of ", rounds, " rounds.")
     println("type\tfunction\tdomain\tinside\tA_ns\tB_ns")
-    for key in sort!(collect(intersect(keys(besta), keys(bestb))))
+    for key in sort!(collect(keys(besta)))
         println(join(key, '\t'), '\t', round(besta[key]; digits = 3), '\t', round(bestb[key]; digits = 3))
     end
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    if length(ARGS) == 2 && ARGS[1] == "--worker"
-        worker(ARGS[2])
+    if length(ARGS) == 3 && ARGS[1] == "--worker"
+        worker(ARGS[2], ARGS[3])
+    elseif length(ARGS) == 2 && ARGS[1] == "--fixtures"
+        write_fixtures(ARGS[2])
     elseif 2 <= length(ARGS) <= 3
         driver(ARGS[1], ARGS[2], length(ARGS) == 3 ? parse(Int, ARGS[3]) : 3)
     else

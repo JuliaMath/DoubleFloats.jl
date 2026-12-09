@@ -49,12 +49,12 @@ literal `0.2`. Use the string literal above when you intend the decimal value.
 - [Upgrading from DoubleFloats 1.12 to 2.0](docs/src/upgrade.md) for changes to
   the package API and optional dependencies.
 - [Accuracy measurements](https://juliamath.github.io/DoubleFloats.jl/dev/accuracy_report/)
-  and [benchmark results](https://juliamath.github.io/DoubleFloats.jl/dev/benchmark_report/)
+  and [benchmark results](docs/reports/benchmark_report.md)
   for the tested functions and input ranges.
 
-- [Benchmark tables](docs/benchtable.md) for the speed of each function
-  against DoubleFloats 1.12, by function group and input range, for
-  `Double64` and `Double32` on the CPU and `GPUDouble32` on a CUDA device.
+- [Release benchmark tables](docs/benchtable.md) comparing DoubleFloats 2.0.0
+  with 1.12 by workload for `Double64` and `Double32` on the CPU, with
+  `GPUDouble32` throughput on a CUDA device.
 
 ## Questions and contributions
 

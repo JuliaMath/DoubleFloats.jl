@@ -263,8 +263,8 @@ recorded backend support.
 ## Performance and verification
 
 - The [benchmark tables](docs/benchtable.md) compare the registered
-  DoubleFloats 1.12.0 with a 2.0 development snapshot on Julia 1.12.7.
-  The tables identify the snapshot, hardware, and input ranges. They
+  DoubleFloats 1.12.0 with the 2.0.0 release source on Julia 1.12.7.
+  The tables identify the measured commits, hardware, and input ranges. They
   also report device throughput separately from CPU timings.
 - The [quotient, remainder, and scalar arithmetic report](docs/reports/relspeedup.md)
   records the earlier baseline and the measured follow-up rewrites.

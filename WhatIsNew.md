@@ -11,8 +11,8 @@ Conversions account for both words, and `BigFloat(x)` preserves their exact
 sum. For example, `Double64(2^62 + 1)` now keeps the integer exactly.
 Quotient and remainder functions use the full inputs near integer boundaries.
 
-**Faster CPU calculations.** In benchmarks on Julia 1.12.7, a 2.0 development
-build ran `Double64` multiplication about 1.5× as fast as 1.12 for inputs
+**Faster CPU calculations.** In the release benchmarks on Julia 1.12.7,
+2.0.0 ran `Double64` multiplication about 1.5× as fast as 1.12 for inputs
 between 0.5 and 2. Cube root was about 7× as fast for inputs between 0.1 and 20.
 For supported array operations, `DoubleFloats.simdmap` and `simdmap!` use
 specialized batch kernels. [Benchmark tables][benchmarks]
