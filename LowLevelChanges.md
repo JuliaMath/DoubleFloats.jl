@@ -31,8 +31,10 @@ recorded backend support.
 - `GPUDouble32` real powers use a scaled three-word logarithm and
   exponential on Float32 words.
 - CUDA.jl 5 and 6 use device-only methods for `acosh(::Double32)`,
-  `asech(::Double32)`, `atan(::Complex{Double32})`, `inv(::Double32)`, and
-  `hypot(::Double32, ::Double32)`. They run the carrier kernels internally
+  `asech(::Double32)`, `atan(::Complex{Double32})`, `inv(::Double32)`,
+  `hypot(::Double32, ::Double32)`, and the exact quotient and remainder
+  functions of `Double32` (`div`, `fld`, `cld`, `rem`, `mod`, `divrem`,
+  `fldmod`). They run the carrier kernels internally
   and preserve the public result types. Complex `abs` benefits from the
   `hypot` method. Out-of-domain real `acosh` and `asech` return NaN on CUDA
   and raise `DomainError` on the CPU.
@@ -170,9 +172,11 @@ recorded backend support.
 - `Integer(x)` and `convert(Integer, x)` convert exact integers to
   `Int` or `BigInt`. Floating-point colon ranges over the pair types
   use this conversion to compute their length.
-- Finite `Double64` multiplication orders operands by magnitude.
-  Swapping operands preserves the result words. This can change the low
-  word from earlier development builds.
+- Multiplication is symmetric in its operands for every word type. The
+  kernel forms the cross term in both operand orders and takes the mean,
+  with no ordering step, so swapping or negating operands preserves the
+  result words. This can change the low word from earlier development
+  builds.
 - A pair hashes like any number that is `isequal` to it. `Dict` and `Set`
   can find a `Double64` using an equivalent `Float64` key, and `unique`
   can merge equivalent values of different types.

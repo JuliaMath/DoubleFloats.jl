@@ -43,7 +43,7 @@ or `Printf` to choose the display precision. [Display and parsing guide][display
 
 The [full migration guide][migration] lists legacy names and their replacements.
 
-[benchmarks]: https://github.com/JuliaMath/DoubleFloats.jl/blob/release-2.0.0/docs/benchtable.md
-[devices]: https://github.com/JuliaMath/DoubleFloats.jl/blob/release-2.0.0/docs/src/device.md
-[display]: https://github.com/JuliaMath/DoubleFloats.jl/blob/release-2.0.0/docs/src/stringshowparse.md
-[migration]: https://github.com/JuliaMath/DoubleFloats.jl/blob/release-2.0.0/docs/src/upgrade.md
+[benchmarks]: https://github.com/JuliaMath/DoubleFloats.jl/blob/v2.0.0/docs/benchtable.md
+[devices]: https://github.com/JuliaMath/DoubleFloats.jl/blob/v2.0.0/docs/src/device.md
+[display]: https://github.com/JuliaMath/DoubleFloats.jl/blob/v2.0.0/docs/src/stringshowparse.md
+[migration]: https://github.com/JuliaMath/DoubleFloats.jl/blob/v2.0.0/docs/src/upgrade.md

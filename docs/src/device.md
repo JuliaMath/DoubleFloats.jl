@@ -14,9 +14,11 @@ operation.
 ## Existing Double32 calls on CUDA
 
 Loading DoubleFloats with CUDA.jl 5 or 6 enables CUDA kernel methods for
-`acosh(::Double32)`, `asech(::Double32)`, and `atan(::Complex{Double32})`.
-Existing calls keep their argument and result types. The kernels compute
-with `GPUDouble32` internally.
+`acosh(::Double32)`, `asech(::Double32)`, `atan(::Complex{Double32})`,
+`inv(::Double32)`, and `hypot(::Double32, ::Double32)`, and for the exact
+quotient and remainder functions described below. Existing calls keep
+their argument and result types. The kernels compute with `GPUDouble32`
+internally. Complex `abs` uses the `hypot` method.
 
 ```julia
 using CUDA, DoubleFloats

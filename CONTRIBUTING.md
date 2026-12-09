@@ -14,13 +14,16 @@ The first word of a commit subject says what kind of change it is.
 | `add` | New code; nothing existing altered | New tests; the corpus is unchanged |
 | `drop` | Removes code or a name | The corpus is unchanged, or a deprecation is tested |
 | `config` | Project, CI, or tooling | CI |
+| `doc` | Documentation only | The manual builds and its links resolve |
 
 A change that needs two kinds is two commits.
 
 ## The golden corpus
 
 `test/golden/corpus.toml` holds checksums of the output bits of every
-public function on fixed inputs, recorded from the 1.13.3 release. The
+public function on fixed inputs. It was first recorded from the head of
+`release-1.13` (version 1.13.3); each `fix` since has regenerated the
+entries it altered. The
 test suite recomputes and compares them on every run.
 
 - If you only moved or renamed code and the corpus test fails, the change
@@ -47,8 +50,20 @@ What the corpus leaves out, and why, is stated in comments in
 |:--|:--|:--|
 | Golden | `test/golden.jl` | Output bits match the corpus |
 | Layering | `test/layering.jl` | No file uses a name defined in a later layer |
-| Quality | `test/quality.jl` | Imports are explicit and current |
+| Quality | `test/quality.jl` | Aqua, JET, and explicit, current imports |
+| Conformance | `test/conformance.jl`, `test/conformance/` | Properties of ordering, construction, conversion, parsing, promotion, arithmetic, remainders, and text; known failures are listed in `broken.txt` |
+| Routes | `test/routes.jl` | Route records, their predicates, and the guarantees they declare |
+| Contraction | `test/contraction.jl` | In the compiled kernels, no product is left for a compiler to fuse with a sum |
+| Generated constants | `test/generated32.jl` | The generator `gen/constants32.jl` and the `Float32` constants it produces |
+| Word transformations | `test/eft32.jl` | Error-free transformations, with subnormals kept and flushed |
+| Word pairs | `test/pair32.jl` | Total word operations, with subnormals kept and flushed |
+| Device check | `test/devicecheck.jl` | The `GPUDouble32` checks of `test/gpu32/checks.jl` on the CPU backend |
+| Tripwire | `test/tripwire.jl` | Narrow corpus arithmetic stays at its declared width |
+| Device functions | `test/gpu32/complex_atan.jl`, `test/gpu32/power.jl` | Complex `atan` and real powers of `GPUDouble32`, on the host |
 | Unit | `test/unit/` | Behaviour, topic by topic |
+
+`test/runtests.jl` is the list of what runs, in order. Tools for working
+between full runs are described in `test/tools/README.md`.
 
 Shared helpers are in `test/support/`: the exact `BigFloat` value of a pair
 (`exactbig`), relative error in working units (`relerr`), and a random
@@ -93,7 +108,10 @@ test enforces it for functions.
   statement in `src/DoubleFloats.jl`.
 - `unsafe_double(T, hi, lo)` builds a pair without normalizing it. Use it
   only where the code has already established `hi == RN(hi + lo)`.
-- Internal names begin with an underscore.
+- New internal names begin with an underscore. Older internal names
+  such as `unsafe_double`, `two_sum`, `routes`, and `matrixfunction` do
+  not; a name is public only if it is exported or declared `public` in
+  `src/DoubleFloats.jl`.
 - In a kernel on words, a product that feeds a sum or difference is
   written `fma(a, b, c)`, or comes from `two_prod`. Do not write
   `a*b + c`: a GPU compiler may fuse it, and the result then differs

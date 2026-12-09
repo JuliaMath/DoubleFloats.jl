@@ -42,14 +42,14 @@ literal `0.2`. Use the string literal above when you intend the decimal value.
   scalar calculations, vector batches, and matrix functions.
 - [Choosing and checking precision](https://juliamath.github.io/DoubleFloats.jl/dev/appropriate/)
   for a worked accuracy check with a higher-precision reference.
-- [Computing on devices](docs/src/device.md) for supported CUDA calls
+- [Computing on devices](https://juliamath.github.io/DoubleFloats.jl/dev/device/) for supported CUDA calls
   and two-word GPU arithmetic.
 - [What's new in DoubleFloats 2.0](WhatIsNew.md) for a short overview
   of improvements since 1.12.
-- [Upgrading from DoubleFloats 1.12 to 2.0](docs/src/upgrade.md) for changes to
+- [Upgrading from DoubleFloats 1.12 to 2.0](https://juliamath.github.io/DoubleFloats.jl/dev/upgrade/) for changes to
   the package API and optional dependencies.
 - [Accuracy measurements](https://juliamath.github.io/DoubleFloats.jl/dev/accuracy_report/)
-  and [benchmark results](docs/reports/benchmark_report.md)
+  and [benchmark results](https://juliamath.github.io/DoubleFloats.jl/dev/benchmark_report/)
   for the tested functions and input ranges.
 
 - [Release benchmark tables](docs/benchtable.md) comparing DoubleFloats 2.0.0
@@ -64,5 +64,5 @@ Feature requests, suggestions, and bug reports are welcome in the
 
 ## Agentic AI used in development
 
-The top models from Antropic and OpenAI were used to keep each other honest.
+The top models from Anthropic and OpenAI were used to keep each other honest.
 I used them; they did not use me.

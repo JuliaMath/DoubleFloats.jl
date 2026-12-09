@@ -29,10 +29,10 @@ depends on, including input corrections near [roots](glossary.md#glossary-sensit
 
 ### Wire the method
 
-- Implementation files live under `src/elementary/` (or
-  `src/special/`), included from `src/DoubleFloats.jl`.
-- Qualify `Base` methods or import the function in the module that
-  defines the method. Define SpecialFunctions methods in
+- Implementation files live under `src/elementary/`, included from
+  `src/DoubleFloats.jl`.
+- Qualify `Base` methods where they are defined (`Base.name(...)`).
+  There is no `import` list. Define SpecialFunctions methods in
   `ext/DoubleFloatsSpecialFunctionsExt/`. For a qualified package API,
   add the name to the version-gated `Expr(:public, ...)` in
   `src/DoubleFloats.jl` so Julia 1.10 can parse the file. Use `export`

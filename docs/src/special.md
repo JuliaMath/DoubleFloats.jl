@@ -1,7 +1,10 @@
 # Special Functions
 
 These functions accept real `Double64`, `Double32`, and `Double16`
-arguments. Load `DoubleFloats` for `agm` and `agm1`. Load
+arguments. The Bessel, gamma, and error functions return the type of
+their argument. `agm`, `agm1`, and `ellipk` return `Double64` for
+`Double32` and `Double16` arguments. Load `DoubleFloats` for `agm` and
+`agm1`. Load
 SpecialFunctions 2 as well for the elliptic, Bessel, gamma, and error
 functions.
 

@@ -6,7 +6,7 @@ setup, and changes owned by each dependent. DoubleFloats commit
 
 | Affected package | DoubleFloats change | Verified result |
 |:--|:--|:--|
-| SphericalFunctions | Normalize `nextfloat` and `prevfloat` results and order finite Double64 multiplication by magnitude. | All 9,466 targeted harmonic and Wigner checks passed. |
+| SphericalFunctions | Normalize `nextfloat` and `prevfloat` results and make finite Double64 multiplication independent of operand order (first by ordering operands by magnitude; since replaced by the symmetric kernel described below). | All 9,466 targeted harmonic and Wigner checks passed. |
 | CaratheodoryFejerApprox | Restore exact conversion to abstract `Integer`. | The original downstream source passed all 262 Julia-only checks. |
 | BAT, GilaElectromagnetics, Maranatha | Admit KernelAbstractions 0.9 in compat. | All three test environments resolved with 0.9.48 in a resolver probe. The CUDA 5.11.3 suite passed on 0.9.48. |
 
