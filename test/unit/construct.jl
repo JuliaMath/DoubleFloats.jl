@@ -163,3 +163,20 @@ end
         @test clamp.(T[0.25, 3, -2], F(0), F(1)) == T[0.25, 1, 0]
     end
 end
+
+@testset "rand draws p bits for each word from the integer stream" begin
+    for (T, U, shift) in ((Double64, UInt64, 11), (Double32, UInt32, 8), (Double16, UInt16, 5))
+        F = typeof(HI(one(T)))
+        p = precision(F)
+        a, b = Xoshiro(2024), Xoshiro(2024)
+        wrong = 0
+        for _ in 1:4096
+            x = rand(a, T)
+            exact = big(rand(b, U) >>> shift) / big(2)^p + big(rand(b, U) >>> shift) / big(2)^(2p)
+            wrong += !(big(x) == exact && iscanonical(x) && 0 <= x < 1)
+        end
+        @test wrong == 0
+        @test rand(Xoshiro(1), T, 5) isa Vector{T}
+        @test rand(Xoshiro(1), Complex{T}) isa Complex{T}
+    end
+end
