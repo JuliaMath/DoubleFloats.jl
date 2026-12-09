@@ -1,15 +1,16 @@
 # Linear Algebra
 
-Load `DoubleFloats` and `LinearAlgebra` for [factorizations](glossary.md#glossary-factorization) and matrix
-operations. Use Julia's usual array syntax with an explicit element
-type, such as `Double64[2 1; 1 3]` for a matrix or `Double64[1, 2]`
-for a vector.
+Load `DoubleFloats` and `LinearAlgebra` for matrix operations. Julia's
+typed array syntax works for matrices such as `Double64[2 1; 1 3]` and
+vectors such as `Double64[1, 2]`. Also load `GenericLinearAlgebra` and
+`GenericSchur` for eigenvalue and Schur routines and the matrix functions
+that depend on them. `GenericLinearAlgebra` supplies the singular-value
+decomposition.
 
 ## Solve a system
 
-In this example, [`A`](glossary.md#glossary-linear-system), [`x`](glossary.md#glossary-linear-system) and [`b`](glossary.md#glossary-linear-system) are the coefficient matrix,
-solution, and right-hand side. The check measures the [residual](glossary.md#glossary-residual)
-with the infinity [norm](glossary.md#glossary-norm).
+Solve `A * x = b` with `x = A \ b` and check the infinity norm of the
+residual. [Linear systems](glossary.md#glossary-linear-system)
 
 ```@example solve_system
 using DoubleFloats, LinearAlgebra
@@ -48,16 +49,16 @@ and dependencies of the factorizations and equation solvers.
 
 ## Functions of whole matrices
 
-For a square matrix, `exp(A)` is a [matrix function](glossary.md#glossary-matrix-function). Use [`exp.(A)`](glossary.md#glossary-broadcast)
-for an elementwise operation. The same convention applies to `sqrt`,
-`log`, and the trigonometric functions.
+For a square matrix, `exp(A)` computes the matrix exponential. Use
+`exp.(A)` to apply the scalar exponential to each entry. The same
+convention applies to `sqrt`, `log`, and the trigonometric functions.
+[Matrix functions](glossary.md#glossary-matrix-function)
 
 ### Apply functions to a triangular matrix
 
-The matrix below is a [Jordan block](glossary.md#glossary-jordan). It has a repeated eigenvalue and
-only one independent eigenvector, so it is *[defective](glossary.md#glossary-jordan)*. Writing it as
-[`A = I + N`](glossary.md#glossary-identity-matrix) with [`N^2 = 0`](glossary.md#glossary-identity-matrix) gives exact formulas for the three
-matrix functions. The checks use those formulas at Double64 precision.
+The matrix below is a defective Jordan block with one independent
+eigenvector. Writing it as `A = I + N` with `N^2 = 0` gives exact formulas
+to check the three computed matrix functions. [Jordan blocks](glossary.md#glossary-jordan)
 
 ```@example triangular_functions
 using DoubleFloats, LinearAlgebra
@@ -85,8 +86,7 @@ function's domain.
 
 - `exp`, `expm1`, `log`, `log1p`, `log2`, `log10`, and `sqrt`
 - Fractional powers `A^p` for supported floating-point exponents
-- `sin`, `cos`, `sincos`, `tan`, `cot`, `DoubleFloats.csc`, and
-  `DoubleFloats.sec`
+- `sin`, `cos`, `sincos`, `tan`, `cot`, `csc`, and `sec`
 - `sinh`, `cosh`, `tanh`, `csch`, `sech`, and `coth`
 
 The [matrix exponential](glossary.md#glossary-matrix-function) of a real matrix is real. `sqrt`, `log`, and
@@ -98,7 +98,8 @@ are computed as `exp(A) - I` and `log(A + I)`. Use the dotted forms
 if you need the corresponding scalar algorithms applied to entries.
 
 `cbrt`, `sinpi`, `cospi`, and the inverse circular and hyperbolic
-families use `matrixfunction(f, A)`. This helper applies `f` to the
+families use the optional linear algebra extension's eigenvalue-based
+evaluator. It applies `f` to the
 eigenvalues and transforms back using the eigenvectors. It requires a
 square, [diagonalizable](glossary.md#glossary-jordan) matrix. Here the [conditioning](glossary.md#glossary-conditioning) of the eigenvector
 basis also affects accuracy.
@@ -110,5 +111,5 @@ routes. Triangular `sqrt` and `log` can skip Schur factorization.
 Eligible larger triangles also use packed products for exponentials
 and the circular and hyperbolic families. Eligible real diagonals use
 direct scalar diagonal evaluations. See the
-[Technical Guide](@ref matrix-function-kernels) for the ranges,
-the exact half-power shortcut, and measured crossovers.
+[Technical Guide](@ref matrix-function-kernels) for the ranges and
+the exact half-power shortcut.

@@ -1,0 +1,19 @@
+[deps]
+CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
+DoubleFloats = "497a8b3b-efae-58df-a0af-a86822472b78"
+GPUCompiler = "61eb1bfa-7361-4325-ad38-22787b887f55"
+KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
+LLVM = "929cbde3-209d-540e-8aea-75f648917ca0"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[sources]
+DoubleFloats = {path = "../.."}
+
+[compat]
+CUDA = "6.5"
+GPUCompiler = "2.24"
+KernelAbstractions = "0.10 - 0.14"
+LLVM = "10"
+
+[extras]
+CUDA_Compiler_jll = "d1e2174e-dfdc-576e-b43e-73b79eb1aca8"

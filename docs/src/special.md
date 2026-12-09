@@ -1,7 +1,9 @@
 # Special Functions
 
 These functions accept real `Double64`, `Double32`, and `Double16`
-arguments. Load them with `using DoubleFloats`.
+arguments. Load `DoubleFloats` for `agm` and `agm1`. Load
+SpecialFunctions 2 as well for the elliptic, Bessel, gamma, and error
+functions.
 
 | Family | Calls |
 |:-------|:------|
@@ -13,7 +15,7 @@ arguments. Load them with `using DoubleFloats`.
 | [Complete elliptic integral of the first kind](glossary.md#glossary-elliptic-integral) | `ellipk(m)` with parameter `m` |
 
 For the logarithm of the absolute gamma function and its sign, use
-`DoubleFloats.logabsgamma(x)`. The Bessel, gamma, and error functions
+`SpecialFunctions.logabsgamma(x)`. The Bessel, gamma, and error functions
 use [`Float128`](glossary.md#glossary-float128) internally. See the [Accuracy Report](accuracy_report.md)
 for sampled functions and domains.
 
@@ -26,7 +28,7 @@ the parameter [`m`](glossary.md#glossary-elliptic-integral). If your formula is 
 an infinite result at `m = 1`.
 
 ```@example elliptic_integral
-using DoubleFloats
+using DoubleFloats, SpecialFunctions
 
 k = df64"0.5"
 m = k^2

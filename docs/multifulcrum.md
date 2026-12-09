@@ -1,5 +1,10 @@
 # Balancing speed and accuracy
 
+The comparisons below document earlier kernel evaluations and the
+workload model used for those evaluations. For current behavior see the
+[Technical Guide](src/technicalguide.md) and
+[benchmark report](reports/benchmark_report.md).
+
 A suitable path depends on the function, the input range, and the
 error the application can tolerate. For vector calls, it also depends
 on which inputs share a block. The [Technical Guide](src/technicalguide.md#to-be-well-balanced)
@@ -10,7 +15,7 @@ Two gains account for the results. A faster scalar method benefits
 every call that can use it, including scalar evaluation inside a
 batch. A native batch can offer a further gain. On the matched dense
 inputs, the eleven Double64 elementary batches were **2.96–3.59×**
-faster than current scalar evaluation and returned identical output
+faster than the measured scalar path and returned identical output
 words. Six Double32 native batches were **1.44–2.70×** faster than
 current scalar evaluation and had higher sampled maximum errors.
 The larger before/after gains in the manual include changes to the
@@ -143,7 +148,7 @@ and `tanh` use two-Float32 arithmetic. On dense fixtures their
 maxima were 0.396–1.151 units. An independent wider stress run reached
 about 1.255 for the native `log1p` path. A trial native `expm1`
 kernel was slower than widening and exceeded 2.2 units, so its batch
-retains scalar evaluation. [Double32 acceleration results](double32better.md#validation-results)
+retains scalar evaluation. [Double32 acceleration results](../planning/double32better.md#validation-results)
 
 The following cases cover additional Double64 and ComplexDF64
 operations. Scalar and batch maxima agree at the displayed precision.
@@ -493,7 +498,7 @@ x[randperm(rng, n)[1:328]] .= Double32(replacement)
 println("mixed  ", compare(tanh, x))
 ```
 
-The [benchmark driver](../perf/bench_simd_elementary.jl) supports
+The [benchmark driver](../benchmark/studies/bench_simd_elementary.jl) supports
 varying input mixtures, storage, sizes, and threading. Keep input
 cohorts comparable. The local Double32 `tan` call took about 6 ns
 here. The broad benchmark report measured about 116 ns on a

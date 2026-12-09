@@ -125,7 +125,9 @@ A normal binary float has an implicit leading 1 in its significand. A nonzero su
 
 ### [Normalized two-word pair](@id glossary-normalized-pair)
 
-A pair arranged so the high word carries the leading approximation and the low word is a small, nonoverlapping correction. The ordinary kernels bound the low word by half the spacing of the high word's binade.
+A finite pair whose high word is the exact sum of the two words rounded
+to the underlying format. The low word records the difference between
+that rounded value and the represented sum.
 
 ### [Overflow](@id glossary-overflow)
 
@@ -427,7 +429,7 @@ Single instruction, multiple data. A vector instruction performs the same arithm
 
 ### [Speedup s and error-score ratio r](@id glossary-model-ratios)
 
-In the Technical Guide's crossover formula, s is scalar time divided by batch time, and r is batch normalized error divided by scalar normalized error. The formula applies when both ratios exceed one.
+In the archived crossover study, s is scalar time divided by batch time, and r is batch normalized error divided by scalar normalized error. The formula applies when both ratios exceed one.
 
 ### [Threading and serial execution](@id glossary-threading)
 

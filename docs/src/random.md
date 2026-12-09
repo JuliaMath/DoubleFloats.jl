@@ -4,7 +4,14 @@ Use `rand(T)` for a [uniform sample](glossary.md#glossary-random) on the unit in
 `rand(T, n)` for a vector of samples. The complex sampler draws
 the real and imaginary parts separately.
 
+For a real pair with `p` bits per word, the uniform sampler uses multiples
+of `2^-2p` in `[0, 1)`. A sample can have a high word of one and a
+negative low word. Compare the pair itself when checking that it is
+less than one.
+
 For real DoubleFloats, `randn(T)` draws a [standard normal sample](glossary.md#glossary-random).
+`randn(Double16)` evaluates the polar transform in `Double32` so small
+sampled radii stay in range, then rounds the result to `Double16`.
 `randpm(T)` applies a random sign to a uniform sample. For complex
 values, `randpm` applies signs to the two components independently.
 
@@ -21,6 +28,6 @@ signed = randpm(rng, ComplexDF64, 4)
 nothing
 ```
 
-An [explicit RNG](glossary.md#glossary-random) makes the example independent of the session's default
-generator. For `randpm`, the explicit RNG methods accept
-[`MersenneTwister`](glossary.md#glossary-random).
+An [explicit RNG](glossary.md#glossary-random) makes the example
+independent of the session's default generator. The explicit `randpm`
+methods accept any `AbstractRNG`.

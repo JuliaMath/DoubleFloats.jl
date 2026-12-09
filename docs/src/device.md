@@ -1,0 +1,152 @@
+# Computing on devices
+
+`Double32` and `GPUDouble32` both store two `Float32` words in eight bytes.
+Use `GPUDouble32` for the device operations listed under [Support](#Support)
+when one `Float32` word is insufficient. Its methods use `Float32`
+arithmetic and fixed-width integers, and also run on the CPU for
+comparison with `HILO`.
+
+An explicit `CuArray{Double32}` upload keeps the element type. Each call
+then uses the applicable CUDA method. Some `Double32` methods widen to
+`Float64` or call host libraries, so device support depends on the
+operation.
+
+## Existing Double32 calls on CUDA
+
+Loading DoubleFloats with CUDA.jl 5 or 6 enables CUDA kernel methods for
+`acosh(::Double32)`, `asech(::Double32)`, and `atan(::Complex{Double32})`.
+Existing calls keep their argument and result types. The kernels compute
+with `GPUDouble32` internally.
+
+```julia
+using CUDA, DoubleFloats
+
+x = CuArray(Double32[1, 2, 3])
+y = acosh.(x)  # CuArray{Double32}
+```
+
+The exact quotient and remainder functions of `Double32` (`div`, `fld`,
+`cld`, `rem`, `mod`, `divrem`, `fldmod`) also compute with `GPUDouble32`
+on CUDA, in `Float32` words and fixed-width integers. They return the
+same words as on the CPU.
+
+On CUDA, real `acosh` returns NaN below 1, and real `asech` returns NaN
+outside `[0, 1]`. On the CPU, these inputs raise `DomainError` even when
+CUDA is loaded.
+
+## Typed upload and download
+
+Convert existing host pairs to `GPUDouble32` before uploading with
+`CuArray{GPUDouble32}`. For finite `Double32` values, the conversion and
+typed transfer preserve both words.
+
+```julia
+using CUDA, DoubleFloats
+
+host = GPUDouble32.([df32"0.1", df32"0.25"])
+device = CuArray{GPUDouble32}(host)
+@assert HILO.(Array(device)) == HILO.(host)
+
+result = Array(sinpi.(2f0 .* device))
+```
+
+## Processing Float32 inputs
+
+For a single pass over a `CuArray{Float32}`, fuse the conversion with
+the calculation.
+
+```julia
+using CUDA, DoubleFloats
+
+x = CuArray(Float32[0.1, 0.2, 0.3])
+y = sin.(GPUDouble32.(x))
+```
+
+Broadcast fusion runs both operations in one CUDA kernel. Each thread
+loads a four-byte `Float32`, pairs it with a zero low word, and computes
+`sin` in `GPUDouble32`. The output is a `CuArray{GPUDouble32}` and the
+conversion needs no intermediate array.
+[Julia broadcast fusion](https://docs.julialang.org/en/v1/manual/functions/#man-vectorized) ·
+[CUDA array programming](https://cuda.juliagpu.org/stable/usage/array/)
+
+Convert before the operation to get two-word arithmetic.
+`GPUDouble32.(sin.(x))` computes `sin` in `Float32` first and then
+converts the rounded result.
+
+For values that stay in two-word arithmetic across kernels, use a
+`CuArray{GPUDouble32}` to preserve both words between calls. Arithmetic
+with a `GPUDouble32` already promotes `Float32` operands such as `2f0`.
+
+## Literals and angles
+
+Use `0.5f0` for a single-word constant. Use `gpu32"0.1"` when the decimal
+should be represented as a pair. The macro parses the decimal at
+expansion time, so kernel execution does no string parsing. A bare
+floating literal such as `0.1` has type `Float64`.
+
+For an angle in turns, use `sinpi(2f0 * turns)` to reduce the angle
+directly without first rounding it in radians.
+
+```jldoctest
+julia> using DoubleFloats
+
+julia> turns = gpu32"0.25";
+
+julia> HILO(sinpi(2f0 * turns))
+(1.0f0, 0.0f0)
+```
+
+## Precision floors
+
+The nominal precision is 48 bits. Forward-error bounds use a working
+unit of `2^-46`. The precision floor is the smallest positive power of
+two at which the pair retains full precision in the given underflow mode.
+
+| Underflow mode | Full-precision floor | Query |
+|:--|:--|:--|
+| Gradual underflow | `2^-102` | `DoubleFloats.floatmin_full(GPUDouble32, :gradual)` |
+| Flush subnormals to zero | `2^-78` | `DoubleFloats.floatmin_full(GPUDouble32, :flush)` |
+
+Load `KernelAbstractions` and call `DoubleFloats.devicecheck(backend)` to
+test for flushing of subnormal operands or results. Use the flush floor
+if either is flushed. Below the applicable floor, fewer low-word bits
+are available.
+
+```jldoctest
+julia> using DoubleFloats
+
+julia> Float32(DoubleFloats.floatmin_full(GPUDouble32, :gradual)) == Float32(0x1p-102)
+true
+
+julia> Float32(DoubleFloats.floatmin_full(GPUDouble32, :flush)) == Float32(0x1p-78)
+true
+```
+
+## Support
+
+For operations with several routes, the table shows the weakest
+guarantee tier and the largest bound in the shared metric.
+Use `DoubleFloats.guarantee(f, GPUDouble32)` to see measured ranges and
+preconditions.
+
+The device square root returns NaN for a negative argument.
+
+```jldoctest
+julia> using DoubleFloats
+
+julia> isnan(sqrt(GPUDouble32(-1)))
+true
+```
+
+```@eval
+Main.DeviceSupport.support_table()
+```
+
+The device contract covers the declared real operations and
+`atan(::Complex{GPUDouble32})`. The qualification records also include
+arithmetic, conversions, and comparisons beyond the route table. Each
+record identifies the backend, underflow mode, tested revision, and scope.
+
+```@eval
+Main.DeviceSupport.qualification_table()
+```

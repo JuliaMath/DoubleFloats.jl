@@ -1,0 +1,203 @@
+*(Complex{Double32},Complex{Double32})	native
+*(Double32,Double32)	native
+*(Double32,Float32)	native
+*(Double32,Int32)	native
+*(Float32,Double32)	native
+*(Int32,Double32)	native
+*(π,Double32)	does not compile
++(Double32,Double32)	native
++(Double32,Float32)	native
++(Double32,Int32)	native
++(Float32,Double32)	native
++(Int32,Double32)	native
+-(Double32)	native
+-(Double32,Double32)	native
+-(Double32,Float32)	native
+-(Double32,Int32)	native
+-(Float32,Double32)	native
+-(Int32,Double32)	native
+/(Complex{Double32},Complex{Double32})	native
+/(Double32,Double32)	native
+/(Double32,Float32)	native
+/(Double32,Int32)	native
+/(Float32,Double32)	native
+/(Int32,Double32)	native
+<(Double32,Double32)	native
+<(Double32,Float32)	native
+<(Double32,Int32)	uses Float64
+<(Float32,Double32)	native
+<(Int32,Double32)	uses Float64
+<=(Double32,Double32)	native
+<=(Double32,Float32)	native
+<=(Double32,Int32)	uses Float64
+<=(Float32,Double32)	native
+<=(Int32,Double32)	uses Float64
+==(Double32,Double32)	native
+==(Double32,Float32)	native
+==(Double32,Int32)	uses Float64
+==(Float32,Double32)	native
+==(Int32,Double32)	uses Float64
+BigFloat(Double32)	does not compile
+Double32(Float32)	native
+Double32(Float32,Float32)	native
+Double32(Int32)	native
+Double32(π)	does not compile
+Float32(Double32)	native
+Float64(Double32)	uses Float64
+Int32(Double32)	uses Float64
+^(Double32,Double32)	does not compile
+^(Double32,Int32)	native
+^(GPUDouble32,GPUDouble32)	native
+abs(Complex{Double32})	native
+abs(Double32)	native
+abs2(Double32)	native
+acos(Complex{Double32})	does not compile
+acos(Double32)	does not compile
+acos(GPUDouble32)	native
+acosh(Double32)	native
+acosh(GPUDouble32)	native
+acot(Double32)	does not compile
+acot(GPUDouble32)	native
+acoth(Double32)	uses Float64
+acoth(GPUDouble32)	native
+acsc(Double32)	does not compile
+acsc(GPUDouble32)	native
+acsch(Double32)	uses Float64
+acsch(GPUDouble32)	native
+asec(Double32)	does not compile
+asec(GPUDouble32)	native
+asech(Double32)	native
+asech(GPUDouble32)	native
+asin(Complex{Double32})	does not compile
+asin(Double32)	does not compile
+asin(GPUDouble32)	native
+asinh(Double32)	uses Float64
+asinh(GPUDouble32)	native
+atan(Complex{Double32})	native
+atan(Complex{GPUDouble32})	native
+atan(Double32)	uses Float64
+atan(Double32,Double32)	does not compile
+atan(GPUDouble32)	native
+atan(GPUDouble32,GPUDouble32)	native
+atanh(Double32)	uses Float64
+atanh(GPUDouble32)	native
+cbrt(Double32)	native
+ceil(Double32)	native
+ceil(Int32,Double32)	uses Float64
+clamp(Double32,Double32,Double32)	native
+cld(Double32,Double32)	native
+cld(Double32,Float32)	native
+cld(Double32,Int32)	native
+cld(Float32,Double32)	native
+cld(Int32,Double32)	native
+copysign(Double32,Double32)	native
+cos(Complex{Double32})	does not compile
+cos(Double32)	does not compile
+cos(GPUDouble32)	native
+cosh(Complex{Double32})	does not compile
+cosh(Double32)	does not compile
+cosh(GPUDouble32)	native
+cospi(Double32)	uses Float64
+cospi(GPUDouble32)	native
+cot(Double32)	does not compile
+cot(GPUDouble32)	native
+coth(Double32)	does not compile
+coth(GPUDouble32)	native
+csc(GPUDouble32)	native
+csch(Double32)	does not compile
+csch(GPUDouble32)	native
+cube(Double32)	native
+div(Double32,Double32)	native
+div(Double32,Float32)	native
+div(Double32,Int32)	native
+div(Float32,Double32)	native
+div(Int32,Double32)	native
+divrem(Double32,Double32)	native
+eps(Double32)	native
+evalpoly(Double32,NTuple{3,Double32})	native
+exp(Complex{Double32})	does not compile
+exp(Double32)	does not compile
+exp10(Double32)	does not compile
+exp2(Double32)	does not compile
+expm1(Double32)	does not compile
+exponent(Double32)	native
+fld(Double32,Double32)	native
+fld(Double32,Float32)	native
+fld(Double32,Int32)	native
+fld(Float32,Double32)	native
+fld(Int32,Double32)	native
+fldmod(Double32,Double32)	native
+floor(Double32)	native
+floor(Int32,Double32)	uses Float64
+fma(Double32,Double32,Double32)	native
+fracpart(Double32)	native
+frexp(Double32)	native
+hypot(Double32,Double32)	native
+intpart(Double32)	native
+inv(Complex{Double32})	native
+inv(Double32)	native
+isequal(Double32,Double32)	native
+isfinite(Double32)	native
+isinf(Double32)	native
+isinteger(Double32)	native
+isless(Double32,Double32)	native
+isnan(Double32)	native
+isone(Double32)	native
+issubnormal(Double32)	native
+iszero(Double32)	native
+ldexp(Double32,Int32)	native
+log(Complex{Double32})	does not compile
+log(Double32)	uses Float64
+log10(Double32)	uses Float64
+log1p(Double32)	uses Float64
+log2(Double32)	uses Float64
+max(Double32,Double32)	native
+min(Double32,Double32)	native
+mod(Double32,Double32)	native
+mod(Double32,Float32)	native
+mod(Double32,Int32)	native
+mod(Float32,Double32)	native
+mod(Int32,Double32)	native
+modf(Double32)	native
+muladd(Double32,Double32,Double32)	native
+nextfloat(Double32)	native
+prevfloat(Double32)	native
+rem(Double32,Double32)	native
+rem(Double32,Float32)	native
+rem(Double32,Int32)	native
+rem(Float32,Double32)	native
+rem(Int32,Double32)	native
+round(Double32)	native
+round(Int32,Double32)	uses Float64
+sec(GPUDouble32)	native
+sech(Double32)	does not compile
+sech(GPUDouble32)	native
+sign(Double32)	native
+signbit(Double32)	native
+significand(Double32)	native
+sin(Complex{Double32})	does not compile
+sin(Double32)	does not compile
+sin(GPUDouble32)	native
+sincos(Double32)	does not compile
+sincos(GPUDouble32)	native
+sincospi(GPUDouble32)	native
+sinh(Complex{Double32})	does not compile
+sinh(Double32)	does not compile
+sinh(GPUDouble32)	native
+sinpi(Double32)	uses Float64
+sinpi(GPUDouble32)	native
+sqrt(Complex{Double32})	uses Float64
+sqrt(Double32)	native
+square(Double32)	native
+string(Double32)	does not compile
+tan(Complex{Double32})	does not compile
+tan(Double32)	does not compile
+tan(GPUDouble32)	native
+tanh(Complex{Double32})	does not compile
+tanh(Double32)	does not compile
+tanh(GPUDouble32)	native
+tanpi(Double32)	uses Float64
+tanpi(GPUDouble32)	native
+trunc(Double32)	native
+trunc(Int32,Double32)	uses Float64
+ulp(Double32)	native

@@ -8,62 +8,111 @@ exported types: `Double64`, `Double32`, `Double16`
 """
 module DoubleFloats
 
-abstract type MultipartFloat <: AbstractFloat end
 
 export DoubleFloat,
-       Double64, Double32, Double16,
-       ComplexDF64, ComplexDF32, ComplexDF16,
-       @df64_str, @df32_str, @df16_str,
-       @via_df64, @via_df32,
-       MultipartFloat, HI, LO, HILO,
-       stringtyped, showtyped, showall,
-       isnonzero, ispositive, isnegative, isnonpositive, isnonnegative,
-       isposinf, isneginf, isfractional, isnormal, issquare,
-       nan, inf, posinf, neginf,
-       ulp,
-       intpart, fracpart, fmod,
-       square, cube,
-       add2, sub2, mul2, div2,
-       ⊕, ⊖, ⊗, ⊘,
-       spread, sld, tld,
-       signs,
-       randpm,
-       agm, agm1, ellipk,
-       besselj0, besselj1, besselj, bessely0, bessely1, bessely,
-       gamma, loggamma, lgamma, erf, erfc,
-       matrixfunction
+    GPUDouble32,
+    Double64,
+    Double32,
+    Double16,
+    ComplexDF64,
+    ComplexDF32,
+    ComplexDF16,
+    @df64_str,
+    @df32_str,
+    @df16_str,
+    @gpu32_str,
+    @via_df64,
+    @via_df32,
+    MultipartFloat,
+    HI,
+    LO,
+    HILO,
+    stringtyped,
+    showtyped,
+    showall,
+    ispositive,
+    isnegative,
+    isposinf,
+    isneginf,
+    nan,
+    inf,
+    posinf,
+    neginf,
+    ulp,
+    intpart,
+    fracpart,
+    square,
+    cube,
+    add2,
+    sub2,
+    mul2,
+    div2,
+    randpm,
+    agm,
+    agm1
 
-using Base.MathConstants: pi, golden, ℯ, eulergamma, catalan
+# Build the declaration as an expression so Julia 1.10 can parse this file.
+@static if VERSION >= v"1.11.0-DEV.0"
+    @eval $(Expr(
+        :public,
+        :devicecheck,
+        :floatmin_full,
+        :guarantee,
+        :isnormalized,
+        :route,
+        :simdmap,
+        :simdmap!,
+        :⊕,
+        :⊖,
+        :⊗,
+        :⊘,
+    ))
+end
 
-using Printf
-using Random
-import Random: rand, randn
+"""
+    devicecheck(backend)
 
-using LinearAlgebra
-import LinearAlgebra: norm, mul!, AdjointQ
+Probe the Float32 arithmetic of a KernelAbstractions backend. Load
+KernelAbstractions to use this method. The report contains Boolean checks
+for rounding, FMA, error-free transformations, square root, division,
+bit transport, 64-bit integer arithmetic, and constant table access.
+`contraction` is true when a separate product and sum stay separate.
+`underflow` reports `:gradual`, `:flush`, or `:unknown` separately for
+subnormal operands and results.
 
-using GenericLinearAlgebra
-using GenericSchur
+```jldoctest
+julia> applicable(DoubleFloats.devicecheck, nothing)
+false
+```
+"""
+function devicecheck end
 
+# Methods for functions of other modules are written `Base.name(...)` where
+# they are defined. Only names that are used, not extended, are brought in.
+using Base: IEEEFloat
+
+using LinearAlgebra:
+    LinearAlgebra,
+    Diagonal,
+    I,
+    LowerTriangular,
+    SingularException,
+    UpperTriangular,
+    diag,
+    ishermitian,
+    istril,
+    istriu,
+    lmul!,
+    opnorm,
+    qr,
+    rmul!
+using Printf: Printf
 import Quadmath
+using Quadmath: Float128
+using Random: Random, AbstractRNG
 
-import Base: hash, promote_type, promote_rule, convert,
-             string, show, parse, tryparse, eltype,
-             signbit, sign, abs, abs2, hypot,
-             significand, exponent, precision, widen,
-             (+), (-), (*), (/), (\), (^), inv, sqrt, cbrt,
-             (==), (!=), (<), (<=), (>=), (>), isequal, isless,
-             IEEEFloat, iszero, isone, isinf, isnan, isinf, isfinite, issubnormal,
-             isinteger, isodd, iseven, zero, one,
-             typemax, typemin, floatmax, floatmin, maxintfloat,
-             min, max, minmax, minimum, maximum,
-             floor, ceil, trunc, round, div, fld, cld,
-             rem, mod, rem2pi, mod2pi, divrem, fldmod,
-             sqrt, cbrt,
-             BigFloat, BigInt,
-             Int8, Int16, Int32, Int64, Int128,
-             Float64, Float32, Float16
-             
+# `ispositive` and `isnegative` are Base functions from Julia 1.13; before
+# that they are this package's own.
 @static if isdefined(Base, :ispositive)
     import Base: ispositive
 end
@@ -72,73 +121,118 @@ end
     import Base: isnegative
 end
 
-import Base: modf, fma, muladd,
-             log, log1p, log2, log10, exp, expm1, exp2, exp10,
-             sin, cos, tan, cot,
-             asin, acos, atan, acsc, asec, acot,
-             sinh, cosh, tanh, csch, sech, coth,
-             asinh, acosh, atanh, acsch, asech, acoth,
-             sinpi, cospi, tanpi,
-             sincos, sincospi, cis, cispi
+# Layers, in dependency order. A file may use only what is loaded above it.
+# test/layering.jl checks the functions; Julia checks the rest.
 
-import Quadmath: Float128
+# 1. Error-free transformations on machine floats
+include("eft/errorfree.jl")
+include("eft/quotients.jl")
 
-include("Double.jl")   # Double64, Double32, Double16
+# 2. The value
+include("core/type.jl")
+include("core/constructors.jl")
+include("core/predicates.jl")
+include("core/specialvalues.jl")
+include("core/reflection.jl")
+include("core/gpudouble32.jl")
 
-include("math/errorfree.jl")
-include("math/leasterror.jl")
+# 3. Routes: the records that describe a kernel
+include("routes/types.jl")
+include("routes/evaluate.jl")
+include("routes/guarantee.jl")
 
-include("doubletriple/double_consts.jl")
-include("doubletriple/triple.jl")
-include("doubletriple/triple_consts.jl")
-include("doubletriple/triple_pi.jl")
+# 4. Arithmetic
+include("arith/nonfinite.jl")
+include("arith/kernels.jl")
+include("arith/batchops.jl")
+include("arith/totals.jl")
+include("arith/operators.jl")
+include("arith/mixed.jl")
+include("arith/fma.jl")
+include("arith/rounding.jl")
+include("arith/divrem_words.jl")
+include("arith/hypot.jl")
+include("arith/gpudouble32.jl")
+include("arith/routes.jl")
 
-include("type/constructors.jl")
-include("type/promote.jl")
-include("type/convert.jl")
-include("type/compare.jl")
-include("type/predicates.jl")
-include("type/specialvalues.jl")
-include("type/string.jl")
-include("type/show.jl")
-include("type/parse.jl")
-include("type/quadmath.jl")
+# 5. The Base contract
+include("contract/promote.jl")
+include("contract/convert.jl")
+include("contract/compare.jl")
+include("contract/decompose.jl")
+include("contract/divrem.jl")
+include("contract/hash.jl")
+include("contract/clamp.jl")
+include("contract/ranges.jl")
+include("contract/quadmath.jl")
 
-include("math/prearith/prearith.jl")
-include("math/prearith/floorceiltrunc.jl")
-include("math/prearith/divrem.jl")
+# 6. Constants and coefficient tables
+include("constants/double.jl")
+include("constants/triple.jl")
+include("constants/triple_consts.jl")
+include("constants/triple_pi.jl")
+include("constants/tables.jl")
+include("constants/generated32.jl")
 
-include("math/arithmetic/fma.jl")
-include("math/arithmetic/modpi.jl")
-include("math/arithmetic/normalize_hypot.jl")
-include("math/arithmetic/mixedarith.jl")
-include("math/arithmetic/complex/pow.jl")
-include("math/ops.jl")
+# 7. Elementary functions
+const _ELEMENTARY_FORWARD_LIMIT = 2.225
 
-include("math/elementary/sequences.jl")
-include("math/elementary/explog.jl")
-include("math/elementary/trig.jl")
-include("math/elementary/arctrig.jl")
-include("math/elementary/hyptrig.jl")
-include("math/elementary/archyptrig.jl")
-include("math/elementary/templated.jl")
-include("math/elementary/complex.jl")
-include("math/elementary/simd.jl")
-include("math/elementary/double32.jl")
+include("elementary/reduce.jl")
+include("elementary/explog.jl")
+include("elementary/gpu32_explog.jl")
+include("elementary/trig.jl")
+include("elementary/agm.jl")
+include("elementary/trigpi.jl")
+include("elementary/gpu32_trig.jl")
+include("elementary/arctrig.jl")
+include("elementary/gpu32_arctrig.jl")
+include("elementary/local_hyperbolic.jl")
+include("elementary/hyperbolic.jl")
+include("elementary/archyperbolic.jl")
+include("elementary/gpu32_hyperbolic.jl")
+include("elementary/gpu32_power.jl")
+include("elementary/widened.jl")
+include("elementary/double32.jl")
+include("elementary/complexpow.jl")
+include("elementary/complex.jl")
 
-include("math/linearalgebra/support.jl")
-include("math/linearalgebra/matrixfunction.jl")
+# 8. Batch evaluation
+include("batch/blocks.jl")
+include("batch/simdmap.jl")
+include("batch/double32.jl")
+include("batch/records.jl")
 
-include("extras/random.jl")
-include("extras/misc.jl")
-include("extras/macros.jl")
+# 9. Text
+include("io/ryu.jl")
+include("io/digits.jl")
+include("io/string.jl")
+include("io/show.jl")
+include("io/parse.jl")
+include("io/printf.jl")
 
-import SpecialFunctions: erf, erfc, gamma, logabsgamma,
-    besselj0, besselj1, besselj, bessely0, bessely1, bessely,
-    ellipk
-include("math/special/specialfunctions.jl")
+# 10. Random numbers
+include("random/rand.jl")
+
+# 11. Matrices
+include("linalg/support.jl")
+include("linalg/matmul.jl")
+include("linalg/matfun.jl")
+include("linalg/lq.jl")
+include("linalg/matrixfunction.jl")
+
+include("precompile.jl")
+
+function __init__()
+    Base.Experimental.register_error_hint(MethodError) do io, exc, argtypes, _
+        if Base.get_extension(DoubleFloats, :DoubleFloatsGenericLinearAlgebraExt) === nothing &&
+           (exc.f === _matsqrt_schur || exc.f === _matlog_schur || exc.f === _sylvester_schur || exc.f === matrixfunction ||
+            nameof(typeof(exc.f)) in _OPTIONAL_FACTORIZATIONS) &&
+           any(_is_double_matrix, argtypes)
+            print(io, "\nLoad GenericLinearAlgebra and GenericSchur for this operation on DoubleFloat matrices.")
+        end
+    end
+end
+
+include("deprecated.jl")
 
 end # module DoubleFloats
-
-
-

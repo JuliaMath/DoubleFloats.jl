@@ -2,20 +2,25 @@
 
 [![Stable documentation](https://img.shields.io/badge/docs-stable-blue.svg)](https://juliamath.github.io/DoubleFloats.jl/stable/)
 [![Development documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://juliamath.github.io/DoubleFloats.jl/dev/)
-[![Coverage](https://codecov.io/gh/JuliaMath/DoubleFloats.jl/branch/master/graph/badge.svg)](https://codecov.io/gh/JuliaMath/DoubleFloats.jl)
+[![Coverage](https://codecov.io/gh/JuliaMath/DoubleFloats.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/JuliaMath/DoubleFloats.jl)
 
 DoubleFloats provides extended-precision real and complex types for Julia.
 `Double64` uses two `Float64` components to provide about 32 decimal digits
-of working precision in ordinary ranges, with the exponent range of
-`Float64`. The package also provides `Double32`, `Double16`, and their
-complex counterparts.
+of working precision in ordinary ranges, on the exponent scale of
+`Float64`. The package also provides `Double32`, `Double16`, their
+complex counterparts, and the Float32-only device type `GPUDouble32`.
 
 ## Installation
 
+DoubleFloats 2.0 requires Julia 1.10 or later. Julia 1.12 or later is
+recommended. Install DoubleFloats 2.0 from `main`.
+
 ```julia
 using Pkg
-Pkg.add("DoubleFloats")
+Pkg.add(url = "https://github.com/JuliaMath/DoubleFloats.jl.git", rev = "main")
 ```
+
+Use `Pkg.add("DoubleFloats")` for the latest compatible registered version.
 
 ## First calculation
 
@@ -37,9 +42,19 @@ literal `0.2`. Use the string literal above when you intend the decimal value.
   scalar calculations, vector batches, and matrix functions.
 - [Choosing and checking precision](https://juliamath.github.io/DoubleFloats.jl/dev/appropriate/)
   for a worked accuracy check with a higher-precision reference.
+- [Computing on devices](docs/src/device.md) for supported CUDA calls
+  and two-word GPU arithmetic.
+- [What's new in DoubleFloats 2.0](WhatIsNew.md) for a short overview
+  of improvements since 1.12.
+- [Upgrading from DoubleFloats 1.12 to 2.0](docs/src/upgrade.md) for changes to
+  the package API and optional dependencies.
 - [Accuracy measurements](https://juliamath.github.io/DoubleFloats.jl/dev/accuracy_report/)
-  and [benchmark results](https://juliamath.github.io/DoubleFloats.jl/dev/benchmark_report/)
+  and [benchmark results](docs/reports/benchmark_report.md)
   for the tested functions and input ranges.
+
+- [Release benchmark tables](docs/benchtable.md) comparing DoubleFloats 2.0.0
+  with 1.12 by workload for `Double64` and `Double32` on the CPU, with
+  `GPUDouble32` throughput on a CUDA device.
 
 ## Questions and contributions
 

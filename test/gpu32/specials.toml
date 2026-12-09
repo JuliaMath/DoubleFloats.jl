@@ -1,0 +1,182 @@
+[exp]
+"-Inf" = "0"
+"Inf" = "Inf"
+"NaN" = "NaN"
+"-0" = "1"
+
+[exp2]
+"-Inf" = "0"
+"Inf" = "Inf"
+"NaN" = "NaN"
+"0" = "1"
+"-150" = "0"
+"-149" = "1.4012984643248170709e-45"
+"128" = "Inf"
+
+[exp10]
+"-Inf" = "0"
+"Inf" = "Inf"
+"NaN" = "NaN"
+"0" = "1"
+
+[expm1]
+"-Inf" = "-1"
+"Inf" = "Inf"
+"NaN" = "NaN"
+"-0" = "-0"
+
+[log]
+"-Inf" = "NaN"
+"Inf" = "Inf"
+"NaN" = "NaN"
+"-0" = "-Inf"
+"-1" = "NaN"
+"1" = "0"
+
+[log2]
+"-0" = "-Inf"
+"-1" = "NaN"
+"1" = "0"
+"2" = "1"
+"0.5" = "-1"
+"Inf" = "Inf"
+
+[log10]
+"-0" = "-Inf"
+"-1" = "NaN"
+"1" = "0"
+"Inf" = "Inf"
+
+[log1p]
+"-Inf" = "NaN"
+"Inf" = "Inf"
+"NaN" = "NaN"
+"-1" = "-Inf"
+"-2" = "NaN"
+"-0" = "-0"
+
+[sin]
+"Inf" = "NaN"
+"-Inf" = "NaN"
+"NaN" = "NaN"
+"-0" = "-0"
+
+[cos]
+"Inf" = "NaN"
+"-Inf" = "NaN"
+"NaN" = "NaN"
+"-0" = "1"
+
+[tan]
+"Inf" = "NaN"
+"-Inf" = "NaN"
+"NaN" = "NaN"
+"-0" = "-0"
+
+[sinpi]
+"Inf" = "NaN"
+"-0" = "-0"
+"0.5" = "1"
+"1" = "0"
+
+[cospi]
+"Inf" = "NaN"
+"0.5" = "0"
+"1" = "-1"
+
+[tanpi]
+"Inf" = "NaN"
+"-0" = "-0"
+"0.5" = "Inf"
+"1.5" = "-Inf"
+
+[asin]
+"-0" = "-0"
+"2" = "NaN"
+
+[acos]
+"1" = "0"
+"2" = "NaN"
+
+[atan]
+"-0" = "-0"
+"NaN" = "NaN"
+
+[asec]
+"1" = "0"
+"0" = "NaN"
+
+[acsc]
+"0" = "NaN"
+
+[acot]
+"-Inf" = "-0"
+"Inf" = "0"
+
+[csc]
+"-0" = "-Inf"
+"Inf" = "NaN"
+
+[sec]
+"-0" = "1"
+"Inf" = "NaN"
+
+[cot]
+"-0" = "-Inf"
+"Inf" = "NaN"
+
+[sinh]
+"-0" = "-0"
+"Inf" = "Inf"
+
+[cosh]
+"-0" = "1"
+"-Inf" = "Inf"
+
+[tanh]
+"-0" = "-0"
+"-Inf" = "-1"
+"Inf" = "1"
+
+[asinh]
+"-0" = "-0"
+"-Inf" = "-Inf"
+
+[acosh]
+"1" = "0"
+"0" = "NaN"
+"Inf" = "Inf"
+
+[atanh]
+"-0" = "-0"
+"1" = "Inf"
+"-1" = "-Inf"
+"2" = "NaN"
+
+[asech]
+"0" = "Inf"
+"1" = "0"
+"2" = "NaN"
+
+[acsch]
+"-0" = "-Inf"
+"Inf" = "0"
+"-Inf" = "-0"
+
+[acoth]
+"0" = "NaN"
+"1" = "Inf"
+"-1" = "-Inf"
+"Inf" = "0"
+
+[csch]
+"-0" = "-Inf"
+"-Inf" = "-0"
+
+[sech]
+"-0" = "1"
+"-Inf" = "0"
+
+[coth]
+"-0" = "-Inf"
+"Inf" = "1"

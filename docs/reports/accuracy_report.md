@@ -10,16 +10,16 @@ available functions**.
 Scalar errors use a 512-bit [`BigFloat`](../src/glossary.md#glossary-bigfloat)
 [reference](../src/glossary.md#glossary-reference-result).
 For nonzero references, divide [relative error](../src/glossary.md#glossary-relative-error)
-by the [working-precision unit](../src/glossary.md#glossary-working-unit), **1 ulp = 2⁻¹⁰⁴ (about 4.9e-32) relative**. Each worst value is the
+by the [working-precision unit](../src/glossary.md#glossary-working-unit), **one working unit = 2⁻¹⁰⁴ (about 4.9e-32) relative**. Each worst value is the
 maximum over the listed samples.
 
 ### Exponentials and Logarithms
 
-| function | domain | samples | median (ulps) | worst (ulps) |
+| function | domain | samples | median (units) | worst (units) |
 |:---------|:-------|--------:|--------------:|-------------:|
-| `exp` | (-100, 100) ordinary range | 250 | 0.09 | 0.72 |
+| `exp` | (-100, 100) ordinary range | 250 | 0.07 | 0.72 |
 | `expm1` | (-1, 1) | 250 | 0.07 | 0.93 |
-| `exp2` | (-100, 100) ordinary range | 250 | 0.08 | 0.52 |
+| `exp2` | (-100, 100) ordinary range | 250 | 0.07 | 0.60 |
 | `log` | (0, 100) | 250 | 0.06 | 0.42 |
 | `log` | 1 ± 2⁻³¹ | 250 | 0.04 | 0.56 |
 | `log1p` | (-1, 1) | 250 | 0.05 | 0.38 |
@@ -77,7 +77,7 @@ subnormal spacing.
 
 ### Trigonometric Functions
 
-| function | domain | samples | median (ulps) | worst (ulps) |
+| function | domain | samples | median (units) | worst (units) |
 |:---------|:-------|--------:|--------------:|-------------:|
 | `sin` | (-100, 100) | 250 | 0.02 | 0.30 |
 | `cos` | (-100, 100) | 250 | 0.02 | 0.24 |
@@ -88,7 +88,7 @@ subnormal spacing.
 
 ### Inverse Trigonometric Functions
 
-| function | domain | samples | median (ulps) | worst (ulps) |
+| function | domain | samples | median (units) | worst (units) |
 |:---------|:-------|--------:|--------------:|-------------:|
 | `asin` | (-1, 1) | 250 | 0.02 | 0.12 |
 | `acos` | (-1, 1) | 250 | 0.03 | 0.12 |
@@ -96,12 +96,12 @@ subnormal spacing.
 
 ### Hyperbolic and Inverse Hyperbolic Functions
 
-| function | domain | samples | median (ulps) | worst (ulps) |
+| function | domain | samples | median (units) | worst (units) |
 |:---------|:-------|--------:|--------------:|-------------:|
-| `sinh` | (-2, 2) | 250 | 0.05 | 0.62 |
+| `sinh` | (-2, 2) | 250 | 0.05 | 0.55 |
 | `sinh` | (-9, 9) | 250 | 0.08 | 0.52 |
 | `cosh` | (-2, 2) | 250 | 0.05 | 0.53 |
-| `cosh` | (-9, 9) | 250 | 0.09 | 0.58 |
+| `cosh` | (-9, 9) | 250 | 0.08 | 0.56 |
 | `tanh` | (-2, 2) | 250 | 0.06 | 0.63 |
 | `tanh` | (-9, 9) | 250 | 0.08 | 0.69 |
 | `asinh` | (-100, 100) | 250 | 0.07 | 0.64 |
@@ -117,13 +117,13 @@ subnormal spacing.
 are computed via [`Float128`](../src/glossary.md#glossary-float128) before conversion
 back to the tested type. The errors below include both steps.
 
-| function | domain | samples | median (ulps) | worst (ulps) |
+| function | domain | samples | median (units) | worst (units) |
 |:---------|:-------|--------:|--------------:|-------------:|
 | `erf` | (-1, 1) | 250 | 0.03 | 0.11 |
 | `erfc` | (-1, 1) | 250 | 0.02 | 0.11 |
 | `gamma` | (0.1, 10) | 250 | 0.02 | 0.11 |
-| `ellipk` | (0, 1) | 250 | 0.12 | 1.06 |
-| `ellipk` | 1 - 2⁻²⁰⁻⁵⁰ | 250 | 0.17 | 1.02 |
+| `ellipk` | (0, 1) | 250 | 0.11 | 0.61 |
+| `ellipk` | 1 - 2⁻²⁰⁻⁵⁰ | 250 | 0.14 | 0.81 |
 
 ### Matrix Functions (identity residuals)
 
@@ -134,12 +134,12 @@ magnitude, divided by dimension and working epsilon. The logarithm
 and square root rows also divide by the largest input entry magnitude.
 An unavailable row indicates an error during that measurement.
 
-| identity | size | samples | median (ulps) | worst (ulps) |
+| identity | size | samples | median (units) | worst (units) |
 |:---------|:-----|--------:|--------------:|-------------:|
-| `eigen residual  ‖AV−VΛ‖` | 8×8 | 25 | 0.39 | 0.66 |
-| `exp∘log roundtrip` | 8×8 | 25 | 2.26 | 2.78 |
-| `sqrt squared` | 8×8 | 25 | 2.01 | 4.13 |
-| `sin²+cos²−I` | 8×8 | 25 | 5.30 | 12.20 |
+| `eigen residual  ‖AV−VΛ‖` | 8×8 | 25 | 0.39 | 0.76 |
+| `exp∘log roundtrip` | 8×8 | 25 | 2.15 | 3.75 |
+| `sqrt squared` | 8×8 | 25 | 2.15 | 3.18 |
+| `sin²+cos²−I` | 8×8 | 25 | 5.14 | 11.19 |
 
 
 ## Double32
@@ -147,20 +147,20 @@ An unavailable row indicates an error during that measurement.
 Scalar errors use a 512-bit [`BigFloat`](../src/glossary.md#glossary-bigfloat)
 [reference](../src/glossary.md#glossary-reference-result).
 For nonzero references, divide [relative error](../src/glossary.md#glossary-relative-error)
-by the [working-precision unit](../src/glossary.md#glossary-working-unit), **1 ulp = 2⁻⁴⁶ (about 1.4e-14) relative**. Each worst value is the
+by the [working-precision unit](../src/glossary.md#glossary-working-unit), **one working unit = 2⁻⁴⁶ (about 1.4e-14) relative**. Each worst value is the
 maximum over the listed samples.
 
 ### Exponentials and Logarithms
 
-| function | domain | samples | median (ulps) | worst (ulps) |
+| function | domain | samples | median (units) | worst (units) |
 |:---------|:-------|--------:|--------------:|-------------:|
-| `exp` | (-100, 100) ordinary range | 204 | 0.02 | 0.12 |
-| `expm1` | (-1, 1) | 250 | 0.02 | 0.12 |
-| `exp2` | (-100, 100) ordinary range | 250 | 0.02 | 0.12 |
-| `log` | (0, 100) | 250 | 0.03 | 0.12 |
-| `log` | 1 ± 2⁻³¹ | 250 | 0.00 | 0.01 |
-| `log1p` | (-1, 1) | 250 | 0.02 | 0.11 |
-| `log2` | (0, 100) | 250 | 0.02 | 0.13 |
+| `exp` | (-100, 100) ordinary range | 200 | 0.02 | 0.11 |
+| `expm1` | (-1, 1) | 250 | 0.02 | 0.11 |
+| `exp2` | (-100, 100) ordinary range | 250 | 0.02 | 0.11 |
+| `log` | (0, 100) | 250 | 0.02 | 0.12 |
+| `log` | 1 ± 2⁻³¹ | 250 | 0.00 | 0.00 |
+| `log1p` | (-1, 1) | 250 | 0.03 | 0.11 |
+| `log2` | (0, 100) | 250 | 0.02 | 0.10 |
 
 ### Exponential rounding near the format limits
 
@@ -185,13 +185,13 @@ subnormal spacing.
 
 | Function | Inputs | Subnormal | Grid-limited normal | Zero | Infinite | NaN | Outcome disagreements |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| `exp` | 250 | 18 | 13 | 0 | 15 | 0 | 0 |
+| `exp` | 250 | 14 | 17 | 0 | 19 | 0 | 0 |
 | `exp2` | 250 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 | Function | Reference range | Nearest lattice agreements | Worst lattice steps | Worst absolute error |
 |:---|:---|---:|---:|---:|
-| `exp` | Subnormal range | 18/18 | 0.475765 | 6.6669e-46 |
-| `exp` | Quantization-limited normal range | 13/13 | 0.495937 | 6.9496e-46 |
+| `exp` | Subnormal range | 14/14 | 0.449029 | 6.2922e-46 |
+| `exp` | Quantization-limited normal range | 17/17 | 0.477625 | 6.6929e-46 |
 | `exp2` | Subnormal range | — | — | — |
 | `exp2` | Quantization-limited normal range | — | — | — |
 
@@ -214,37 +214,37 @@ subnormal spacing.
 
 ### Trigonometric Functions
 
-| function | domain | samples | median (ulps) | worst (ulps) |
+| function | domain | samples | median (units) | worst (units) |
 |:---------|:-------|--------:|--------------:|-------------:|
 | `sin` | (-100, 100) | 250 | 0.02 | 0.11 |
 | `cos` | (-100, 100) | 250 | 0.02 | 0.12 |
-| `tan` | (-1, 1) | 250 | 0.02 | 0.11 |
+| `tan` | (-1, 1) | 250 | 0.02 | 0.12 |
 | `sin` | near π/2 | 250 | 0.02 | 0.06 |
-| `cos` | near π/2 | 250 | 0.02 | 0.12 |
-| `cos` | near π | 250 | 0.01 | 0.07 |
+| `cos` | near π/2 | 250 | 0.03 | 0.11 |
+| `cos` | near π | 250 | 0.01 | 0.06 |
 
 ### Inverse Trigonometric Functions
 
-| function | domain | samples | median (ulps) | worst (ulps) |
+| function | domain | samples | median (units) | worst (units) |
 |:---------|:-------|--------:|--------------:|-------------:|
 | `asin` | (-1, 1) | 250 | 0.02 | 0.12 |
-| `acos` | (-1, 1) | 250 | 0.03 | 0.11 |
-| `atan` | (-100, 100) | 250 | 0.02 | 0.09 |
+| `acos` | (-1, 1) | 250 | 0.02 | 0.12 |
+| `atan` | (-100, 100) | 250 | 0.02 | 0.08 |
 
 ### Hyperbolic and Inverse Hyperbolic Functions
 
-| function | domain | samples | median (ulps) | worst (ulps) |
+| function | domain | samples | median (units) | worst (units) |
 |:---------|:-------|--------:|--------------:|-------------:|
-| `sinh` | (-2, 2) | 250 | 0.02 | 0.13 |
-| `sinh` | (-9, 9) | 250 | 0.02 | 0.11 |
+| `sinh` | (-2, 2) | 250 | 0.02 | 0.11 |
+| `sinh` | (-9, 9) | 250 | 0.02 | 0.12 |
 | `cosh` | (-2, 2) | 250 | 0.02 | 0.13 |
-| `cosh` | (-9, 9) | 250 | 0.03 | 0.12 |
-| `tanh` | (-2, 2) | 250 | 0.02 | 0.11 |
-| `tanh` | (-9, 9) | 250 | 0.02 | 0.10 |
-| `asinh` | (-100, 100) | 250 | 0.02 | 0.10 |
+| `cosh` | (-9, 9) | 250 | 0.02 | 0.13 |
+| `tanh` | (-2, 2) | 250 | 0.02 | 0.12 |
+| `tanh` | (-9, 9) | 250 | 0.01 | 0.11 |
+| `asinh` | (-100, 100) | 250 | 0.03 | 0.11 |
 | `asinh` | ±2⁻⁴⁰ | 250 | 0.00 | 0.00 |
 | `acosh` | (1, 101) | 250 | 0.03 | 0.12 |
-| `acosh` | 1 + ε | 250 | 0.02 | 0.12 |
+| `acosh` | 1 + ε | 250 | 0.02 | 0.11 |
 | `atanh` | (-1, 1) | 250 | 0.02 | 0.12 |
 | `atanh` | ±2⁻⁴⁰ | 250 | 0.00 | 0.00 |
 
@@ -254,13 +254,13 @@ subnormal spacing.
 are computed via [`Float128`](../src/glossary.md#glossary-float128) before conversion
 back to the tested type. The errors below include both steps.
 
-| function | domain | samples | median (ulps) | worst (ulps) |
+| function | domain | samples | median (units) | worst (units) |
 |:---------|:-------|--------:|--------------:|-------------:|
 | `erf` | (-1, 1) | 250 | 0.02 | 0.11 |
 | `erfc` | (-1, 1) | 250 | 0.02 | 0.10 |
 | `gamma` | (0.1, 10) | 250 | 0.02 | 0.12 |
-| `ellipk` | (0, 1) | 250 | 0.10 | 0.88 |
-| `ellipk` | 1 - 2⁻²⁰⁻⁵⁰ | 250 | 0.14 | 1.00 |
+| `ellipk` | (0, 1) | 250 | 0.07 | 0.17 |
+| `ellipk` | 1 - 2⁻²⁰⁻⁵⁰ | 250 | 0.00 | 0.00 |
 
 ### Matrix Functions (identity residuals)
 
@@ -271,12 +271,12 @@ magnitude, divided by dimension and working epsilon. The logarithm
 and square root rows also divide by the largest input entry magnitude.
 An unavailable row indicates an error during that measurement.
 
-| identity | size | samples | median (ulps) | worst (ulps) |
+| identity | size | samples | median (units) | worst (units) |
 |:---------|:-----|--------:|--------------:|-------------:|
-| `eigen residual  ‖AV−VΛ‖` | 8×8 | 25 | 0.32 | 0.50 |
-| `exp∘log roundtrip` | 8×8 | 25 | 1.59 | 3.06 |
-| `sqrt squared` | 8×8 | 25 | 1.54 | 2.97 |
-| `sin²+cos²−I` | 8×8 | 25 | 3.60 | 10.09 |
+| `eigen residual  ‖AV−VΛ‖` | 8×8 | 25 | 0.00 | 0.00 |
+| `exp∘log roundtrip` | 8×8 | 25 | 1.45 | 2.88 |
+| `sqrt squared` | 8×8 | 25 | 1.64 | 2.50 |
+| `sin²+cos²−I` | 8×8 | 25 | 0.00 | 0.00 |
 
 ### Double32 vector kernels
 
@@ -284,15 +284,15 @@ These rows use dense, disjoint vectors passed to `DoubleFloats.simdmap!`.
 The inputs are sampled by high word, with a low word of magnitude
 `2^-90` on every eighth element. The comparison includes both words
 of each input in the 512-bit reference. The
-[Technical Guide](technicalguide.md#Faster-Double32-elementary-kernels)
+[Technical Guide](../src/technicalguide.md#faster-double32-elementary-kernels)
 describes the scalar and batch ranges.
 
-| function | domain | samples | median (ulps) | worst (ulps) |
+| function | domain | samples | median (units) | worst (units) |
 |:---------|:-------|--------:|--------------:|-------------:|
 | `log2` | (0.125, 0.875) | 4096 | 0.06 | 0.49 |
 | `log2` | (1.125, 8.0) | 4096 | 0.04 | 0.41 |
 | `log1p` | (-0.0625, 0.0625) | 4096 | 0.13 | 0.87 |
-| `atan` | (-1.0, 1.0) | 4096 | 0.04 | 0.83 |
+| `atan` | (-1.0, 1.0) | 4096 | 0.04 | 0.53 |
 | `tan` | (-0.5, 0.5) | 4096 | 0.03 | 0.34 |
 | `sinh` | (-1.0, 1.0) | 4096 | 0.03 | 0.35 |
 | `tanh` | (-1.0, 1.0) | 4096 | 0.04 | 0.43 |

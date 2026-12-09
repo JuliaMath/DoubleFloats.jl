@@ -3,43 +3,83 @@ on:
   pull_request:
   push:
     branches:
-      - master
+      - main
+      - 'release-*'
     tags: '*'
+
+concurrency:
+  # Cancel superseded runs on a pull request; let pushes to branches finish.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
-    name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }} - ${{ github.event_name }}
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ github.event_name }}
     runs-on: ${{ matrix.os }}
+    env:
+      JULIA_NUM_THREADS: '2'
+    # A failure on the Julia pre-release is reported and does not block.
+    continue-on-error: ${{ matrix.version == 'pre' }}
     strategy:
       fail-fast: false
       matrix:
         version:
-          - '1'
+          - '1.10'  # Latest patch of the minimum supported Julia minor
+          - '1.11'
+          - '1.12'
+          - '1'     # the current release
         os:
           - ubuntu-latest
-          - macOS-latest
+          - macOS-latest   # ARM; the architecture is the runner's own
           - windows-latest
-        arch:
-          - x64
+        include:
+          # Julia 1.10.0's libopenlibm requires an executable stack on Linux.
+          # Ubuntu 24.04 uses glibc 2.39, which still loads that binary.
+          - version: '1.10.0'
+            os: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
       - uses: julia-actions/setup-julia@v2
         with:
           version: ${{ matrix.version }}
-          arch: ${{ matrix.arch }}
-      - uses: actions/cache@v5
-        env:
-          cache-name: cache-artifacts
-        with:
-          path: ~/.julia/artifacts
-          key: ${{ runner.os }}-test-${{ env.cache-name }}-${{ hashFiles('**/Project.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-test-${{ env.cache-name }}-
-            ${{ runner.os }}-test-
-            ${{ runner.os }}-
+      - uses: julia-actions/cache@v2
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
       - uses: julia-actions/julia-processcoverage@v1
+        if: matrix.version == '1' && matrix.os == 'ubuntu-latest'
       - uses: codecov/codecov-action@v6
+        if: matrix.version == '1' && matrix.os == 'ubuntu-latest'
         with:
           files: lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  cuda-carrier:
+    name: CUDA carrier compilation (no GPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v2
+      - name: Select a CUDA compiler toolkit on the driverless runner
+        run: |
+          cat > test/gpu32/LocalPreferences.toml <<'EOF'
+          [CUDA_Compiler_jll]
+          version = "12.9"
+          EOF
+      - run: julia --project=test/gpu32 -e 'using Pkg; Pkg.instantiate()'
+      - run: julia --project=test/gpu32 test/gpu32/survey.jl --carrier
+
+  cuda5-overrides:
+    name: CUDA 5 overrides on Julia 1.10 (no GPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - uses: julia-actions/cache@v2
+      - run: julia --project=test/cuda5 -e 'using Pkg; Pkg.develop(path=pwd()); Pkg.instantiate()'
+      - run: julia --project=test/cuda5 test/gpu32/survey.jl --overrides
+      - run: julia --project=test/cuda5 test/gpu32/load_order.jl

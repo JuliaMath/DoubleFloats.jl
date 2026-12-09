@@ -1,0 +1,12 @@
+[deps]
+CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
+DoubleFloats = "497a8b3b-efae-58df-a0af-a86822472b78"
+GPUCompiler = "61eb1bfa-7361-4325-ad38-22787b887f55"
+LLVM = "929cbde3-209d-540e-8aea-75f648917ca0"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[compat]
+CUDA = "5.11"
+GPUCompiler = "1.13.1 - 1.17"
+LLVM = "9.6"
+julia = "1.10"

@@ -1,0 +1,239 @@
+# A 1.12.0 at 60b72cae8a53577c170afab0d48a011a853d1a96 (registry tree 00720e467f998dc28d6bd3ec2fe33b1d04155f6c); B 2.0.0 at 031e9f27b6324a0a83ee48b44a834dbd9eb3d484; Julia 1.12.7; Intel Core i9-14900K, logical CPU 2; 3 rounds; 2026-12-09.
+type	function	domain	inside	A_ns	B_ns
+Double32	*	0.5 to 2	in	1.419	1.191
+Double32	*	product overflows	out	3.799	1.622
+Double32	*	product underflows	out	17.72	18.828
+Double32	*	wide magnitudes, random signs	in	1.45	1.236
+Double32	* word	Double * 1.5	in	1.612	1.1
+Double32	+	0.5 to 2	in	2.047	1.866
+Double32	+	exact cancellation, y = -x	out	2.048	1.953
+Double32	+	near cancellation, y = -x(1 - δ)	in	2.05	1.867
+Double32	+	sum overflows	out	6.69	2.475
+Double32	+	wide magnitudes, random signs	in	2.046	1.867
+Double32	+ word	Double + 1.5	in	1.871	1.772
+Double32	-	0.5 to 2	in	2.037	1.869
+Double32	-	difference overflows	out	6.701	2.568
+Double32	-	exact cancellation, y = x	out	2.035	1.866
+Double32	-	near cancellation, y = x(1 - δ)	in	2.037	1.873
+Double32	-	wide magnitudes, random signs	in	2.038	1.87
+Double32	- word	Double - 1.5	in	1.869	1.81
+Double32	/	0.5 to 2	in	1.792	1.74
+Double32	/	numerator above the scaling threshold	out	1.791	2.13
+Double32	/	numerator below the scaling threshold	out	3.842	4.265
+Double32	/	quotient overflows	out	2.826	2.04
+Double32	/	wide magnitudes, random signs	in	1.791	1.74
+Double32	/ word	Double / 1.5	in	2.502	2.011
+Double32	acos	-0.5 to 0.5	any	483.598	485.021
+Double32	acos	0.9 to 1	any	878.915	826.808
+Double32	acosh	1.0001 to 1.5	any	70.341	60.628
+Double32	acosh	1.5 to 64	any	70.364	60.48
+Double32	asin	-0.5 to 0.5	any	464.027	465.284
+Double32	asin	0.9 to 1	any	841.315	821.758
+Double32	asinh	-5 to 5	any	83.458	66.868
+Double32	asinh	1e10 to 1e30	any	57.997	43.138
+Double32	atan	-1 to 1	in	146.07	7.207
+Double32	atan	1.5 to 10	out	132.919	78.997
+Double32	atan	1e-6 to 1e-3	in	123.1	6.326
+Double32	atan(y, x)	-5 to 5	any	407.021	407.385
+Double32	atan(y, x)	0.5 to 2	any	395.983	395.9
+Double32	atanh	-0.5 to 0.5	any	62.01	53.135
+Double32	atanh	0.5 to 0.99	any	88.039	52.446
+Double32	cbrt	0.1 to 20	any	121.894	15.768
+Double32	cbrt	1e-30 to 1e30	any	121.901	15.777
+Double32	cld	wide magnitudes, random signs	any	3.794	3.349
+Double32	cld	x 0.5 to 20, y 0.5 to 2	any	2.932	1.253
+Double32	cld	x 1e3 to 1e6, y 0.5 to 2	any	3.243	3.09
+Double32	cos	-4 to 4	in	70.421	7.309
+Double32	cos	10 to 30	out	453.009	457.345
+Double32	cos	1e-6 to 1e-4	out	37.888	38.216
+Double32	cos	50 to 1000	out	458.781	462.54
+Double32	cosh	-1 to 1	in	61.537	4.258
+Double32	cosh	1.5 to 10	out	58.833	48.56
+Double32	cosh	20 to 80	out	46.152	35.132
+Double32	cospi	-1 to 1	any	386.962	91.897
+Double32	cospi	10 to 60	any	470.841	99.947
+Double32	div	wide magnitudes, random signs	any	5.166	3.234
+Double32	div	x 0.5 to 20, y 0.5 to 2	any	3.635	1.125
+Double32	div	x 1e3 to 1e6, y 0.5 to 2	any	4.318	2.937
+Double32	exp	-60 to 80	in	37.928	4.764
+Double32	exp	-87 to -65	out	37.951	22.1
+Double32	exp	81 to 88	out	37.881	21.746
+Double32	exp10	-3 to 3	any	19.596	16.354
+Double32	exp10	-30 to 30	any	19.677	16.425
+Double32	exp2	-90 to 110	in	16.978	4.519
+Double32	exp2	113 to 127	out	16.976	14.823
+Double32	expm1	-0.5 to 0.5	in	109.416	6.609
+Double32	expm1	1 to 20	out	45.223	32.397
+Double32	fld	wide magnitudes, random signs	any	3.642	3.377
+Double32	fld	x 0.5 to 20, y 0.5 to 2	any	2.928	1.228
+Double32	fld	x 1e3 to 1e6, y 0.5 to 2	any	3.242	3.044
+Double32	hypot	0.5 to 2	any	14.72	6.434
+Double32	hypot	wide, log-uniform	any	35.012	11.335
+Double32	inv	0.1 to 20	in	3.367	2.877
+Double32	inv	1e-20 to 1e-3	out	3.364	2.889
+Double32	inv	1e3 to 1e20	out	3.385	2.87
+Double32	log	0.15 to 0.85	in	34.876	6.283
+Double32	log	0.9 to 1.1	out	32.104	26.037
+Double32	log	1.2 to 8	in	35.032	6.344
+Double32	log	10 to 1e30	out	35.035	23.862
+Double32	log10	0.1 to 20	in	35.239	7.98
+Double32	log10	1e-30 to 0.05	out	34.877	32.682
+Double32	log10	50 to 1e30	out	35.052	32.979
+Double32	log1p	-0.06 to 0.06	in	27.96	6.459
+Double32	log1p	0.1 to 20	out	41.496	34.177
+Double32	log2	0.15 to 0.85	in	31.645	6.436
+Double32	log2	0.9 to 1.1	out	29.986	25.965
+Double32	log2	1.2 to 8	in	31.759	6.459
+Double32	log2	10 to 1e30	out	31.722	23.736
+Double32	mod	wide magnitudes, random signs	any	9.796	25.873
+Double32	mod	x 0.5 to 20, y 0.5 to 2	any	8.26	6.683
+Double32	mod	x 1e3 to 1e6, y 0.5 to 2	any	8.756	6.944
+Double32	rem	wide magnitudes, random signs	any	10.901	16.594
+Double32	rem	x 0.5 to 20, y 0.5 to 2	any	9.965	6.281
+Double32	rem	x 1e3 to 1e6, y 0.5 to 2	any	10.398	6.538
+Double32	sin	-4 to 4	in	69.754	7.332
+Double32	sin	10 to 30	out	453.796	456.766
+Double32	sin	1e-6 to 1e-4	out	37.689	36.288
+Double32	sin	50 to 1000	out	458.384	461.575
+Double32	sinh	-1 to 1	in	103.728	6.541
+Double32	sinh	1.5 to 10	out	58.998	54.211
+Double32	sinh	20 to 80	out	46.215	40.922
+Double32	sinpi	-1 to 1	any	384.691	91.51
+Double32	sinpi	10 to 60	any	470.78	99.229
+Double32	sqrt	0.1 to 2	any	1.059	1.162
+Double32	sqrt	1e-30 to 1e30	any	1.083	1.191
+Double32	tan	-0.5 to 0.5	in	64.037	6.295
+Double32	tan	0.6 to 1.5	out	89.582	85.653
+Double32	tanh	-1 to 1	in	84.34	6.206
+Double32	tanh	1.5 to 10	out	68.857	49.281
+Double64	*	0.5 to 2	in	1.601	1.05
+Double64	*	product overflows	out	6.518	1.671
+Double64	*	product underflows	out	1.597	1.238
+Double64	*	wide magnitudes, random signs	in	1.605	1.036
+Double64	* word	Double * 1.5	in	1.508	0.673
+Double64	+	0.5 to 2	in	2.238	1.936
+Double64	+	exact cancellation, y = -x	out	2.242	1.967
+Double64	+	near cancellation, y = -x(1 - δ)	in	2.239	1.958
+Double64	+	sum overflows	out	7.83	2.654
+Double64	+	wide magnitudes, random signs	in	2.242	1.943
+Double64	+ word	Double + 1.5	in	1.92	1.764
+Double64	-	0.5 to 2	in	2.226	1.954
+Double64	-	difference overflows	out	7.841	2.704
+Double64	-	exact cancellation, y = x	out	2.204	1.986
+Double64	-	near cancellation, y = x(1 - δ)	in	2.21	1.948
+Double64	-	wide magnitudes, random signs	in	2.206	1.948
+Double64	- word	Double - 1.5	in	1.926	1.764
+Double64	/	0.5 to 2	in	1.971	1.562
+Double64	/	numerator above the scaling threshold	out	1.986	1.927
+Double64	/	numerator below the scaling threshold	out	9.506	13.932
+Double64	/	quotient overflows	out	6.252	2.152
+Double64	/	wide magnitudes, random signs	in	1.979	1.563
+Double64	/ word	Double / 1.5	in	2.063	1.713
+Double64	acos	-0.5 to 0.5	in	487.361	487.79
+Double64	acos	0.9 to 1	in	879.428	827.945
+Double64	acosh	1.0001 to 1.5	in	64.98	45.012
+Double64	acosh	1.5 to 64	in	64.983	44.806
+Double64	acosh	1e17 to 1e300	in	38.715	29.066
+Double64	asin	-0.5 to 0.5	in	467.132	467.218
+Double64	asin	0.9 to 1	in	840.183	821.735
+Double64	asinh	-5 to 5	in	74.998	61.995
+Double64	asinh	-64 to 64	in	75.121	65.073
+Double64	asinh	1e17 to 1e300	in	38.77	33.636
+Double64	atan	-1 to 1	in	145.02	51.424
+Double64	atan	1 to 1e6	in	114.084	63.894
+Double64	atan	1e-300 to 1e-17	in	192.806	4.056
+Double64	atan(y, x)	-5 to 5	any	414.977	413.698
+Double64	atan(y, x)	0.5 to 2	any	402.752	402.156
+Double64	atanh	-0.5 to 0.5	in	54.974	39.836
+Double64	atanh	0.5 to 0.99	in	83.871	56.552
+Double64	atanh	0.999999 to 1	in	83.867	56.609
+Double64	cbrt	0.1 to 20	any	117.24	16.6
+Double64	cbrt	1e-200 to 1e200	any	137.092	16.585
+Double64	cld	wide magnitudes, random signs	out	4.936	6.455
+Double64	cld	x 0.5 to 2, y 1e-20 to 1e-10	out	4.282	4.371
+Double64	cld	x 0.5 to 20, y 0.5 to 2	in	3.416	1.422
+Double64	cld	x 0.5 to 20, y 0.5 to 2, random signs	in	3.418	1.462
+Double64	cld	x 1e15 to 1e18, y 0.5 to 2	out	5.171	6.11
+Double64	cld	x 1e3 to 1e6, y 0.5 to 2	mixed	3.431	1.428
+Double64	cld	x 1e6 to 1e12, y 1e-3 to 1	out	3.462	1.502
+Double64	cos	-0.09 to 0.09	in	33.715	33.826
+Double64	cos	-6.2 to 6.2	in	65.241	59.346
+Double64	cos	10 to 100	out	460.235	471.481
+Double64	cosh	-1 to 1	in	54.641	23.984
+Double64	cosh	-5 to 5	in	54.606	30.075
+Double64	cosh	40 to 700	in	33.262	17.903
+Double64	cosh	709 to 710	out	551.891	551.303
+Double64	cospi	-1 to 1	any	388.483	78.567
+Double64	cospi	10 to 60	any	473.401	86.349
+Double64	div	wide magnitudes, random signs	out	6.123	6.344
+Double64	div	x 0.5 to 2, y 1e-20 to 1e-10	out	6.053	4.252
+Double64	div	x 0.5 to 20, y 0.5 to 2	in	5.52	1.276
+Double64	div	x 0.5 to 20, y 0.5 to 2, random signs	in	5.837	1.325
+Double64	div	x 1e15 to 1e18, y 0.5 to 2	out	6.444	5.876
+Double64	div	x 1e3 to 1e6, y 0.5 to 2	mixed	5.512	1.272
+Double64	div	x 1e6 to 1e12, y 1e-3 to 1	out	5.543	1.349
+Double64	exp	-5 to 5	in	31.635	15.945
+Double64	exp	-600 to 600	in	31.641	15.943
+Double64	exp	-740 to -680	out	81.363	53.104
+Double64	exp10	-3 to 3	any	31.648	27.08
+Double64	exp10	-300 to 300	any	32.419	27.822
+Double64	exp2	-5 to 5	any	28.942	15.813
+Double64	exp2	-900 to 900	any	28.912	15.791
+Double64	expm1	-0.3 to 0.3	in	98.615	29.392
+Double64	expm1	-1 to 1	in	70.216	33.732
+Double64	expm1	1.5 to 20	out	38.39	21.205
+Double64	fld	wide magnitudes, random signs	out	5.163	6.466
+Double64	fld	x 0.5 to 2, y 1e-20 to 1e-10	out	4.182	4.186
+Double64	fld	x 0.5 to 20, y 0.5 to 2	in	3.417	1.418
+Double64	fld	x 0.5 to 20, y 0.5 to 2, random signs	in	3.415	1.479
+Double64	fld	x 1e15 to 1e18, y 0.5 to 2	out	5.138	5.927
+Double64	fld	x 1e3 to 1e6, y 0.5 to 2	mixed	3.424	1.431
+Double64	fld	x 1e6 to 1e12, y 1e-3 to 1	out	3.451	1.511
+Double64	hypot	0.5 to 2	any	16.338	13.751
+Double64	hypot	wide, log-uniform	any	21.561	3.814
+Double64	inv	0.1 to 2	any	3.521	3.122
+Double64	inv	1e-200 to 1e200	any	3.536	3.115
+Double64	log	0.1 to 20	in	28.39	17.974
+Double64	log	1e-100 to 1e100	in	29.086	17.982
+Double64	log	1e-300 to 1e-160	out	31.291	28.999
+Double64	log	1e160 to 1e300	out	28.153	26.546
+Double64	log10	0.1 to 20	any	28.427	26.552
+Double64	log10	1e-100 to 1e100	any	29.077	27.048
+Double64	log1p	-0.1 to 0.1	in	27.085	21.708
+Double64	log1p	0.2 to 20	out	35.002	22.224
+Double64	log1p	1e-300 to 1e-5	in	56.244	4.773
+Double64	log2	0.1 to 20	in	26.49	17.862
+Double64	log2	1e-100 to 1e100	in	27.185	17.813
+Double64	log2	1e-300 to 1e-160	out	29.509	27.586
+Double64	mod	wide magnitudes, random signs	out	11.453	70.76
+Double64	mod	x 0.5 to 2, y 1e-20 to 1e-10	out	11.232	29.211
+Double64	mod	x 0.5 to 20, y 0.5 to 2	in	9.729	5.706
+Double64	mod	x 0.5 to 20, y 0.5 to 2, random signs	in	9.721	6.524
+Double64	mod	x 1e15 to 1e18, y 0.5 to 2	out	12.606	46.972
+Double64	mod	x 1e3 to 1e6, y 0.5 to 2	mixed	9.712	5.713
+Double64	mod	x 1e6 to 1e12, y 1e-3 to 1	out	9.894	6.061
+Double64	rem	wide magnitudes, random signs	out	17.367	60.551
+Double64	rem	x 0.5 to 2, y 1e-20 to 1e-10	out	17.489	28.98
+Double64	rem	x 0.5 to 20, y 0.5 to 2	in	17.059	5.445
+Double64	rem	x 0.5 to 20, y 0.5 to 2, random signs	in	17.197	5.645
+Double64	rem	x 1e15 to 1e18, y 0.5 to 2	out	17.675	47.144
+Double64	rem	x 1e3 to 1e6, y 0.5 to 2	mixed	17.073	5.457
+Double64	rem	x 1e6 to 1e12, y 1e-3 to 1	out	17.072	5.715
+Double64	sin	-0.09 to 0.09	in	32.667	31.974
+Double64	sin	-6.2 to 6.2	in	65.493	58.885
+Double64	sin	10 to 100	out	460.343	471.064
+Double64	sinh	-1 to 1	in	97.642	25.05
+Double64	sinh	-5 to 5	in	63.911	32.978
+Double64	sinh	40 to 700	in	33.569	21.688
+Double64	sinh	709 to 710	out	551.534	553.124
+Double64	sinpi	-1 to 1	any	387.49	78.421
+Double64	sinpi	10 to 60	any	474.088	85.814
+Double64	sqrt	0.1 to 2	any	1.759	1.76
+Double64	sqrt	1e-200 to 1e200	any	1.759	1.76
+Double64	tan	-0.5 to 0.5	in	59.28	32.74
+Double64	tan	-6.2 to 6.2	in	102.812	96.592
+Double64	tan	0.6 to 1.5	in	84.859	80.285
+Double64	tan	10 to 100	out	513.278	525.462
+Double64	tanh	-1 to 1	in	75.838	32.564
+Double64	tanh	1 to 3	in	59.97	40.417
+Double64	tanh	3 to 20	in	59.968	40.39

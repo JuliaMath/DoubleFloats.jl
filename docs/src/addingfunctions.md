@@ -29,37 +29,41 @@ depends on, including input corrections near [roots](glossary.md#glossary-sensit
 
 ### Wire the method
 
-- Implementation files live under `src/math/elementary/` (or
-  `src/math/special/`), included from `src/DoubleFloats.jl`.
-- When extending a `Base` or `SpecialFunctions` operation, import it
-  in `src/DoubleFloats.jl` or qualify the method definition. Export a
-  new package-specific function if callers should be able to use it
-  unqualified after `using DoubleFloats`.
+- Implementation files live under `src/elementary/` (or
+  `src/special/`), included from `src/DoubleFloats.jl`.
+- Qualify `Base` methods or import the function in the module that
+  defines the method. Define SpecialFunctions methods in
+  `ext/DoubleFloatsSpecialFunctionsExt/`. For a qualified package API,
+  add the name to the version-gated `Expr(:public, ...)` in
+  `src/DoubleFloats.jl` so Julia 1.10 can parse the file. Use `export`
+  for names users should receive from `using DoubleFloats`.
 - Write for the generic signature
   `fn(x::DoubleFloat{T}) where {T<:IEEEFloat}`.  `Double32`/`Double16`
   variants of many functions are forwarded through `Double64` by
-  `src/math/elementary/templated.jl`; add your function to its list if
+  `src/elementary/widened.jl`. Use that file if
   that treatment fits.
+- For a routed scalar operation, declare `routes(f, T)` in evaluation
+  order and give each route its admission test, metric, and preconditions.
+  The final route acts as the fallback. Include tests on both sides of
+  each admission boundary.
 
 ### Preserve relative accuracy at sensitive points
 
-Identify where the function's value is small while its argument is not
-degenerate — that is where naïve formulas collapse:
+Keep small corrections explicit near roots and branch boundaries.
 
 - Use `log1p(small)` to keep the small argument available to the
   logarithm. Forming `1 + small` first can round part or all of the
   correction away, which matters when the result is of order `small`.
-- **Form differences exactly.**  `x - 1` is exact for
-  [`x ∈ [0.5, 2]`](glossary.md#glossary-relations) ([Sterbenz](glossary.md#glossary-sterbenz)); `(1-x)/x` has an exact numerator; algebraic
-  rearrangement (`1 + 2/(x-1) == (x+1)/(x-1)`) can turn a [cancelling](glossary.md#glossary-cancellation)
-  formulation into an exact one.  The inverse hyperbolics in
-  `archyptrig.jl` are worked examples.
-- **Beware `inv` and squaring as information destroyers**: `1/x - 1`
-  computed from `inv(x)` has already lost the digits that matter near
-  `x = 1`; `square(x)` overflows for `|x| > ~1e154` even when the final
-  result is modest (`asinh(2^520)` is ≈ 361).  Provide a large-argument
-  branch (`√(x²+1) → x` for `x ≥ 4/eps(T)` is exact at working
-  precision).
+- Form a small difference before division. Near `x = 1`, use
+  `(1 - x) / x` to compute the reciprocal offset needed by `asech`.
+  A rounded `inv(x)` can lose the digits that matter. See
+  `src/elementary/archyperbolic.jl` for examples.
+  [Sterbenz's lemma](glossary.md#glossary-sterbenz)
+- Provide a large-argument path when an intermediate can overflow.
+  For example, the double-precision square in an `asinh(2^520)`
+  calculation overflows even though the answer is about 361.
+  The large-argument `asinh` kernel uses `log(abs(x)) + ln2` and
+  restores the sign.
 
 ### Bound series and choose coefficients
 
@@ -82,34 +86,35 @@ degenerate — that is where naïve formulas collapse:
 
 ### Handle termination and special values
 
-- Handle [`NaN`](glossary.md#glossary-nan), [`±Inf`](glossary.md#glossary-infinity), [`±0.0`](glossary.md#glossary-signed-zero) (preserve the sign of zero), and domain
-  errors ([`DomainError`](glossary.md#glossary-domain) for out-of-domain reals, matching `Base`), and
-  the exact endpoints, *before* the general path.
-- **No fixed [convergence tolerances](glossary.md#glossary-convergence) derived from inputs.**  An
-  iteration's achievable floor depends on the *result's* scale; a
-  tolerance computed from the initial operands can be unattainable and
-  loop forever (`agm` once did).  Prefer structural stopping rules: stop
-  when the error measure stops decreasing.
-- Comparisons used to exit loops must be NaN-safe: every comparison with
-  NaN is false, so `while err > tol` exits on NaN but
-  `stop when dnew >= d` does not.  Check `isnan` explicitly if an
-  intermediate can [overflow](glossary.md#glossary-overflow).
-- Respect representation limits honestly: if the result's `lo` word
-  would be [subnormal](glossary.md#glossary-subnormal) (result magnitude below ~`4e-292` for `Double64`),
-  full precision is impossible — do not chase it, and do not let an
-  internal intermediate with that problem contaminate a result that *is*
-  representable (rescale by exact powers of two instead; see `log`).
+- Handle NaN, infinities, signed zeros, and exact endpoints before the
+  general path. For host real operations, match Base's domain errors.
+  Check the device contract when writing a device kernel.
+  [Device support](device.md#Support)
+- Base convergence tests on progress at the scale of the result.
+  A tolerance derived from the initial operands may be unattainable.
+  The AGM algorithm stops when the error measure stops decreasing.
+  [Convergence and termination](glossary.md#glossary-convergence)
+- Check `isnan` explicitly when an intermediate may become NaN and the
+  exit test relies on an ordered comparison such as `dnew >= d`.
+- Use the precision available at the result's scale. If an intermediate
+  would lose low-word bits prematurely, rescale it by exact powers of
+  two, as in the logarithm kernels. [Precision floors](characteristics.md#Precision-near-underflow)
 
 ### Test against a higher-precision reference
 
-Compare with a [`BigFloat`](glossary.md#glossary-bigfloat) reference computed at 256 bits or more.
-For nonzero references, this snippet measures [relative error](glossary.md#glossary-relative-error) in units
-of [`2^-104`](glossary.md#glossary-working-unit). Use [absolute error](glossary.md#glossary-absolute-error) for an expected zero.
+Compare with a `BigFloat` reference at 256 bits or more and choose a
+bound for the operation and input range. This example measures relative
+error for a nonzero reference in Double64 working units (`2^-104`).
+Use absolute error for a zero reference.
+[Working-precision error unit](glossary.md#glossary-working-unit)
 
 ```julia
-setprecision(BigFloat, 512)
-ulps(got, want) = Float64(abs(BigFloat(got) - want) / abs(want) / big"2.0"^-104)
-@test ulps(myfn(x), reffn(BigFloat(x))) < 2
+got = myfn(x)
+setprecision(BigFloat, 512) do
+    want = reffn(BigFloat(x))
+    error = abs(BigFloat(got) - want) / abs(want)
+    @test error <= bound * 0x1p-104
+end
 ```
 
 Sample every region with its own tolerance:
@@ -138,22 +143,23 @@ the public calling and mutation rules.
 ### Register a bounded kernel
 
 Put the specialized code beside the scalar implementation. Register
-it with `_batch_kernel`, dispatching on the function, the destination
-element type, and the element type of each input vector. The scalar
+it with `routes(f, T, call::_BatchCall)`, dispatching on the function,
+first input element type, destination element type, and optional second
+argument. The scalar
 exponent accepted by `^` is passed by value, so its registration can
 select a kernel for one exponent. The generic registration returns
 `nothing`, which selects the scalar loop. Use the natural result type
 for the kernel, such as `Tuple{Double64,Double64}` for `sincos` or
 `ComplexDF64` for `cis` on finite real inputs.
 
-The reciprocal registration in `src/math/ops/op_db_db.jl` shows the
+The reciprocal registration in `src/arith/operators.jl` shows the
 pattern. `_BatchKernel` pairs an eligibility predicate with a per-element
-evaluator. Shared helpers and the loop are in `src/math/elementary/simd.jl`.
+evaluator. Shared helpers and the loop are in `src/batch/simdmap.jl`.
 
 ```julia
 @inline _batch_inv_range(x) = _batch_abs_bounded(x, 0x1p-256, 0x1p256)
 
-_batch_kernel(::typeof(inv), ::Type{Double64}, ::Type{Double64}) =
+routes(::typeof(inv), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
     _BatchKernel(_batch_inv_range, _batch_inv)
 ```
 
@@ -202,14 +208,14 @@ reference = inv.(x)
 println("Checked reciprocal batch, including scalar fallback")
 ```
 
-- Extend `test/simd_elementary.jl`. Test eligible inputs, mixed blocks,
+- Extend `test/unit/simd_elementary.jl`. Test eligible inputs, mixed blocks,
   boundary points with both signs of the low component, and lengths
   around the 64-element minimum for the native route. Check the
   operation's special values, branches, output conversions, and
   exception order. Use the scalar result as the behavioral reference
   and a higher-precision calculation where the arithmetic changes.
 - Measure warmed calls with reused destinations. The benchmark driver
-  in `perf/bench_simd_elementary.jl` can compare against preallocated
+  in `benchmark/studies/bench_simd_elementary.jl` can compare against preallocated
   broadcast and check allocation and mixed-input costs. Use
   `SIMD_LLVM` to dump the native loop's LLVM and check for vector
   arithmetic. A SIMD annotation alone cannot establish that the
@@ -226,17 +232,18 @@ two batch sizes with eligible inputs and with scattered exclusions.
 
 ```sh
 SIMD_FILTER=inv SIMD_SIZE=4096,65536 SIMD_MIXTURE=0,0.01 \
-    julia --project -t4 perf/bench_simd_elementary.jl
+    julia --project -t4 benchmark/studies/bench_simd_elementary.jl
 ```
 
-Record published eligibility ranges and measured crossovers in the
-[Technical Guide](@ref elementary-vector-kernels).
+Record the guarantee and its scope in the route declaration. Use
+`routes(f, T, Batch())` for batch records that should be visible to route
+queries. Keep the execution predicate and declared scope consistent.
 
 ## Matrix functions
 
 ### Choose the algorithm class first
 
-- **[Eigen-diagonalization](glossary.md#glossary-jordan)** (`matrixfunction(fn, m)`) is one line, but
+- **[Eigen-diagonalization](glossary.md#glossary-jordan)** (the internal `DoubleFloats.matrixfunction(fn, m)`) is one line, but
   it *fails for [defective matrices](glossary.md#glossary-jordan)* and loses accuracy in proportion to
   `cond(V)` for nearly-defective ones — silently.  Acceptable for
   functions of practically-always-diagonalizable inputs, or as a
@@ -293,8 +300,7 @@ Random-matrix [identity residuals](glossary.md#glossary-residual) alone are not 
 
 ### Wiring
 
-Dedicated implementations go in `src/math/linearalgebra/matfun.jl` (or a
-sibling file included from `matrixfunction.jl`).  If a function moves
-from the eigen route to a dedicated one, *remove it from the `@eval`
-loop* in `matrixfunction.jl` — otherwise the loop's definition silently
-overwrites yours (include order) or vice versa.
+Dedicated implementations go in `src/linalg/matfun.jl` (or a
+sibling included by the package). The eigenvalue-based method list lives
+in `ext/DoubleFloatsGenericLinearAlgebraExt/matrixfunction.jl`. Remove a
+function from that list when a dedicated core method replaces it.
