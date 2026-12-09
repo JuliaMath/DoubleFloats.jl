@@ -61,3 +61,8 @@ literal `0.2`. Use the string literal above when you intend the decimal value.
 Ask usage questions on [Julia Discourse](https://discourse.julialang.org/tags/doublefloats).
 Feature requests, suggestions, and bug reports are welcome in the
 [issue tracker](https://github.com/JuliaMath/DoubleFloats.jl/issues).
+
+## Agentic AI used in development
+
+The top models from Antropic and OpenAI were used to keep each other honest.
+I used them; they did not use me.
