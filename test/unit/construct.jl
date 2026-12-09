@@ -142,3 +142,24 @@ end
     @test LO(tup) == tup[2]
     @test HILO(tup) == tup
 end
+
+@testset "a complex Float128 with an imaginary part is not a real pair" begin
+    for T in (Double64, Double32, Double16)
+        @test T(Quadmath.ComplexF128(1.5, 0)) === T(1.5)
+        @test_throws InexactError T(Quadmath.ComplexF128(1, 2))
+    end
+end
+
+@testset "clamp is Base's" begin
+    for T in (Double64, Double32, Double16)
+        F = typeof(HI(one(T)))
+        x = T(0.3)
+        @test (@inferred clamp(x, F(0), F(1))) === x
+        @test (@inferred clamp(F(0.5), T(0), T(1))) === T(F(0.5))
+        @test (@inferred clamp(T(5), 1, 2)) === T(2)
+        @test (@inferred clamp(T(-5), T(1), T(2))) === T(1)
+        @test isnan(clamp(T(NaN), T(0), T(1))) && isnan(clamp(T(NaN), F(0), F(1))) && isnan(clamp(T(NaN), 0, 1))
+        @test eltype(clamp.(T[0.25, 3, -2], F(0), F(1))) === T
+        @test clamp.(T[0.25, 3, -2], F(0), F(1)) == T[0.25, 1, 0]
+    end
+end

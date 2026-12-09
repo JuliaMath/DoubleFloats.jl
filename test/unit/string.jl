@@ -61,3 +61,21 @@ end
         end
     end
 end
+
+@testset "complex values with a non-finite imaginary part" begin
+    for T in (Double64, Double32, Double16)
+        @test string(Complex(T(1), T(NaN))) == "1.0 + NaN*im"
+        @test string(Complex(T(1), T(Inf))) == "1.0 + Inf*im"
+        @test string(Complex(T(1), T(-Inf))) == "1.0 - Inf*im"
+        @test string(Complex(T(NaN), T(-2))) == "NaN - 2.0im"
+        @test string(Complex(T(1), T(-0.0))) == "1.0 - 0.0im"
+    end
+end
+
+@testset "complex text with a non-finite imaginary part parses" begin
+    for T in (Double64, Double32, Double16), z in (Complex(T(1), T(NaN)), Complex(T(-Inf), T(Inf)), Complex(T(2), T(-Inf)), Complex(T(0.1), T(-0.3)))
+        @test isequal(parse(Complex{T}, string(z)), z)
+        @test isequal(tryparse(Complex{T}, string(z)), z)
+    end
+    @test tryparse(ComplexDF64, "1.0 + *im") === nothing
+end

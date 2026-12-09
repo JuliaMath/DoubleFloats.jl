@@ -37,7 +37,10 @@ Base.promote_rule(::Type{DoubleFloat{F}}, ::Type{Quadmath.Float128}) where {F<:I
 # Complex
 
 @inline Quadmath.ComplexF128(x::DoubleFloat) = Quadmath.ComplexF128(Quadmath.Float128(x))
-@inline DoubleFloat{F}(x::Quadmath.ComplexF128) where {F<:IEEEFloat} = DoubleFloat{F}(real(x))
+@inline function DoubleFloat{F}(x::Quadmath.ComplexF128) where {F<:IEEEFloat}
+    iszero(imag(x)) || throw(InexactError(:DoubleFloat, DoubleFloat{F}, x))
+    return DoubleFloat{F}(real(x))
+end
 
 Base.convert(::Type{Quadmath.ComplexF128}, x::Complex{<:DoubleFloat}) = Quadmath.ComplexF128(x)
 Base.convert(::Type{Complex{DoubleFloat{F}}}, x::Quadmath.ComplexF128) where {F<:IEEEFloat} =

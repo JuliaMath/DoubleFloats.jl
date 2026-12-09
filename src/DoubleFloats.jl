@@ -162,7 +162,6 @@ include("contract/compare.jl")
 include("contract/decompose.jl")
 include("contract/divrem.jl")
 include("contract/hash.jl")
-include("contract/clamp.jl")
 include("contract/ranges.jl")
 include("contract/quadmath.jl")
 
