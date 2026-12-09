@@ -125,3 +125,36 @@ end
     @test !(n0 > p0)
     @test !(p0 != n0)
 end
+
+@testset "hash of a pair with a low word equals the hash of its value" begin
+    g = SplitMix64(57)
+    setprecision(BigFloat, 2400) do
+        for T in (Double64, Double32, Double16)
+            F = typeof(HI(one(T)))
+            p = precision(F)
+            wrong = 0
+            for _ in 1:20_000
+                hi = F(ldexp(1 + unitfloat!(g), round(Int, 16 * unitfloat!(g)) - 8))
+                gap = (p, p + 1, p + 5, 60, 69, 70, 71, 72, 90)[1 + floor(Int, 9 * unitfloat!(g))]
+                lo = F(ldexp(1 + unitfloat!(g), exponent(hi) - gap - 1))
+                (iszero(lo) || abs(lo) > eps(hi) / 2) && continue
+                x = T(hi, unitfloat!(g) < 0.5 ? lo : -lo)
+                x = unitfloat!(g) < 0.5 ? x : -x
+                h = UInt(floor(unitfloat!(g) * 2.0^40))
+                wrong += hash(x, h) != hash(big(x), h) || hash(x, h) != hash(Rational{BigInt}(big(x)), h)
+            end
+            @test wrong == 0
+            tiny = nextfloat(zero(F))
+            for x in (T(1) + T(tiny), T(1) - T(tiny), T(floatmin(F)) + T(tiny), T(floatmax(F)) - T(1), T(pi), -T(pi), T(1) / 3)
+                @test hash(x) == hash(big(x))
+            end
+        end
+    end
+    # Base.decompose reports the sign apart from a non-negative numerator.
+    @test Base.decompose(-1.5)[1] > 0 && Base.decompose(-1.5)[3] == -1
+    @test hash(Double32(1) / 3) == hash(Double64(Double32(1) / 3))
+    hashes(x) = hash(x, UInt(1))
+    x = Double64(pi)
+    hashes(x)
+    @test (@allocated hashes(x)) == 0
+end
