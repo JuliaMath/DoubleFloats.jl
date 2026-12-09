@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Upgrade from 1.12 · DoubleFloats.jl</title><meta name="title" content="Upgrade from 1.12 · DoubleFloats.jl"/><meta property="og:title" content="Upgrade from 1.12 · DoubleFloats.jl"/><meta property="twitter:title" content="Upgrade from 1.12 · DoubleFloats.jl"/><meta name="description" content="Documentation for DoubleFloats.jl."/><meta property="og:description" content="Documentation for DoubleFloats.jl."/><meta property="twitter:description" content="Documentation for DoubleFloats.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script><link href="../assets/sidebar-subsections.css" rel="stylesheet" type="text/css"/><script src="../assets/sidebar-subsections.js"></script><link href="../assets/glossary-tooltips.css" rel="stylesheet" type="text/css"/><script src="../assets/glossary-definitions.js"></script><script src="../assets/glossary-tooltips.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">DoubleFloats.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Overview</a></li><li><span class="tocitem">Getting started</span><ul><li><a class="tocitem" href="../construction/">Construct values</a></li><li><a class="tocitem" href="../stringshowparse/">Display and parse values</a></li><li><a class="tocitem" href="../characteristics/">Representation and precision</a></li><li class="is-active"><a class="tocitem" href>Upgrade from 1.12</a><ul class="internal"><li><a class="tocitem" href="#Use-literals-that-give-the-intended-result-type"><span>Use literals that give the intended result type</span></a></li><li><a class="tocitem" href="#Construct-pairs-with-two-floating-point-arguments"><span>Construct pairs with two floating-point arguments</span></a></li><li><a class="tocitem" href="#Request-integer-rounding-explicitly"><span>Request integer rounding explicitly</span></a></li><li><a class="tocitem" href="#Use-Base-comparisons-and-explicit-tolerances"><span>Use Base comparisons and explicit tolerances</span></a></li><li><a class="tocitem" href="#Use-the-value-level-arithmetic-methods"><span>Use the value-level arithmetic methods</span></a></li><li><a class="tocitem" href="#Update-legacy-names"><span>Update legacy names</span></a></li><li><a class="tocitem" href="#Load-optional-integrations"><span>Load optional integrations</span></a></li><li><a class="tocitem" href="#Exchange-values-as-round-trip-text"><span>Exchange values as round-trip text</span></a></li><li><a class="tocitem" href="#Choose-scalar-or-batch-evaluation"><span>Choose scalar or batch evaluation</span></a></li></ul></li></ul></li><li><span class="tocitem">Computing</span><ul><li><a class="tocitem" href="../userguide/">User Guide</a></li><li><a class="tocitem" href="../capabilities/">Scalar operations</a></li><li><a class="tocitem" href="../device/">Computing on devices</a></li><li><a class="tocitem" href="../special/">Special Functions</a></li><li><a class="tocitem" href="../linearalgebra/">Linear Algebra</a></li><li><a class="tocitem" href="../random/">Random numbers</a></li></ul></li><li><span class="tocitem">Accuracy and performance</span><ul><li><a class="tocitem" href="../appropriate/">Choosing and checking precision</a></li><li><a class="tocitem" href="../accuracy_report/">Accuracy Report</a></li><li><a class="tocitem" href="../benchmark_report/">Benchmark Report</a></li></ul></li><li><a class="tocitem" href="../technicalguide/">Technical Guide</a></li><li><a class="tocitem" href="../addingfunctions/">Adding New Functions</a></li><li><a class="tocitem" href="../api/">API reference</a></li><li><a class="tocitem" href="../glossary/">Glossary</a></li><li><a class="tocitem" href="../references/">References</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Getting started</a></li><li class="is-active"><a href>Upgrade from 1.12</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Upgrade from 1.12</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/JuliaMath/DoubleFloats.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/JuliaMath/DoubleFloats.jl/blob/main/docs/src/upgrade.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Upgrading-from-DoubleFloats-1.12-to-2.0"><a class="docs-heading-anchor" href="#Upgrading-from-DoubleFloats-1.12-to-2.0">Upgrading from DoubleFloats 1.12 to 2.0</a><a id="Upgrading-from-DoubleFloats-1.12-to-2.0-1"></a><a class="docs-heading-anchor-permalink" href="#Upgrading-from-DoubleFloats-1.12-to-2.0" title="Permalink"></a></h1><p>This guide compares DoubleFloats 2.0 with 1.12, the previous registered release. DoubleFloats 2.0 requires Julia 1.10 or later. Julia 1.12 or later is recommended. <a href="../#Compatibility-with-Julia-1.10-and-1.11">Julia compatibility</a></p><h2 id="Use-literals-that-give-the-intended-result-type"><a class="docs-heading-anchor" href="#Use-literals-that-give-the-intended-result-type">Use literals that give the intended result type</a><a id="Use-literals-that-give-the-intended-result-type-1"></a><a class="docs-heading-anchor-permalink" href="#Use-literals-that-give-the-intended-result-type" title="Permalink"></a></h2><p><strong>In 1.12</strong>, <code>0.5 * x</code> could keep a <code>Double32</code> result by narrowing the <code>Float64</code> operand.</p><p><strong>In 2.0</strong>, it promotes to <code>Double64</code>. Use a Float32 literal or an integer when the result should stay in <code>Double32</code>.</p><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats
+
+julia&gt; x = Double32(4);
+
+julia&gt; (typeof(0.5 * x), typeof(0.5f0 * x), typeof(x / 2))
+(Double64, Double32, Double32)
+
+julia&gt; atan(x, 2) isa Double32
+true</code></pre><p>Review element types in arrays that use expressions such as <code>2.0 .* v</code>. Write <code>2 .* v</code> for a scale by an integer. <a href="../device/#Computing-on-devices">Computing on devices</a></p><h2 id="Construct-pairs-with-two-floating-point-arguments"><a class="docs-heading-anchor" href="#Construct-pairs-with-two-floating-point-arguments">Construct pairs with two floating-point arguments</a><a id="Construct-pairs-with-two-floating-point-arguments-1"></a><a class="docs-heading-anchor-permalink" href="#Construct-pairs-with-two-floating-point-arguments" title="Permalink"></a></h2><p><strong>In 1.12</strong>, pair construction accepted <code>Double64((hi, lo))</code>, and <code>DoubleFloat(m, n)</code> accepted two integers. Pairs could also be compared directly with tuples of words.</p><p><strong>In 2.0</strong>, use <code>Double64(hi, lo)</code> for floating-point words or <code>Double64(m) + n</code> for integers. Use <code>HILO(x)</code> for a word comparison, or construct a number from the words for a numeric comparison.</p><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats
+
+julia&gt; words = (1.0, 0.75);
+
+julia&gt; HILO(Double64(words...))
+(1.75, 0.0)
+
+julia&gt; HILO(Double64(Inf, NaN))
+(Inf, 0.0)
+
+julia&gt; Double64(1) + 2 == Double64(3)
+true
+
+julia&gt; Rational(Double64(2^62 + 1)) == 2^62 + 1
+true</code></pre><p>Constructors normalize the pair. A constructor with a nonfinite head canonicalizes the low word to zero.</p><h2 id="Request-integer-rounding-explicitly"><a class="docs-heading-anchor" href="#Request-integer-rounding-explicitly">Request integer rounding explicitly</a><a id="Request-integer-rounding-explicitly-1"></a><a class="docs-heading-anchor-permalink" href="#Request-integer-rounding-explicitly" title="Permalink"></a></h2><p><strong>In 1.12</strong>, <code>Int(Double64(2.5))</code> returned <code>2</code>.</p><p><strong>In 2.0</strong>, integer conversion requires an exact integer in range. Use <code>round(Int, x)</code>, <code>trunc(Int, x)</code>, <code>floor(Int, x)</code>, or <code>ceil(Int, x)</code> to choose the rounding rule. Converting to a narrower floating-point type also accounts for both input words.</p><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats
+
+julia&gt; x = Double64(2.5);
+
+julia&gt; try Int(x) catch err; err isa InexactError end
+true
+
+julia&gt; (round(Int, x), round(Int, x, RoundNearestTiesAway))
+(2, 3)
+
+julia&gt; Float32(Double64(1 + 2^-24, 2^-80)) == nextfloat(1f0)
+true</code></pre><p><code>Integer(x)</code> returns an <code>Int</code> when the exact integer fits, or a <code>BigInt</code> for a larger integer. Floating-point colon ranges use this conversion. <code>nextfloat</code> and <code>prevfloat</code> return normalized pairs and accept integer counts. They preserve the sign when stepping from the smallest subnormal toward zero. Widening a signed zero to a machine float also preserves its sign.</p><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats
+
+julia&gt; x = nextfloat(zero(Double64));
+
+julia&gt; BigFloat(x) == BigFloat(nextfloat(0.0))
+true
+
+julia&gt; collect(Double64(0):Double64(2)) == Double64[0, 1, 2]
+true</code></pre><h2 id="Use-Base-comparisons-and-explicit-tolerances"><a class="docs-heading-anchor" href="#Use-Base-comparisons-and-explicit-tolerances">Use Base comparisons and explicit tolerances</a><a id="Use-Base-comparisons-and-explicit-tolerances-1"></a><a class="docs-heading-anchor-permalink" href="#Use-Base-comparisons-and-explicit-tolerances" title="Permalink"></a></h2><p><strong>In 1.12</strong>, the package supplied an implicit absolute tolerance for <code>isapprox</code>, and mixed-type comparisons could round an operand or fail.</p><p><strong>In 2.0</strong>, use an explicit tolerance for comparisons with zero. Exact comparison uses the values of both operands, and <code>isequal</code> and <code>hash</code> follow Julia&#39;s numeric key rules.</p><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats
+
+julia&gt; isapprox(df64&quot;1e-40&quot;, zero(Double64))
+false
+
+julia&gt; isapprox(df64&quot;1e-40&quot;, zero(Double64); atol = 1e-32)
+true
+
+julia&gt; Dict(Double64(1) =&gt; :found)[1.0]
+:found
+
+julia&gt; (isless(Double64(-0.0), Double64(0.0)), Double64(NaN) == Double64(NaN))
+(true, false)</code></pre><p>When you supply a nonzero <code>atol</code> to <code>isapprox</code>, Base defaults <code>rtol</code> to zero. Supply both if your application needs both tolerances.</p><h2 id="Use-the-value-level-arithmetic-methods"><a class="docs-heading-anchor" href="#Use-the-value-level-arithmetic-methods">Use the value-level arithmetic methods</a><a id="Use-the-value-level-arithmetic-methods-1"></a><a class="docs-heading-anchor-permalink" href="#Use-the-value-level-arithmetic-methods" title="Permalink"></a></h2><p><strong>In 1.12</strong>, <code>fma</code> had overloads that accepted the individual words of its operands.</p><p><strong>In 2.0</strong>, call <code>fma(x, y, z)</code> on the values. Keep using Base&#39;s <code>divrem</code>, <code>fldmod</code>, and <code>modf</code> interfaces. They now derive their results from the represented pair, including a low word close to an integer.</p><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats
+
+julia&gt; x = Double32(floatmax(Float32));
+
+julia&gt; fma(x, Double32(2), -x) == x
+true
+
+julia&gt; (q, r) = fldmod(Double64(-5), Double64(3)); (q == -2, r == 1)
+(true, true)
+
+julia&gt; f, i = modf(Double64(1.0, -1.0e-17)); (0 &lt; f &lt; 1, iszero(i))
+(true, true)
+
+julia&gt; sinpi(Double64(1.0, 2.0^-80)) &lt; 0
+true
+
+julia&gt; (isfinite(acoth(Double64(1.0, nextfloat(0.0)))), acoth(Double64(1)) == Inf)
+(true, true)</code></pre><p>Corrections can change low words in existing calculations. They include the remainder and rounding rules, signed zeros, roots and scaling, and small offsets in functions such as <code>sinpi</code> and <code>acoth</code>. Use a value comparison or an error bound when a previous low word was approximate.</p><h2 id="Update-legacy-names"><a class="docs-heading-anchor" href="#Update-legacy-names">Update legacy names</a><a id="Update-legacy-names-1"></a><a class="docs-heading-anchor-permalink" href="#Update-legacy-names" title="Permalink"></a></h2><p><strong>In 1.12</strong>, <code>⊕</code>, <code>⊖</code>, <code>⊗</code>, and <code>⊘</code> were exported, and the <code>@via_df32</code> and <code>@via_df64</code> macros provided shorthand for conversion and broadcasting.</p><p><strong>In 2.0</strong>, qualify the Unicode operators or use <code>add2</code>, <code>sub2</code>, <code>mul2</code>, and <code>div2</code>. Write the conversion and broadcast directly in new code. The macros and the old special-value helpers are deprecated in 2.0.</p><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats
+
+julia&gt; DoubleFloats.:(⊕)(1.0, 2.0) == add2(1.0, 2.0)
+true
+
+julia&gt; Float32.(square.(Double32.([2, 3]))) == Float32[4, 9]
+true
+
+julia&gt; HILO(Double64(-Inf))
+(-Inf, 0.0)</code></pre><p>For the former <code>normalize(x, y)</code> helper, use <code>hypot(x, y)</code> and divide both arguments by the result. Choose how to handle a zero hypotenuse in your application. Use a two-word constructor to normalize a stored pair.</p><table><tr><th style="text-align: left">Former interface</th><th style="text-align: left">Replacement</th></tr><tr><td style="text-align: left"><code>nan(T)</code>, <code>inf(T)</code>, <code>posinf(T)</code>, <code>neginf(T)</code></td><td style="text-align: left"><code>T(NaN)</code>, <code>T(Inf)</code>, <code>T(Inf)</code>, <code>T(-Inf)</code></td></tr><tr><td style="text-align: left"><code>isposinf(x)</code>, <code>isneginf(x)</code></td><td style="text-align: left"><code>isinf(x) &amp;&amp; !signbit(x)</code>, <code>isinf(x) &amp;&amp; signbit(x)</code></td></tr><tr><td style="text-align: left"><code>showall(x)</code></td><td style="text-align: left"><code>print(x)</code></td></tr><tr><td style="text-align: left"><code>fmod(modf(x))</code></td><td style="text-align: left"><code>sum(modf(x))</code></td></tr><tr><td style="text-align: left"><code>tld(x, y)</code>, <code>sld(x, y)</code>, <code>spread(x)</code></td><td style="text-align: left"><code>trunc(x / y)</code>, <code>round(x / y, RoundFromZero)</code>, <code>round(x, RoundFromZero)</code></td></tr><tr><td style="text-align: left"><code>signs(x)</code></td><td style="text-align: left"><code>map(sign, HILO(x))</code></td></tr><tr><td style="text-align: left"><code>isnonzero(x)</code>, <code>isnonnegative(x)</code>, <code>isnonpositive(x)</code></td><td style="text-align: left"><code>!iszero(x)</code>, <code>!signbit(x)</code>, <code>signbit(x) || iszero(x)</code></td></tr><tr><td style="text-align: left"><code>isfractional(x)</code> for a finite pair</td><td style="text-align: left"><code>!isinteger(x)</code></td></tr><tr><td style="text-align: left"><code>isnormal(x)</code> for a pair of <code>F</code> words</td><td style="text-align: left"><code>isfinite(x) &amp;&amp; abs(x) &gt;= floatmin(F)</code></td></tr><tr><td style="text-align: left"><code>issquare(A)</code></td><td style="text-align: left"><code>size(A, 1) == size(A, 2)</code></td></tr><tr><td style="text-align: left"><code>matrixfunction(f, A)</code></td><td style="text-align: left">Call the supported matrix method directly, such as <code>exp(A)</code></td></tr><tr><td style="text-align: left"><code>loggamma</code> and <code>lgamma</code> exports</td><td style="text-align: left">Import the function you need from its defining package, such as <code>SpecialFunctions.loggamma</code></td></tr></table><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats
+
+julia&gt; x, y = Double64(3), Double64(4);
+
+julia&gt; h = hypot(x, y); hypot(x / h, y / h) ≈ one(h)
+true
+
+julia&gt; (sum(modf(Double64(-1.25))) == -1.25, round(x / y, RoundFromZero) == 1)
+(true, true)
+
+julia&gt; map(sign, HILO(Double64(1.0, -2.0^-60))) == (1.0, -1.0)
+true</code></pre><h2 id="Load-optional-integrations"><a class="docs-heading-anchor" href="#Load-optional-integrations">Load optional integrations</a><a id="Load-optional-integrations-1"></a><a class="docs-heading-anchor-permalink" href="#Load-optional-integrations" title="Permalink"></a></h2><p><strong>In 1.12</strong>, DoubleFloats loaded GenericLinearAlgebra, GenericSchur, and SpecialFunctions as dependencies.</p><p><strong>In 2.0</strong>, add and load <code>GenericLinearAlgebra</code> and <code>GenericSchur</code> for Schur-based matrix operations. Add and load SpecialFunctions 2 for its methods on pairs.</p><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats, LinearAlgebra, GenericLinearAlgebra, GenericSchur, SpecialFunctions
+
+julia&gt; A = Double64[2 0; 0 3];
+
+julia&gt; sort(Float64.(eigen(A).values)) ≈ [2.0, 3.0]
+true
+
+julia&gt; erf(zero(Double64)) == zero(Double64)
+true</code></pre><h2 id="Exchange-values-as-round-trip-text"><a class="docs-heading-anchor" href="#Exchange-values-as-round-trip-text">Exchange values as round-trip text</a><a id="Exchange-values-as-round-trip-text-1"></a><a class="docs-heading-anchor-permalink" href="#Exchange-values-as-round-trip-text" title="Permalink"></a></h2><p><strong>In 1.12</strong>, the default display could omit digits needed to recover the low word.</p><p><strong>In 2.0</strong>, use <code>string(x)</code> for decimal exchange and <code>repr(x)</code> for a Julia expression with the pair&#39;s string macro. Compact display shows up to six significant digits. Use <code>Printf</code> to specify the format and precision. Use <code>tryparse</code> to check input without catching an exception. Invalid text returns <code>nothing</code>. <a href="../stringshowparse/">Display and parse values</a></p><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats, Printf
+
+julia&gt; x = df64&quot;0.1&quot;;
+
+julia&gt; HILO(parse(Double64, string(x))) == HILO(x)
+true
+
+julia&gt; HILO(eval(Meta.parse(repr(x)))) == HILO(x)
+true
+
+julia&gt; @sprintf(&quot;%.3f&quot;, x)
+&quot;0.100&quot;
+
+julia&gt; tryparse(Double64, &quot;invalid&quot;) === nothing
+true</code></pre><h2 id="Choose-scalar-or-batch-evaluation"><a class="docs-heading-anchor" href="#Choose-scalar-or-batch-evaluation">Choose scalar or batch evaluation</a><a id="Choose-scalar-or-batch-evaluation-1"></a><a class="docs-heading-anchor-permalink" href="#Choose-scalar-or-batch-evaluation" title="Permalink"></a></h2><p>Ordinary broadcast uses scalar dispatch. Call <code>DoubleFloats.simdmap!</code> to use admitted batch kernels, or <code>DoubleFloats.simdmap</code> to allocate a destination. Check <code>DoubleFloats.route(f, inputs)</code> for a unary batch. Some declared batch routes have their own rounding and error guarantees.</p><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats
+
+julia&gt; xs = Double32[1, 4, 9];
+
+julia&gt; DoubleFloats.simdmap(sqrt, xs) == Double32[1, 2, 3]
+true</code></pre><h3 id="Update-stored-random-samples"><a class="docs-heading-anchor" href="#Update-stored-random-samples">Update stored random samples</a><a id="Update-stored-random-samples-1"></a><a class="docs-heading-anchor-permalink" href="#Update-stored-random-samples" title="Permalink"></a></h3><p>For random-number tests, reseed and update expected samples. Pair sampling now draws fixed-point values from integer bits. <code>Double16</code> normal sampling evaluates the polar calculation in <code>Double32</code>, which can change the generated samples for existing seeds. <a href="../random/">Random numbers</a></p><pre><code class="language-julia-repl hljs">julia&gt; using DoubleFloats, Random
+
+julia&gt; rng = MersenneTwister(17);
+
+julia&gt; x = rand(rng, Double64); 0 &lt;= x &lt; 1
+true</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../characteristics/">« Representation and precision</a><a class="docs-footer-nextpage" href="../userguide/">User Guide »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 9 December 2026 07:01">Wednesday 9 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
