@@ -77,6 +77,18 @@ end
 @inline routes(::typeof(sech), ::Type{Double64}) = _reciprocal_hyperbolic_routes(_sech_overflow, _sech_ordinary)
 @inline routes(::typeof(coth), ::Type{Double64}) = _reciprocal_hyperbolic_routes(_coth_overflow, _coth_ordinary)
 
+# (sinh(x), cosh(x)), each equal to the separate function. Where both
+# take the exponential-and-reciprocal route they share one exponential.
+@inline _sinhcosh(x::DoubleFloat) = sinh(x), cosh(x)
+@inline function _sinhcosh(x::Double64)
+    if 1.0 < abs(HI(x)) < 37.5
+        w = exp(abs(x))
+        wi = inv(w)
+        return copysign(mul_by_half(w - wi), x), mul_by_half(w + wi)
+    end
+    return sinh(x), cosh(x)
+end
+
 Base.sinh(x::Double64) = evaluate(routes(sinh, Double64), x)
 Base.cosh(x::Double64) = evaluate(routes(cosh, Double64), x)
 Base.tanh(x::Double64) = evaluate(routes(tanh, Double64), x)

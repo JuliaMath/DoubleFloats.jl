@@ -1,9 +1,9 @@
 @testset "Compatibility aliases" begin
     T = Double64
-    @test isequal(HILO(@test_deprecated nan(T)), (NaN, NaN))
-    @test HILO(@test_deprecated inf(T)) == (Inf, Inf)
-    @test HILO(@test_deprecated posinf(T)) == (Inf, Inf)
-    @test HILO(@test_deprecated neginf(T)) == (-Inf, -Inf)
+    @test isequal(HILO(@test_deprecated nan(T)), (NaN, 0.0))
+    @test HILO(@test_deprecated inf(T)) === (Inf, 0.0)
+    @test HILO(@test_deprecated posinf(T)) === (Inf, 0.0)
+    @test HILO(@test_deprecated neginf(T)) === (-Inf, 0.0)
     @test (@test_deprecated isposinf(T(Inf))) === true
     @test (@test_deprecated isneginf(T(-Inf))) === true
     @test (@test_deprecated DoubleFloats.normalize(T(3), T(4))) == DoubleFloats._unit_pair(T(3), T(4))

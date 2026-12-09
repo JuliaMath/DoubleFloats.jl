@@ -83,48 +83,60 @@ end
     @test ComplexDF64(exp(x)) == exp(ComplexDF64(x))
 end
 
-@testset "Complex f(Inf)" begin
-    @test isapprox(exp(ComplexDF64(Inf)), exp(ComplexF64(Inf)))
-    @test isapprox(exp(ComplexDF64(-Inf)), exp(ComplexF64(-Inf)))
-    @test isapprox(log(ComplexDF64(Inf)), log(ComplexF64(Inf)))
-    @test isapprox(log(ComplexDF64(-Inf)), log(ComplexF64(-Inf)))
+@testset "Complex special values agree with Base" begin
+    functions = (exp, log, sqrt, sin, cos, tan, csc, sec, cot, sinh, cosh, tanh, csch, sech, coth, asin,
+        acos, atan, acsc, asec, acot, asinh, acosh, atanh, acsch, asech, acoth)
+    class(x) = isnan(x) ? :nan : isinf(x) ? (x > 0 ? :pinf : :ninf) :
+               iszero(x) ? (signbit(x) ? :nzero : :pzero) : (x > 0 ? :pos : :neg)
+    values = (0.0, -0.0, 1.0, -1.0, Inf, -Inf, NaN, 0.3, -2.5, 300.0)
+    quarter = big(pi) / 4
+    for T in (Double64, Double32, Double16)
+        F = typeof(HI(one(T)))
+        wrong = String[]
+        for f in functions, a in values, b in values
+            f === sqrt && T !== Double64 && continue
+            special = !(isfinite(a) && isfinite(b))
+            special || (abs(a) <= 1 && abs(b) <= 1) || continue
+            # Base throws for an infinite circular part of tan, cot, tanh, coth.
+            want = try f(Complex{F}(F(a), F(b))) catch err; err end
+            got = try f(Complex{T}(T(F(a)), T(F(b)))) catch err; err end
+            if want isa Exception || got isa Exception
+                typeof(want) === typeof(got) || push!(wrong, "$f($a, $b)")
+                continue
+            end
+            ok = true
+            for (g, w) in ((real(got), real(want)), (imag(got), imag(want)))
+                ok &= class(HI(g)) === class(w) && iscanonical(g)
+                if special && isfinite(w) && !iszero(w)
+                    exact = isinteger(w) ? big(w) : round(big(w) / quarter) * quarter
+                    ok &= abs(BigFloat(g) - exact) <= eps(HI(g)) * eps(F)
+                end
+            end
+            ok || push!(wrong, "$f($a, $b)")
+        end
+        @test isempty(wrong)
+    end
+end
 
-    @test isapprox(sinh(ComplexDF64(Inf)), sinh(ComplexF64(Inf)))
-    @test isapprox(sinh(ComplexDF64(-Inf)), sinh(ComplexF64(-Inf)))
-    @test isapprox(cosh(ComplexDF64(Inf)), cosh(ComplexF64(Inf)))
-    @test isapprox(cosh(ComplexDF64(-Inf)), cosh(ComplexF64(-Inf)))
-    @test isapprox(tanh(ComplexDF64(Inf)), tanh(ComplexF64(Inf)))
-    @test isapprox(tanh(ComplexDF64(-Inf)), tanh(ComplexF64(-Inf)))
-    @test isapprox(csch(ComplexDF64(Inf)), csch(ComplexF64(Inf)))
-    @test isapprox(csch(ComplexDF64(-Inf)), csch(ComplexF64(-Inf)))
-    @test isapprox(sech(ComplexDF64(Inf)), sech(ComplexF64(Inf)))
-    @test isapprox(sech(ComplexDF64(-Inf)), sech(ComplexF64(-Inf)))
-    @test isapprox(coth(ComplexDF64(Inf)), coth(ComplexF64(Inf)))
-    @test isapprox(coth(ComplexDF64(-Inf)), coth(ComplexF64(-Inf)))
+@testset "Complex log across the exponent range" begin
+    setprecision(BigFloat, 400) do
+        for z in (1e200 * (1 + im), 1e-200 * (1 + im), 1e300 + 3e-300im, 5e-324 + 0im,
+            1e-170 - 1e-171im, 1e120 - 1e150im, 2.0 + 3im)
+            w = log(ComplexDF64(z))
+            exact = log(Complex{BigFloat}(z))
+            @test abs(Complex{BigFloat}(w) - exact) <= abs(exact) * eps(Double64(1))
+        end
+        w = log(Complex{Double32}(1.0f30, 1.0f-30))
+        @test abs(BigFloat(real(w)) - log(big(1.0f30))) <= 70 * eps(Double32(1))
+    end
+    @test isequal(log(ComplexDF64(0.0, 0.0)), Complex(Double64(-Inf), Double64(0.0)))
+end
 
-    @test isapprox(asin(ComplexDF64(Inf)), asin(ComplexF64(Inf)))
-    @test isapprox(asin(ComplexDF64(-Inf)), asin(ComplexF64(-Inf)))
-    @test isapprox(acos(ComplexDF64(Inf)), acos(ComplexF64(Inf)))
-    @test isapprox(acos(ComplexDF64(-Inf)), acos(ComplexF64(-Inf)))
-    @test isapprox(atan(ComplexDF64(Inf)), atan(ComplexF64(Inf)))
-    @test isapprox(atan(ComplexDF64(-Inf)), atan(ComplexF64(-Inf)))
-    @test isapprox(acsc(ComplexDF64(Inf)), acsc(ComplexF64(Inf)))
-    @test isapprox(acsc(ComplexDF64(-Inf)), acsc(ComplexF64(-Inf)))
-    @test isapprox(asec(ComplexDF64(Inf)), asec(ComplexF64(Inf)))
-    @test isapprox(asec(ComplexDF64(-Inf)), asec(ComplexF64(-Inf)))
-    @test isapprox(acot(ComplexDF64(Inf)), acot(ComplexF64(Inf)))
-    @test isapprox(acot(ComplexDF64(-Inf)), acot(ComplexF64(-Inf)))
-
-    @test isapprox(asinh(ComplexDF64(Inf)), asinh(ComplexF64(Inf)))
-    @test isapprox(asinh(ComplexDF64(-Inf)), asinh(ComplexF64(-Inf)))
-    @test isapprox(acosh(ComplexDF64(Inf)), acosh(ComplexF64(Inf)))
-    @test isapprox(acosh(ComplexDF64(-Inf)), acosh(ComplexF64(-Inf)))
-    @test isapprox(atanh(ComplexDF64(Inf)), atanh(ComplexF64(Inf)))
-    @test isapprox(atanh(ComplexDF64(-Inf)), atanh(ComplexF64(-Inf)))
-    @test isapprox(acsch(ComplexDF64(Inf)), acsch(ComplexF64(Inf)))
-    @test isapprox(acsch(ComplexDF64(-Inf)), acsch(ComplexF64(-Inf)))
-    # @test isapprox(asech(ComplexDF64(Inf)), asech(ComplexF64(Inf)))     needs fix in Julia v1
-    # @test isapprox(asech(ComplexDF64(-Inf)), asech(ComplexF64(-Inf))) 
-    @test isapprox(acoth(ComplexDF64(Inf)), acoth(ComplexF64(Inf)))
-    @test isapprox(acoth(ComplexDF64(-Inf)), acoth(ComplexF64(-Inf)))
+@testset "Complex atan on the unit circle" begin
+    for T in (Double64, Double32, Double16)
+        @test real(atan(Complex(T(1), T(-0.0)))) == DoubleFloats.pi1o4(T)
+        @test real(atan(Complex(T(-1), T(0.0)))) == -DoubleFloats.pi1o4(T)
+        w = atan(Complex(T(0), T(1)))
+        @test iszero(real(w)) && imag(w) == T(Inf)
+    end
 end
