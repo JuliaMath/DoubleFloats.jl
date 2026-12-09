@@ -7,6 +7,8 @@ using Base: IEEEFloat
 
 const TESTDIR = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(TESTDIR, "support", "splitmix.jl"))
+include(joinpath(TESTDIR, "support", "reference.jl"))
+include(joinpath(TESTDIR, "support", "canonical.jl"))
 cd(TESTDIR) do
     include(joinpath(TESTDIR, "conformance.jl"))
 end

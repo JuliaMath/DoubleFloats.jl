@@ -10,6 +10,7 @@ using Random
 
 include("support/constants.jl")
 include("support/reference.jl")
+include("support/canonical.jl")
 include("support/splitmix.jl")
 include("support/selftest.jl")
 

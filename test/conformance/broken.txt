@@ -1,0 +1,32 @@
+canonical/^2/Double32
+canonical/^2/Double64
+canonical/acos/Double16
+canonical/acos/Double32
+canonical/acos/Double64
+canonical/acot/Double16
+canonical/acot/Double32
+canonical/acoth/Double64
+canonical/acsc/Double16
+canonical/acsc/Double32
+canonical/acsc/Double64
+canonical/asec/Double16
+canonical/asec/Double32
+canonical/asech/Double64
+canonical/asin/Double16
+canonical/asin/Double32
+canonical/asin/Double64
+canonical/atan2/Double16
+canonical/atan2/Double32
+canonical/atan2/Double64
+canonical/exp10/Double32
+canonical/exp10/Double64
+canonical/exp2/Double32
+canonical/exp2/Double64
+canonical/exp/Double64
+canonical/from Float128/Double16
+canonical/from Float128/Double32
+canonical/from Float128/Double64
+canonical/log10/Double64
+canonical/log1p/Double64
+canonical/log2/Double64
+canonical/log/Double64
