@@ -41,6 +41,8 @@ literal `0.2`. Use the string literal above when you intend the decimal value.
   for a worked accuracy check with a higher-precision reference.
 - [Computing on devices](docs/src/device.md) for supported CUDA calls
   and two-word GPU arithmetic.
+- [What's new in DoubleFloats 2.0](WhatIsNew.md) for a short overview
+  of improvements since 1.12.
 - [Upgrading from DoubleFloats 1.12](docs/src/upgrade.md) for changes to
   the package API and optional dependencies.
 - [Accuracy measurements](docs/reports/accuracy_report.md)
