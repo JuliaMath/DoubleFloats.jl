@@ -389,8 +389,8 @@ end
 
 @inline function _exp2_clamped(x::Tuple{T,T}, x3::T, op::F, input::Tuple{T,T}) where {T,F}
     x[1] < _exp2_zero(T) && return (zero(T), zero(T))
-    x[1] > _exp2_max(T) && return (T(Inf), T(Inf))
-    isnan(x[1]) && return (T(NaN), T(NaN))
+    x[1] > _exp2_max(T) && return (T(Inf), zero(T))
+    isnan(x[1]) && return (T(NaN), zero(T))
     x[1] <= _exp2_min(T) && return _exp2_low(x, x3, op, input)
     return _exp2_ordinary(x, x3)
 end
@@ -606,6 +606,8 @@ end
 # only a subnormal *leading* limb, so a low limb that went subnormal first
 # reached _uldexp intact and its exponent field wrapped.)
 @inline _log_tiny(::Type{Float64}) = 0x1p-915
+# The Float32 kernel has no caller in the package; a unit test exercises it.
+@inline _log_tiny(::Type{Float32}) = Float32(0x1p-77)
 
 @inline function _unsafe_log2(x::Tuple{T,T}) where {T<:IEEEFloat}
     _zero = zero(T)
@@ -652,9 +654,9 @@ end
 end
 
 @inline function _log_special(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    y = ifelse(iszero(x[1]) & iszero(x[2]), (T(-Inf), T(-Inf)), y)
-    y = ifelse(isinf(x[1]) & !signbit(x[1]), (T(Inf), T(Inf)), y)
-    y = ifelse(isnan(x[1]), (T(NaN), T(NaN)), y)
+    y = ifelse(iszero(x[1]) & iszero(x[2]), (T(-Inf), zero(T)), y)
+    y = ifelse(isinf(x[1]) & !signbit(x[1]), (T(Inf), zero(T)), y)
+    y = ifelse(isnan(x[1]), (T(NaN), zero(T)), y)
     return y
 end
 
@@ -704,7 +706,36 @@ function Base.:(^)(r::DoubleFloat{T}, n::DoubleFloat{T}) where {T<:IEEEFloat}
     if isinteger(n) && abs(HI(n)) <= 0x1p20
         return r ^ unsafe_trunc(Int, HI(n))
     end
+    # A positive finite base with a finite exponent is the ordinary case.
+    (isfinite(HI(n)) & isfinite(HI(r)) & (HI(r) > 0)) || return _pow_special(r, n)
     return exp(n * log(r))
+end
+
+# Powers with a zero, negative, infinite, or NaN base, or an infinite or
+# NaN exponent, by the IEEE 754 table. Comparisons are on the pair, not
+# on its high word: `Double64(1.0, 1e-17)^Inf` is infinite. A negative
+# finite base with a finite exponent that is not an integer throws, as
+# in Base.
+@noinline function _pow_special(r::D, n::D) where {D<:DoubleFloat}
+    isone(r) && return one(D)
+    (isnan(r) | isnan(n)) && return D(NaN)
+    a = abs(r)
+    if isinf(n)
+        isone(a) && return one(D)
+        return (a > 1) == (n > 0) ? D(Inf) : zero(D)
+    end
+    # Here n is finite and nonzero, and r is zero, negative, or infinite.
+    whole = isinteger(n)
+    if (r < 0) & !whole
+        throw(DomainError(HI(r), "a negative base requires an integer exponent; try complex(x)^y"))
+    end
+    negative = signbit(r) & whole & !isinteger(mul_by_half(n))
+    magnitude = if iszero(a) | isinf(a)
+        iszero(a) == (n > 0) ? zero(D) : D(Inf)
+    else
+        exp(n * log(a))
+    end
+    return negative ? -magnitude : magnitude
 end
 
 function Base.expm1(x::Double64)

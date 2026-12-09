@@ -126,7 +126,7 @@ end
 # cos.  (Folding twice -- x-π then -π/2 -- would round the intermediate
 # to two words and destroy the small remainder.)
 @inline function sincos_kernel(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    !isfinite(x) && return _special_value(typeof(x), NaN), _special_value(typeof(x), NaN)
+    !isfinite(x) && return typeof(x)(NaN), typeof(x)(NaN)
     q = unsafe_trunc(Int, _trig_quadrant_value(HI(x)))   # round(x/(π/2))
     if q == 0
         return sincos_quadrant(x)
@@ -169,7 +169,7 @@ end
 # sin (wantsine) or cos of x for 0 <= x < 6.28125, as `sincos_kernel`
 # computes it but without the other function's circle reconstruction.
 @inline function _sincos_part(x::DoubleFloat{T}, v::Val{wantsine}) where {T<:IEEEFloat,wantsine}
-    !isfinite(x) && return _special_value(typeof(x), NaN)
+    !isfinite(x) && return typeof(x)(NaN)
     q = unsafe_trunc(Int, _trig_quadrant_value(HI(x)))
     if q == 0
         return _quadrant_part(x, v)

@@ -89,7 +89,7 @@ end
 @inline function _asech_reciprocal_offset(x)
     isnan(x) && return x
     (x < 0.0 || x > 1.0) && throw(DomainError(x, "asech(x) is defined only for 0 <= x <= 1"))
-    iszero(HI(x)) && return _special_value(typeof(x), Inf)
+    iszero(HI(x)) && return typeof(x)(Inf)
     # Form the difference before dividing to keep the offset near one.
     v = (1.0 - x) / x
     if HI(v) >= _archyperbolic_large_limit(x)

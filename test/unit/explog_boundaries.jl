@@ -172,3 +172,38 @@ end
         @test isequal(expm1(Double64(-0.0)), Double64(-0.0))
     end
 end
+
+@testset "real powers at special operands" begin
+    using TOML
+    table = TOML.parsefile(joinpath(@__DIR__, "..", "gpu32", "power_specials.toml"))
+    for T in (Double64, Double32, Double16)
+        for (base, cases) in table, (y, want) in cases
+            r, n, w = T(parse(Float64, base)), T(parse(Float64, y)), parse(Float64, want)
+            HI(n) == Float64(parse(Float64, y)) || continue   # exponent not exact at this width
+            # An overflow of a finite power is recorded for the Float32 range.
+            (isinf(w) && isfinite(r) && isfinite(n) && !iszero(r) && T !== Double32) && continue
+            got = try
+                r^n
+            catch err
+                err
+            end
+            if got isa DomainError
+                # The device table returns NaN, or a value, where Base throws.
+                @test r < 0 && isfinite(n) && !isinteger(n)
+            else
+                @test isequal(HILO(got), HILO(T(w)))
+            end
+        end
+        # Decided on the pair, not on its high word.
+        F = typeof(HI(one(T)))
+        above = T(one(F), eps(F) / 8)
+        below = T(one(F), -eps(F) / 8)
+        @test HILO(above^T(Inf)) === HILO(T(Inf))
+        @test HILO(above^T(-Inf)) === HILO(zero(T))
+        @test HILO(below^T(Inf)) === HILO(zero(T))
+        @test HILO(T(1)^T(Inf)) === HILO(one(T))
+        @test HILO(T(-1)^T(Inf)) === HILO(one(T))
+        @test HILO(T(1)^T(NaN)) === HILO(one(T))
+        @test_throws DomainError T(-2)^T(0.5)
+    end
+end

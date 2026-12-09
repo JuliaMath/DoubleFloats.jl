@@ -1,9 +1,9 @@
 # Compatibility aliases for the 2.x series.
 Base.@deprecate normalize(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} _unit_pair(x, y) false
-Base.@deprecate nan(T::Type{<:DoubleFloat}) _special_value(T, NaN)
-Base.@deprecate inf(T::Type{<:DoubleFloat}) _special_value(T, Inf)
-Base.@deprecate posinf(T::Type{<:DoubleFloat}) _special_value(T, Inf)
-Base.@deprecate neginf(T::Type{<:DoubleFloat}) _special_value(T, -Inf)
+Base.@deprecate nan(T::Type{<:DoubleFloat}) T(NaN)
+Base.@deprecate inf(T::Type{<:DoubleFloat}) T(Inf)
+Base.@deprecate posinf(T::Type{<:DoubleFloat}) T(Inf)
+Base.@deprecate neginf(T::Type{<:DoubleFloat}) T(-Inf)
 Base.@deprecate isposinf(x::DoubleFloat) (isinf(x) && !signbit(x))
 Base.@deprecate isneginf(x::DoubleFloat) (isinf(x) && signbit(x))
 Base.@deprecate showall(x::Union{DoubleFloat,Complex{<:DoubleFloat}}) print(x)

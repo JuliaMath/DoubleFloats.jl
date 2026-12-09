@@ -5,12 +5,15 @@
     iscanonical(x::DoubleFloat)
 
 Whether `x` is stored as the type documents: the low word of an infinity
-or a NaN is `+0`, and a finite value satisfies `hi == RN(hi + lo)`.
+or a NaN is `+0`, and the low word of a finite value is at most half a
+unit of its high word.
 """
 function iscanonical(x::DoubleFloat)
     hi, lo = HILO(x)
     isfinite(hi) || return iszero(lo) && !signbit(lo)
-    return isfinite(lo) && hi + lo == hi
+    # A low word of exactly half a unit is a tie in the sum, and is the
+    # stored form when the value itself lies just to one side of it.
+    return isfinite(lo) && (hi + lo == hi || abs(lo) <= eps(hi) / 2)
 end
 iscanonical(z::Complex{<:DoubleFloat}) = iscanonical(real(z)) && iscanonical(imag(z))
 iscanonical(t::Tuple) = all(iscanonical, t)

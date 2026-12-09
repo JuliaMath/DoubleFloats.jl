@@ -1,11 +1,6 @@
 Base.zero(::Type{DoubleFloat{T}}) where {T<:IEEEFloat} = unsafe_double(T, zero(T), zero(T))
 Base.one(::Type{DoubleFloat{T}}) where {T<:IEEEFloat} = unsafe_double(T, one(T), zero(T))
 
-@inline function _special_value(::Type{DoubleFloat{T}}, value) where {T<:IEEEFloat}
-    word = T(value)
-    return unsafe_double(T, word, word)
-end
-
 Base.typemax(::Type{DoubleFloat{T}}) where {T<:IEEEFloat} = DoubleFloat{T}(typemax(T))
 Base.typemin(::Type{DoubleFloat{T}}) where {T<:IEEEFloat} = DoubleFloat{T}(typemin(T))
 
