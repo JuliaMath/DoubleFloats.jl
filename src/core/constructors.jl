@@ -167,9 +167,16 @@ function DoubleFloat{F}(x::BigFloat) where {F<:IEEEFloat}
     return _nearest_pair(F, hi, lo)
 end
 
-# Use the bits when widening a subnormal Float32 word so DAZ hardware
-# cannot turn it into zero on the way to MPFR.
-@inline _mpfr_word(x::Union{Float16,Float64}) = Float64(x)
+# Widen subnormal words from their stored bits so flushing hardware
+# cannot turn them into zero on the way to MPFR.
+@inline _mpfr_word(x::Float64) = x
+@inline function _mpfr_word(x::Float16)
+    bits = reinterpret(UInt16, x)
+    mag = bits & 0x7fff
+    raw = Float64(mag & 0x03ff) * 0x1p-24
+    signed = reinterpret(Float64, reinterpret(UInt64, raw) | (UInt64(bits & 0x8000) << 48))
+    return ifelse(mag < 0x0400, signed, Float64(x))
+end
 @inline function _mpfr_word(x::Float32)
     bits = reinterpret(UInt32, x)
     mag = bits & 0x7fffffff

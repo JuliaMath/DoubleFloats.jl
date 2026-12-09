@@ -392,9 +392,11 @@ end
     safe(x, y) = DF._dr_flush_safe(x) & DF._dr_flush_safe(y)
     @test mismatches(Returns(true)) == 0
     @test count(i -> safe(gx[i], gy[i]), eachindex(gx)) > length(gx) ÷ 2
+    subnormal_tail = GPUDouble32(1f0, nextfloat(0f0))
     bad = 0
     set_zero_subnormals(true)
     try
+        @test !DF._dr_flush_safe(subnormal_tail)
         bad = mismatches(safe)
     finally
         set_zero_subnormals(false)

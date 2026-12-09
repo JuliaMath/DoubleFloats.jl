@@ -9,6 +9,7 @@
 @inline Base.Float16(x::DoubleFloat{F}) where {F<:IEEEFloat} = _machine(Float16, x)
 
 @inline _widen_word(::Type{G}, x) where {G} = G(x)
+@inline _widen_word(::Type{G}, x::Float16) where {G<:Union{Float32,Float64}} = G(_mpfr_word(x))
 @inline _widen_word(::Type{Float64}, x::Float32) = _mpfr_word(x)
 
 @inline _machine(::Type{F}, x::DoubleFloat{F}) where {F<:IEEEFloat} = HI(x)

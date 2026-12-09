@@ -167,7 +167,10 @@ end
         if Base.set_zero_subnormals(true)
             @test map(BigFloat, pairs) == references
             @test map(x -> BigFloat(x; precision = 1200), pairs) == references
-            if F === Float32
+            if F === Float16
+                @test Float32(pairs[1]) === Float32(0x1p-24)
+                @test Float64(pairs[3]) === 1.0 + 0x1p-24
+            elseif F === Float32
                 @test Float64(pairs[1]) === 0x1p-149
                 @test map(x -> BigFloat(Double64(x)), pairs) == references
             end

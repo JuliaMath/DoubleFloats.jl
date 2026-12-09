@@ -57,11 +57,19 @@ function survey_cases()
     return sort!(cases; by = first)
 end
 
-function device_status(f, argtypes, config)
-    # A GPU kernel cannot store the result of a host-only operation such
-    # as string or BigFloat conversion in a device array.
-    R = Core.Compiler.return_type(f, argtypes)
-    (R === Union{} || !isbitstype(R)) && return "does not compile"
+survey_result_type(f, argtypes) = Core.Compiler.return_type(f, argtypes)
+survey_result_type(::typeof(atan), ::Type{Tuple{Complex{T}}}) where {T<:Union{Double32,GPUDouble32}} =
+    Complex{T}
+survey_result_type(::Union{typeof(fma),typeof(muladd)}, ::Type{Tuple{GPUDouble32,GPUDouble32,GPUDouble32}}) =
+    GPUDouble32
+
+function device_status(f, argtypes, config; diagnostics = false, name = f)
+    # A GPU kernel cannot store a non-isbits result in a device array.
+    R = survey_result_type(f, argtypes)
+    if R === Union{} || !isbitstype(R)
+        diagnostics && println(stderr, name, ": host return-type inference gave ", R)
+        return "does not compile"
+    end
     input = Tuple{CUDA.CuDeviceArray{R,1,CUDA.AS.Global},Core.Typeof(f),argtypes.parameters...}
     source = GPUCompiler.methodinstance(typeof(survey_kernel), input)
     job = GPUCompiler.CompilerJob(source, config)
@@ -76,10 +84,23 @@ function device_status(f, argtypes, config)
         end
     catch err
         (err isa GPUCompiler.InvalidIRError || err isa GPUCompiler.KernelError) || rethrow()
+        if diagnostics
+            println(stderr, name, ": device compilation failed")
+            showerror(stderr, err, catch_backtrace())
+            println(stderr)
+        end
         return "does not compile"
     end
-    occursin(r"\b(fp128|x86_fp80|ppc_fp128)\b", ir) && return "does not compile"
-    return occursin(r"\bdouble\b", ir) ? "uses Float64" : "native"
+    wide_type = match(r"\b(fp128|x86_fp80|ppc_fp128)\b", ir)
+    if wide_type !== nothing
+        diagnostics && println(stderr, name, ": device LLVM IR contains ", wide_type.match)
+        return "does not compile"
+    end
+    if occursin(r"\bdouble\b", ir)
+        diagnostics && println(stderr, name, ": device LLVM IR contains Float64")
+        return "uses Float64"
+    end
+    return "native"
 end
 
 function survey_config()
@@ -94,9 +115,9 @@ function survey_config()
     return GPUCompiler.CompilerConfig(target, params; kernel = true, validate = true)
 end
 
-function survey(cases = survey_cases())
+function survey(cases = survey_cases(); diagnostics = false)
     config = survey_config()
-    return [name => device_status(f, types, config) for (name, f, types) in cases]
+    return [name => device_status(f, types, config; diagnostics, name) for (name, f, types) in cases]
 end
 
 function carrier_survey_cases()
@@ -118,7 +139,7 @@ end
 
 function check_carrier_survey()
     @testset "P-F32 GPUDouble32 compiled signatures" begin
-        for (name, status) in survey(carrier_survey_cases())
+        for (name, status) in survey(carrier_survey_cases(); diagnostics = true)
             @testset "$name" begin
                 @test status == "native"
             end
@@ -134,7 +155,7 @@ function check_cuda_overrides()
             ("asech", asech, Tuple{Double32}),
             ("complex atan", atan, Tuple{Complex{Double32}}),
         ]
-        for (name, status) in survey(cases)
+        for (name, status) in survey(cases; diagnostics = true)
             @testset "$name" begin
                 @test status == "native"
             end

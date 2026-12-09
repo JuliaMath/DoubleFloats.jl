@@ -714,8 +714,12 @@ end
 # they are stored.
 @inline function _dr_flush_safe(x::GPUDouble32)
     h, l = HILO(x)
-    last = ifelse(iszero(_magbits(l)), h, l)
-    return _magbits(last) >= reinterpret(UInt32, ldexp(floatmin(Float32), precision(Float32) - 1))
+    hb = reinterpret(UInt32, h) & 0x7fffffff
+    lb = reinterpret(UInt32, l) & 0x7fffffff
+    cutoff = reinterpret(UInt32, ldexp(floatmin(Float32), precision(Float32) - 1))
+    # Unsigned subtraction includes zero by wrapping it above the cutoff.
+    # Keep the zero test in integer arithmetic even when inputs flush.
+    return (hb >= cutoff) & (lb - UInt32(1) >= cutoff - UInt32(1))
 end
 
 @noinline function _quotrem(x::GPUDouble32, y::GPUDouble32, mode::_DivremModes)
