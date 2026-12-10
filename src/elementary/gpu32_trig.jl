@@ -184,8 +184,49 @@ end
     return pack(GPUDouble32, s), pack(GPUDouble32, c)
 end
 
-@inline _gpu32_sin(x) = first(_gpu32_sincos(x))
-@inline _gpu32_cos(x) = last(_gpu32_sincos(x))
+# The sine series has one coefficient fewer than the cosine series. A zero
+# in the last place leaves its Horner sum unchanged.
+const _GPU32_SIN_PADDED = (_GPU32_SIN_COEFFS..., (0f0, 0f0))
+
+# The sine of an argument in quadrant q: the sine series of the reduced
+# argument in an even quadrant, the cosine series in an odd one, negated in
+# the upper two. One series is evaluated, its coefficients selected by the
+# parity, where `sincos` evaluates both. The cosine is the sine one
+# quadrant on.
+@inline function _gpu32_reduced_sin(q, r, e)
+    odd = isodd(q)
+    v = if e < -25
+        s = _gpu32_scale_trig(r, e)
+        ifelse(odd, 1f0, s[1]), ifelse(odd, 0f0, s[2])
+    else
+        t = _exp2_scale(r, e)
+        z = square_core(t)
+        coefficients = map(_GPU32_SIN_PADDED, _GPU32_COS_COEFFS) do a, b
+            ifelse(odd, b[1], a[1]), ifelse(odd, b[2], a[2])
+        end
+        p = _gpu32_series(z, coefficients)
+        m = mul_pair_core(t, p)
+        ifelse(odd, p[1], m[1]), ifelse(odd, p[2], m[2])
+    end
+    negative = (q & Int32(2)) != 0
+    return ifelse(negative, -v[1], v[1]), ifelse(negative, -v[2], v[2])
+end
+
+@inline function _gpu32_sin(x)
+    h, l = words(x)
+    !isfinite(h) && return pack(GPUDouble32, (NaN32, 0f0))
+    abs(h) <= Float32(0x1p-24) && return pack(GPUDouble32, (h, l))
+    q, r, e = _gpu32_reduce(h, l)
+    return pack(GPUDouble32, _gpu32_reduced_sin(q, r, e))
+end
+
+@inline function _gpu32_cos(x)
+    h, l = words(x)
+    !isfinite(h) && return pack(GPUDouble32, (NaN32, 0f0))
+    abs(h) <= Float32(0x1p-24) && return pack(GPUDouble32, (1f0, 0f0))
+    q, r, e = _gpu32_reduce(h, l)
+    return pack(GPUDouble32, _gpu32_reduced_sin((q + Int32(1)) & Int32(3), r, e))
+end
 @inline _gpu32_tan(x) = pack(GPUDouble32, _gpu32_tan_words(words(x)...))
 
 for (name, kernel) in ((:sin, _gpu32_sin), (:cos, _gpu32_cos), (:sincos, _gpu32_sincos), (:tan, _gpu32_tan))
