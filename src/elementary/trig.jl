@@ -300,7 +300,7 @@ end
 @inline function _host_elementary_route(name, admits, kernel, valid, measured;
         precondition = "Normalized finite argument")
     return Route(name, admits, kernel, valid, measured, sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-        precondition, "planning/checkpoint.md")
+        precondition, "docs/reports/routes.md")
 end
 
 @inline function _sincos_routes(taylor, circular, wide)

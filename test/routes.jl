@@ -572,3 +572,17 @@ end
 end
 
 end # module
+
+@testset "route sources are published reports" begin
+    root = pkgdir(DoubleFloats)
+    sources = Set{String}()
+    for (dir, _, files) in walkdir(joinpath(root, "src")), file in files
+        endswith(file, ".jl") || continue
+        for m in eachmatch(r"\"((?:docs|planning|test)/[^\"]+\.(?:md|txt|toml))\"", read(joinpath(dir, file), String))
+            push!(sources, m.captures[1])
+        end
+    end
+    @test !isempty(sources)
+    @test all(s -> startswith(s, "docs/") && isfile(joinpath(root, s)), sources)
+    @test DoubleFloats.route(sin, Double64(0.5)).source == "docs/reports/routes.md"
+end
