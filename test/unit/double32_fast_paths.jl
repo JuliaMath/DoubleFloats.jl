@@ -102,11 +102,11 @@ end
         for (name, bands) in DF._DOUBLE32_FLOAT64_RANGES, (a, b, both) in bands
             f = getfield(Base, name)
             admitted(h, l = 0.0f0) = DF._double32_exact(f, h, l) !== nothing
+            inband(h) = any(t -> t[3] ? t[1] <= abs(h) <= t[2] : t[1] <= h <= t[2], bands)
+            for k in (a, b), s in (both ? (-1, 1) : (1,)), h in (prevfloat(s * k), s * k, nextfloat(s * k))
+                @test admitted(h) == inband(h)
+            end
             @test admitted(a) && admitted(b)
-            @test both ? (admitted(-a) && admitted(-b)) : true
-            @test !admitted(nextfloat(b)) || any(t -> t[1] <= nextfloat(b) <= t[2], bands)
-            both || @test !admitted(prevfloat(a)) || any(t -> t[1] <= prevfloat(a) <= t[2], bands)
-            both && @test !admitted(prevfloat(a)) || a == nextfloat(0.0f0)
             x = map(1:192) do i
                 h = a + (b - a) * rand(rng, Float32)
                 isodd(i) && a > 0 && (h = Float32(exp2(log2(a) + (log2(b) - log2(a)) * rand(rng))))

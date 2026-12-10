@@ -15,11 +15,12 @@ const _DOUBLE32_TINY = Float32(0x1p-40)
 const _DOUBLE32_FLOAT64_RANGES = (
     (:exp, ((-64.0f0, 80.0f0, false),)),
     (:exp2, ((-96.0f0, 112.0f0, false),)),
-    (:expm1, ((_DOUBLE32_TINY, 0.5f0, true),)),
-    (:log, ((0.125f0, 0.875f0, false), (1.125f0, 8.0f0, false))),
-    (:log2, ((0.125f0, 0.875f0, false), (1.125f0, 8.0f0, false))),
-    (:log10, ((0.0625f0, 32.0f0, false),)),
-    (:log1p, ((_DOUBLE32_TINY, 0.0625f0, true),)),
+    (:exp10, ((-5.0f0, 5.0f0, false),)),
+    (:expm1, ((_DOUBLE32_TINY, 20.0f0, true),)),
+    (:log, ((0.125f0, 0.875f0, false), (1.125f0, 1.0f6, false))),
+    (:log2, ((0.125f0, 0.875f0, false), (1.125f0, 1.0f6, false))),
+    (:log10, ((0.0625f0, 1.0f6, false),)),
+    (:log1p, ((_DOUBLE32_TINY, 0.0625f0, true), (0.0625f0, 50.0f0, false), (-0.5f0, -0.0625f0, false))),
     (:sin, ((Float32(0x1p-10), 4.0f0, true),)),
     (:cos, ((Float32(0x1p-10), 4.0f0, true),)),
     (:tan, ((_DOUBLE32_TINY, 4.0f0, true),)),
@@ -228,6 +229,11 @@ const _DOUBLE32_AHEAD = (
     (:atanh, :(_atanh32_routes())),
     (:sinpi, :(_trigpi_routes(_sinpi_reduced))),
     (:cospi, :(_trigpi_routes(_cospi_reduced))),
+    (:exp10, :(_exp10_32_routes())),
+)
+
+@inline _exp10_32_routes() = (
+    _host_elementary_route("Float32 exponential kernel", Returns(true), _exp10_host, (-Inf, Inf), (-64.0, 64.0)),
 )
 
 for (name, rest) in _DOUBLE32_AHEAD

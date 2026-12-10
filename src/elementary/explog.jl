@@ -487,7 +487,9 @@ function Base.exp(x::Double64)
     return unsafe_double(Float64, p[1], p[2])
 end
 
-function Base.exp10(x::DoubleFloat{T}) where {T<:_DF64or32}
+Base.exp10(x::Double64) = _exp10_host(x)
+
+function _exp10_host(x::DoubleFloat{T}) where {T<:_DF64or32}
     iszero(x) && return one(DoubleFloat{T})
     input = HILO(x)
     y1, y2, y3 = _mf_mul3(input, _log2_10_3(T))
