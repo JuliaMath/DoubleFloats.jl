@@ -2,7 +2,10 @@
 
 # Double32 functions with a Float64 route for an exactly converted argument
 # (double32.jl). `exp` and `exp2` have one too, with their own fallbacks.
-const _DOUBLE32_WIDENED = (:expm1, :log, :log2, :log10, :log1p, :sin, :cos, :atan, :tan, :sinh, :cosh, :tanh)
+const _DOUBLE32_WIDENED = (
+    :expm1, :log, :log2, :log10, :log1p, :sin, :cos, :atan, :tan, :sinh, :cosh, :tanh,
+    :cot, :csc, :sec,
+)
 
 struct _WidenedScalar{F}
     operation::F
