@@ -95,15 +95,13 @@ function Base.significand(x::DoubleFloat{T}) where {T<:IEEEFloat}
     return ldexp(x, -exponent(x))
 end
 
-ulp(x::T) where {T<:IEEEFloat} = significand(x) !== -one(T) ? eps(x) : eps(x)/2
-
-posulp(x::T) where {T<:IEEEFloat} = significand(x) !== -one(T) ? eps(x) : eps(x)/2
-
-ulp(::Type{T}) where {T<:IEEEFloat} = ulp(one(T))
-posulp(::Type{T}) where {T<:IEEEFloat} = ulp(one(T))
+# The unit of a word depends on its magnitude alone, so that stepping is
+# symmetric: nextfloat(-x) is -prevfloat(x), and eps(-x) is eps(x).
+ulp(x::T) where {T<:IEEEFloat} = eps(x)
+ulp(::Type{T}) where {T<:IEEEFloat} = eps(T)
 
 function Base.eps(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    return LO(x) !== zero(T) ? eps(LO(x)) : eps(posulp(HI(x)))
+    return LO(x) !== zero(T) ? eps(LO(x)) : eps(eps(HI(x)))
 end
 
 """
@@ -118,10 +116,10 @@ true
 ```
 """
 function ulp(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    return LO(x) !== zero(T) ? posulp(LO(x)) : posulp(posulp(HI(x)))
+    return LO(x) !== zero(T) ? eps(LO(x)) : eps(eps(HI(x)))
 end
 
-Base.eps(::Type{D}) where {T<:AbstractFloat,D<:DoubleFloat{T}} = D(eps(posulp(one(T))))
+Base.eps(::Type{D}) where {T<:AbstractFloat,D<:DoubleFloat{T}} = D(eps(eps(T)))
 ulp(::Type{D}) where {T<:AbstractFloat,D<:DoubleFloat{T}} = D(ulp(one(D)))
 
 @inline function _step_pair(hi::T, lo::T) where {T<:IEEEFloat}
