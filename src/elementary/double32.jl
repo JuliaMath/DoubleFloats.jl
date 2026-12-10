@@ -26,6 +26,9 @@ const _DOUBLE32_FLOAT64_RANGES = (
     (:cot, ((Float32(0x1p-10), 4.0f0, true),)),
     (:csc, ((Float32(0x1p-10), 4.0f0, true),)),
     (:sec, ((-4.0f0, 4.0f0, false),)),
+    # sinpi is zero at an integer, and negative zero at a negative one.
+    (:sinpi, ((_DOUBLE32_TINY, 0.999f0, true), (1.001f0, 1.999f0, true), (2.001f0, 2.999f0, true))),
+    (:cospi, ((-3.0f0, 3.0f0, false),)),
     (:atan, ((_DOUBLE32_TINY, 1000.0f0, true),)),
     (:asin, ((_DOUBLE32_TINY, 0.999f0, true),)),
     (:acos, ((-0.999f0, 0.999f0, false),)),
@@ -223,6 +226,8 @@ const _DOUBLE32_AHEAD = (
     (:acsc, :(_arc_routes(acsc, Double32))),
     (:acot, :(_arc_routes(acot, Double32))),
     (:atanh, :(_atanh32_routes())),
+    (:sinpi, :(_trigpi_routes(_sinpi_reduced))),
+    (:cospi, :(_trigpi_routes(_cospi_reduced))),
 )
 
 for (name, rest) in _DOUBLE32_AHEAD
