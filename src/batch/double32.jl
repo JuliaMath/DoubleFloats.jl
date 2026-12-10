@@ -11,9 +11,24 @@ end
 
 const _Double32BatchOps = Union{typeof(tan),typeof(tanh),typeof(sinh),typeof(atan),typeof(log2),typeof(log1p)}
 
+# The high words on which each word kernel was derived. These are not the
+# ranges of the scalar Float64 route (elementary/double32.jl), which are
+# wider: outside its own range a block is evaluated by the scalar method.
+@inline _double32_batch_range(::typeof(tan), h) = _DOUBLE32_TINY <= abs(h) <= 0.5f0
+@inline _double32_batch_range(::Union{typeof(tanh),typeof(sinh),typeof(atan)}, h) = _DOUBLE32_TINY <= abs(h) <= 1.0f0
+@inline _double32_batch_range(::typeof(log2), h) = (0.125f0 <= h <= 0.875f0) | (1.125f0 <= h <= 8.0f0)
+@inline _double32_batch_range(::typeof(log1p), h) = _DOUBLE32_TINY <= abs(h) <= 0.0625f0
+
+_double32_batch_band(::typeof(tan)) = (-0.5, 0.5)
+_double32_batch_band(::Union{typeof(tanh),typeof(sinh),typeof(atan)}) = (-1.0, 1.0)
+_double32_batch_band(::typeof(log2)) = (0.125, 8.0)
+_double32_batch_band(::typeof(log1p)) = (-0.0625, 0.0625)
+
+@inline _double32_batch_admits(f, x) = _double32_batch_range(f, HI(x)) && _double32_low_bounded(HILO(x)...)
+
 @inline routes(f::_Double32BatchOps, ::Type{Double32}, ::Batch) = (
-    Route("bounded Float32 word kernel", x -> _double32_bounded(f, HILO(x)...), _Double32Batch(f),
-        (-8.0, 8.0), (-8.0, 8.0), sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
+    Route("bounded Float32 word kernel", x -> _double32_batch_admits(f, x), _Double32Batch(f),
+        _double32_batch_band(f), _double32_batch_band(f), sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
         "Normalized finite argument", "docs/reports/routes.md"),
 )
 

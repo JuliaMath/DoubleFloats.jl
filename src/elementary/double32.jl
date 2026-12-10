@@ -1,19 +1,53 @@
-# Bound the head and its correction before narrowing the result. The
-# exponential bounds also keep the result away from the Float32 limits.
-@inline _double32_range(::typeof(exp), h) = -64.0f0 <= h <= 80.0f0
-@inline _double32_range(::typeof(exp2), h) = -96.0f0 <= h <= 112.0f0
-@inline _double32_range(::Union{typeof(log),typeof(log2)}, h) = (0.125f0 <= h <= 0.875f0) | (1.125f0 <= h <= 8.0f0)
-@inline _double32_range(::Union{typeof(tan),typeof(expm1)}, h) = Float32(0x1p-40) <= abs(h) <= 0.5f0
-@inline _double32_range(::typeof(log1p), h) = Float32(0x1p-40) <= abs(h) <= 0.0625f0
-@inline _double32_range(::Union{typeof(atan),typeof(sinh),typeof(cosh),typeof(tanh)}, h) =
-    Float32(0x1p-40) <= abs(h) <= 1.0f0
-@inline _double32_range(::Union{typeof(sin),typeof(cos)}, h) = Float32(0x1p-10) <= abs(h) <= 4.0f0
-@inline _double32_range(::typeof(log10), h) = 0.0625f0 <= h <= 32.0f0
+# --- Double32 through Float64 --------------------------------------------------
+#
+# A Double32 whose words add exactly in a Float64 is evaluated by the
+# Float64 function and the result split into two words. The argument is
+# exact, so the conditioning of the function does not matter; the result
+# carries the Float64 rounding, 1/128 of a unit of the pair.
+#
+# One row per range of the high word: (low, high, either sign). A range
+# leaves out every argument whose result can be a negative zero, infinite,
+# NaN, or beyond floatmax(Float32); the exponential bounds keep the result
+# inside the Float32 limits. Each row is qualified by
+# test/tools/qualify32.jl, which reads this table, and the evidence is
+# docs/reports/double32-float64.md.
+const _DOUBLE32_TINY = Float32(0x1p-40)
+const _DOUBLE32_FLOAT64_RANGES = (
+    (:exp, ((-64.0f0, 80.0f0, false),)),
+    (:exp2, ((-96.0f0, 112.0f0, false),)),
+    (:expm1, ((_DOUBLE32_TINY, 0.5f0, true),)),
+    (:log, ((0.125f0, 0.875f0, false), (1.125f0, 8.0f0, false))),
+    (:log2, ((0.125f0, 0.875f0, false), (1.125f0, 8.0f0, false))),
+    (:log10, ((0.0625f0, 32.0f0, false),)),
+    (:log1p, ((_DOUBLE32_TINY, 0.0625f0, true),)),
+    (:sin, ((Float32(0x1p-10), 4.0f0, true),)),
+    (:cos, ((Float32(0x1p-10), 4.0f0, true),)),
+    (:tan, ((_DOUBLE32_TINY, 0.5f0, true),)),
+    (:atan, ((_DOUBLE32_TINY, 1.0f0, true),)),
+    (:sinh, ((_DOUBLE32_TINY, 1.0f0, true),)),
+    (:cosh, ((_DOUBLE32_TINY, 1.0f0, true),)),
+    (:tanh, ((_DOUBLE32_TINY, 1.0f0, true),)),
+)
+const _DOUBLE32_QUALIFIED = 200_000    # arguments measured for each range
 
-@inline function _double32_bounded(f, h, l)
-    binade = reinterpret(Float32, reinterpret(UInt32, h) & 0x7f800000)
-    return _double32_range(f, h) && abs(l) <= Float32(0x1p-24) * binade
+for (name, bands) in _DOUBLE32_FLOAT64_RANGES
+    inside = map(((a, b, both),) -> both ? :(($a <= abs(h)) & (abs(h) <= $b)) : :(($a <= h) & (h <= $b)), bands)
+    low, high = minimum(first, bands), maximum(t -> t[2], bands)
+    any(last, bands) && (low = -high)
+    @eval begin
+        @inline _double32_range(::typeof($name), h) = $(reduce((p, q) -> :($p | $q), inside))
+        _double32_measured(::typeof($name)) = ($(Float64(low)), $(Float64(high)))
+        _double32_samples(::typeof($name)) = $(length(bands) * _DOUBLE32_QUALIFIED)
+    end
 end
+
+# The low word of a normalized pair: at most half a unit of the high word.
+@inline function _double32_low_bounded(h, l)
+    binade = reinterpret(Float32, reinterpret(UInt32, h) & 0x7f800000)
+    return abs(l) <= Float32(0x1p-24) * binade
+end
+
+@inline _double32_bounded(f, h, l) = _double32_range(f, h) && _double32_low_bounded(h, l)
 
 @inline function _double32_exact(f, h, l)
     _double32_bounded(f, h, l) || return nothing
@@ -111,10 +145,15 @@ end
 @inline _double32_fallback_cold(f::F, x) where {F} = _double32_fallback(f, x)
 @noinline _double32_fallback_cold(f::Union{typeof(log),typeof(log2)}, x) = _double32_fallback(f, x)
 
+# The record of the Float64 route: its range, and the qualification of it.
+@inline _double32_float64_route(f) =
+    Route("exact input in Float64", x -> _double32_exact(f, HILO(x)...) !== nothing, _Double32Scalar(f),
+        _double32_measured(f), _double32_measured(f), sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
+        "Normalized finite argument", "docs/reports/double32-float64.md"; samples = _double32_samples(f))
+
 @inline function _double32_scalar_routes(f, fallback, fallback_name = "Double64 evaluation and narrowing")
     return (
-        _host_elementary_route("exact input in Float64", x -> _double32_exact(f, HILO(x)...) !== nothing,
-            _Double32Scalar(f), (-Inf, Inf), (-64.0, 64.0)),
+        _double32_float64_route(f),
         _host_elementary_route(fallback_name, Returns(true), fallback,
             (-Inf, Inf), (-64.0, 64.0)),
     )

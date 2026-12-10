@@ -139,25 +139,11 @@ function qualify(io, f, lo, hi, both, n)
     return worst[2], isempty(found)
 end
 
-# The ranges of `_double32_range` in src/elementary/double32.jl, as
-# (function, low, high, either sign). `--report` qualifies each one.
-const TINY = 0x1p-40
-const ADOPTED = (
-    (exp, -64.0, 80.0, false), (exp2, -96.0, 112.0, false), (exp10, -5.0, 5.0, false),
-    (expm1, TINY, 20.0, true),
-    (log, 0.125, 0.875, false), (log, 1.125, 1.0e6, false),
-    (log2, 0.125, 0.875, false), (log2, 1.125, 1.0e6, false),
-    (log10, 0.0625, 1.0e6, false),
-    (log1p, TINY, 0.0625, true), (log1p, 0.0625, 50.0, false), (log1p, -0.5, -0.0625, false),
-    (sin, 0x1p-10, 4.0, true), (cos, 0x1p-10, 4.0, true), (tan, TINY, 4.0, true),
-    (cot, 0x1p-10, 4.0, true), (csc, 0x1p-10, 4.0, true), (sec, -4.0, 4.0, false),
-    (sinpi, TINY, 0.999, true), (sinpi, 1.001, 1.999, true), (sinpi, 2.001, 2.999, true),
-    (cospi, -3.0, 3.0, false),
-    (asin, TINY, 0.999, true), (acos, -0.999, 0.999, false), (atan, TINY, 1000.0, true),
-    (acot, TINY, 20.0, true), (acsc, 1.01, 20.0, true),
-    (sinh, TINY, 20.0, true), (cosh, TINY, 20.0, true), (tanh, TINY, 12.0, true),
-    (coth, 0x1p-10, 12.0, true), (csch, 0x1p-10, 20.0, true), (sech, -20.0, 20.0, false),
-    (asinh, TINY, 1000.0, true), (acosh, 1.01, 1000.0, false), (atanh, TINY, 0.999, true),
+# `--report` qualifies each range of the table the package's Float64 route
+# is generated from.
+const ADOPTED = Tuple(
+    (getfield(Base, name), Float64(lo), Float64(hi), both) for
+    (name, bands) in DoubleFloats._DOUBLE32_FLOAT64_RANGES for (lo, hi, both) in bands
 )
 
 function report(io, n)
