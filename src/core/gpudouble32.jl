@@ -49,6 +49,16 @@ Base.convert(::Type{BigFloat}, x::GPUDouble32) = BigFloat(x)
 
 Base.promote_rule(::Type{GPUDouble32}, ::Type{I}) where {I<:Union{Float32,Bool,Base.BitInteger}} = GPUDouble32
 
+# A `Float64` operand has no promotion: the result would need `Float64`
+# arithmetic, which a device kernel may not use, and rounding the operand
+# to `Float32` silently would lose half of its digits.
+@noinline _gpu_float64_operand() = throw(ArgumentError(
+    "GPUDouble32 does not combine with Float64. Write the operand as a Float32 (0.5f0), " *
+    "as a pair (gpu32\"0.1\"), or convert it with GPUDouble32(Double32(x)) on the host.",
+))
+Base.promote(::GPUDouble32, ::Float64) = _gpu_float64_operand()
+Base.promote(::Float64, ::GPUDouble32) = _gpu_float64_operand()
+
 @generated function GPUDouble32(::I) where {I<:Irrational}
     return GPUDouble32(Double32(I()))
 end

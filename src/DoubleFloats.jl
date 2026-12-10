@@ -55,6 +55,8 @@ export DoubleFloat,
 @static if VERSION >= v"1.11.0-DEV.0"
     @eval $(Expr(
         :public,
+        :Guarantee,
+        :Route,
         :devicecheck,
         :floatmin_full,
         :guarantee,

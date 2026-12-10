@@ -117,6 +117,30 @@ end
     @test Double64(Int32(1)) === Double64(1.0)
     @test Double32(Int32(1)) === Double32(1.0)
     @test Double16(Int32(1)) === Double16(1.0)
+end
+
+@testset "GPUDouble32 host rules (ruling D3)" begin
+    x = GPUDouble32(1.5f0)
+    # convert is exact or throws, as for Double32; the constructor and the
+    # rounding functions saturate and never throw.
+    @test convert(Int, GPUDouble32(2f0)) === 2
+    @test convert(Int32, GPUDouble32(-7)) === Int32(-7)
+    @test convert(Int64, GPUDouble32(Int64(2)^40 + 1)) === Int64(2)^40 + 1
+    @test_throws InexactError convert(Int, x)
+    @test_throws InexactError convert(Int8, GPUDouble32(300f0))
+    @test_throws InexactError convert(UInt8, GPUDouble32(-1f0))
+    @test_throws InexactError convert(Int, GPUDouble32(Inf32))
+    @test_throws InexactError convert(Int, GPUDouble32(NaN32))
+    @test_throws InexactError (v = Int[0]; v[1] = x)
+    @test Int(x) === 1 && trunc(Int, x) === 1 && round(Int, x) === 2
+    @test Int8(GPUDouble32(300f0)) === Int8(127)
+    # Float64 does not mix, and the error names the rule.
+    for op in (+, -, *, /, ==, <, atan, hypot)
+        @test_throws ArgumentError op(x, 1.0)
+        @test_throws ArgumentError op(1.0, x)
+    end
+    @test occursin("Float32", sprint(showerror, try x + 1.0 catch e; e end))
+    @test x + 1 === GPUDouble32(2.5f0) && x * 2f0 === GPUDouble32(3f0)
 
     @test Double64(Int16(1)) === Double64(1.0)
     @test Double32(Int16(1)) === Double32(1.0)

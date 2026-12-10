@@ -2,6 +2,51 @@
 
 The changes from 1.12 to 2.0.0 are under [2.0.0](#200).
 
+## Unreleased, for 2.1.0
+
+These follow 2.0.1. Each entry under "Results that change" is a call
+that returns something different from 2.0.1.
+
+### Results that change
+
+- **Stepping is symmetric in sign.** `nextfloat(-x) === -prevfloat(x)`,
+  `eps(-x) === eps(x)`, and `ulp(-x) === ulp(x)` for every finite `x`.
+  At a negative power of two the unit was half of the unit at the
+  positive one: `eps(Double64(-1.0))` was `eps(Double64(1.0)) / 2`.
+  Other arguments are unchanged.
+- **`coth(x::Double64)` above one in magnitude** is computed from one
+  decaying exponential, `(1 + w) / (1 - w)` with `w = exp(-2|x|)`.
+  Maximum error 1.88 to 1.11 units; 73 to 35 ns. `Double32` and
+  `Double16` follow through the wider route. `simdmap!(coth, …)` uses the
+  same form and still equals the scalar function element by element.
+- **`convert(I, x::GPUDouble32)`** for a fixed-width integer type `I`
+  throws `InexactError` when `x` is not an integer in the range of `I`,
+  as it does for `Double32`. It returned the truncated, saturated value.
+  `I(x)`, `trunc(I, x)`, `floor`, `ceil`, and `round` are unchanged and
+  are the forms for a device kernel.
+- **`simdmap!(f, …; threaded = true)`** throws `ArgumentError` when the
+  call can never run in parallel: no threaded kernel for the operation
+  and element types, storage other than `Vector`, or an input that
+  overlaps the destination. It ran serially without saying so. A short
+  vector or a single Julia thread is not an error.
+- **`simdmap(f, x, y)`** accepts what `simdmap!` accepts: two vectors, or
+  for `^` a vector and a scalar exponent. Other shapes were accepted and
+  then failed inside `simdmap!`; they are a `MethodError` at the call.
+
+### Changed messages
+
+- `GPUDouble32` with a `Float64` operand throws an `ArgumentError` that
+  names the rule and the three ways to write the operand. It was Base's
+  "promotion … failed to change any arguments".
+
+### Added
+
+- `DoubleFloats.Route` and `DoubleFloats.Guarantee` are public and
+  documented.
+- `DoubleFloats.route(f, x, y)` returns the record for a function that
+  declares its two-argument route separately, such as `atan` for
+  `GPUDouble32`; `DoubleFloats.guarantee(f, T, T)` returns its guarantee.
+
 ## 2.0.1
 
 No exported name is removed. The entries under "Results that change"

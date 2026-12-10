@@ -79,6 +79,30 @@ For values that stay in two-word arithmetic across kernels, use a
 `CuArray{GPUDouble32}` to preserve both words between calls. Arithmetic
 with a `GPUDouble32` already promotes `Float32` operands such as `2f0`.
 
+## Mixing with other types
+
+| Operand | With a `GPUDouble32` |
+|:--|:--|
+| `Float32`, `Bool`, fixed-width integer | Promoted exactly to `GPUDouble32` |
+| `Float64` | `ArgumentError` |
+
+A `Float64` operand has no promotion. The exact result would need
+`Float64` arithmetic, which a device kernel may not use, and rounding the
+operand to `Float32` without saying so would discard half of its digits.
+Write the constant as `0.5f0` or `gpu32"0.1"`, or convert on the host
+with `GPUDouble32(Double32(x))`.
+
+Conversion to a fixed-width integer has two forms.
+
+| Call | Non-integer, NaN, or out of range | Where |
+|:--|:--|:--|
+| `Int32(x)`, `trunc(Int32, x)`, `floor`, `ceil`, `round` | Rounds as named, saturates, NaN gives zero | Host and device |
+| `convert(Int32, x)` | `InexactError`, as for `Double32` | Host only |
+
+`convert` is what storing into an integer array calls, so on the host a
+value that is not an integer is not stored silently truncated. A device
+kernel uses the first form, which does not throw.
+
 ## Literals and angles
 
 Use `0.5f0` for a single-word constant. Use `gpu32"0.1"` when the decimal

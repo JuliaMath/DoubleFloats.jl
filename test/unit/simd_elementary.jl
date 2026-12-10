@@ -439,11 +439,19 @@ Base.setindex!(x::ShiftedVector, v, i::Int) = (x.storage[i + 1] = v)
             @test_throws DomainError simdmap!(log, out, invalid; threaded = true)
             @test out[end] == -1
         end
+        # A call that can never run in parallel says so, whatever the
+        # length and the number of threads.
         calls = Int[]
         f(x) = (push!(calls, Int(x)); x)
         xs = collect(1:17000)
-        simdmap!(f, similar(xs), xs; threaded = true)
+        simdmap!(f, similar(xs), xs)
         @test calls == xs
+        @test_throws ArgumentError simdmap!(f, similar(xs), xs; threaded = true)
+        @test_throws ArgumentError simdmap!(f, similar(xs, 2), xs[1:2]; threaded = true)
+        @test_throws ArgumentError simdmap!(exp, similar(positive), view(positive, :); threaded = true)
+        @test_throws ArgumentError simdmap!(exp, positive, positive; threaded = true)
+        @test_throws ArgumentError DoubleFloats.simdmap(f, xs; threaded = true)
+        @test DoubleFloats.simdmap(exp, positive; threaded = true) == exp.(positive)
     end
 end
 

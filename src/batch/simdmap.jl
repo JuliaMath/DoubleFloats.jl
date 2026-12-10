@@ -8,8 +8,12 @@ Dense vectors may use specialized kernels with their own rounding.
 
 Overlapping inputs are read from snapshots of their values at entry. By default,
 a scalar error leaves the preceding writes in index order. With
-`threaded=true`, supported operations on sufficiently large, disjoint dense
-vectors can run in parallel. A failing task may leave writes in other chunks.
+`threaded=true`, supported operations on disjoint dense vectors run in
+parallel when the vectors are long enough and Julia has more than one
+thread; a failing task may leave writes in other chunks. A call that can
+never run in parallel throws an `ArgumentError` when `threaded=true`: an
+operation or element type without a threaded kernel, storage other than
+`Vector`, or an input that overlaps the destination.
 
 ```jldoctest
 julia> destination = zeros(Int, 3);
@@ -29,8 +33,8 @@ true
     DoubleFloats.simdmap(f, x[, y]; threaded=false)
 
 Allocate the destination and apply [`simdmap!`](@ref) with the same
-kernel selection and rounding. Tuple results occupy one destination
-element.
+arguments, kernel selection, and rounding. Tuple results occupy one
+destination element.
 
 ```jldoctest
 julia> DoubleFloats.simdmap(abs, [-2, 0, 3])
@@ -40,10 +44,13 @@ julia> DoubleFloats.simdmap(abs, [-2, 0, 3])
  3
 ```
 """
-function simdmap(f, x::AbstractVector, rest::Vararg{Union{AbstractVector,Number}}; threaded::Bool = false)
-    args = (x, rest...)
+simdmap(f, x::AbstractVector; threaded::Bool = false) = _simdmap(f, (x,), threaded)
+simdmap(f, x::AbstractVector, y::AbstractVector; threaded::Bool = false) = _simdmap(f, (x, y), threaded)
+simdmap(f::typeof(^), x::AbstractVector, y::Number; threaded::Bool = false) = _simdmap(f, (x, y), threaded)
+
+function _simdmap(f, args, threaded)
     result = Base.promote_op(f, map(_batch_argtype, args)...)
-    return simdmap!(f, similar(x, result), args...; threaded)
+    return _simdmap!(f, similar(first(args), result), args, threaded)
 end
 
 const _BatchReal = Union{Double64,Double32,Double16}
@@ -109,14 +116,16 @@ _batch_thread_min(::Union{typeof(hypot),typeof(_unit_pair)}, ::Type{Double64}, :
     kernel = routes(f, first(types), call)
     n = length(dest)
     workers = Threads.nthreads()
-    if threaded &&
-       workers > 1 &&
-       _batch_thread_output(eltype(dest), first(types)) &&
-       n >= _batch_thread_min(f, types...)
-        return _batch_threaded!(kernel, f, dest, args, n, workers)
+    if threaded
+        threshold = _batch_thread_min(f, types...)
+        (threshold < typemax(Int) && _batch_thread_output(eltype(dest), first(types))) ||
+            _not_threaded("there is no threaded kernel for this operation and these element types")
+        workers > 1 && n >= threshold && return _batch_threaded!(kernel, f, dest, args, n, workers)
     end
     return _batch_blocks!(kernel, f, dest, args, 1:n)
 end
+
+@noinline _not_threaded(reason) = throw(ArgumentError(string("threaded = true cannot be honoured: ", reason)))
 
 _batch_thread_output(R, X) = false
 _batch_thread_output(R, ::Type{T}) where {T<:_BatchReal} = R === T || R === Complex{T} || R === Tuple{T,T}
@@ -148,6 +157,7 @@ _batch_same_axis(axis, x::AbstractVector) = axes(x, 1) == axis
        all(x -> !_batch_overlaps(dest, x), args)
         return _batch_dense!(f, dest, args, threaded)
     end
+    threaded && _not_threaded("the destination and inputs must be disjoint Vectors of an isbits element type")
     sources = map(x -> _batch_source(dest, x), args)
     return _batch_scalar!(f, dest, sources, axis)
 end

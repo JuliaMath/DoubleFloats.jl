@@ -58,4 +58,8 @@ Base.round(::Type{I}, x::GPUDouble32, mode::RoundingMode = RoundNearest) where {
     _gpu_integer(I, words(round(x, mode)))
 
 (::Type{I})(x::GPUDouble32) where {I<:Base.BitInteger} = trunc(I, x)
-Base.convert(::Type{I}, x::GPUDouble32) where {I<:Base.BitInteger} = trunc(I, x)
+
+# `convert` is exact or an `InexactError`, as for `Double32` and for a
+# machine float. It is a host method: a device kernel uses the constructor
+# or `trunc`, `floor`, `ceil`, `round`, which saturate and do not throw.
+Base.convert(::Type{I}, x::GPUDouble32) where {I<:Base.BitInteger} = I(Double32(x))

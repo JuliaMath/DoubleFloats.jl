@@ -502,6 +502,22 @@ allocates(x) = @allocated toy(x)
     @test route(acoth, Double64[1.0, 50.0]) == ("bounded Double64 acoth" => 0.5,)
     @test isempty(route(hypot, Double64[1, 2]))
     @test route(atan, Double64(0.5), Double64(1)) === nothing
+    # Two arguments select the declaration for two, where there is one,
+    # and otherwise the declaration by the one type.
+    g = GPUDouble32(0.5f0)
+    @test route(atan, g, g).kernel === DoubleFloats._gpu32_atan2
+    @test route(atan, g).kernel !== DoubleFloats._gpu32_atan2
+    @test route(^, g, g).kernel === DoubleFloats._gpu32_power
+    @test guarantee(atan, GPUDouble32, GPUDouble32) isa DoubleFloats.Guarantee
+    @test guarantee(atan, GPUDouble32, route(atan, g, g)) isa DoubleFloats.Guarantee
+    @test guarantee(^, GPUDouble32, GPUDouble32) == guarantee(^, GPUDouble32)
+    @test guarantee(identity, Double64, Double64) === nothing
+    @test route(atan, g) isa DoubleFloats.Route
+    @static if isdefined(Base, :ispublic)
+        @test Base.ispublic(DoubleFloats, :Route) && Base.ispublic(DoubleFloats, :Guarantee)
+    end
+    @test_throws MethodError DoubleFloats.simdmap(hypot, Double64[3], 4.0)
+    @test_throws MethodError DoubleFloats.simdmap!(hypot, Double64[0], Double64[3], 4.0)
     @test DoubleFloats.simdmap(abs, [-2, 0, 3]) == [2, 0, 3]
     xs = Double64.([0.5, 1.0, 1.5])
     @test DoubleFloats.simdmap(^, xs, 5) == xs .^ 5

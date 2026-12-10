@@ -97,9 +97,10 @@ the scalar call because it uses a different evaluation formula.
 
 Pass [`threaded=true`](glossary.md#glossary-threading) to allow eligible operations to run on multiple Julia
 threads. Run Julia with multiple threads, for example `julia -t 4`. Threading
-requires sufficiently long, disjoint dense vectors and works for many
-functions that use scalar arithmetic internally. Custom callables still
-run in index order. If a worker fails, the call can raise a task exception
+requires disjoint `Vector`s and an operation that has a threaded kernel;
+a call that can never run in parallel, such as one with a custom callable,
+throws an `ArgumentError`. A vector too short to be worth dividing, or a
+session with one thread, runs serially. If a worker fails, the call can raise a task exception
 after other chunks have written to the destination. Keep the default
 when the order of writes on failure matters.
 
