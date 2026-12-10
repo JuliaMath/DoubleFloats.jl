@@ -232,14 +232,42 @@ head from the Float64 sum to check that this recovers the low word
 exactly. The output is split into a rounded Float32 head and its
 residual, rounded to Float32.
 
-| Scalar operations | Admitted heads |
+| Scalar operations | Admitted high words |
 |:---|:---|
 | `exp` | −64 to 80 |
 | `exp2` | −96 to 112 |
-| `log`, `log2` | 0.125 to 0.875 or 1.125 to 8 |
-| `tan`, `expm1` | Magnitudes from `2^-40` to 0.5 |
-| `log1p` | Magnitudes from `2^-40` to 0.0625 |
-| `atan`, `sinh`, `cosh`, `tanh` | Magnitudes from `2^-40` to 1 |
+| `exp10` | −5 to 5 |
+| `expm1` | Magnitudes from `2^-40` to 20 |
+| `log`, `log2` | 0.125 to 0.875 or 1.125 to `10^6` |
+| `log10` | 0.0625 to `10^6` |
+| `log1p` | −0.5 to 50, magnitude at least `2^-40` |
+| `sin`, `cos` | Magnitudes from `2^-10` to 4 |
+| `tan` | Magnitudes from `2^-40` to 4 |
+| `cot`, `csc` | Magnitudes from `2^-10` to 4 |
+| `sec` | −4 to 4 |
+| `sinpi` | Magnitudes from `2^-40` to 2.999, apart from 0.999 to 1.001 and 1.999 to 2.001 |
+| `cospi` | −3 to 3 |
+| `asin` | Magnitudes from `2^-40` to 0.999 |
+| `acos` | −0.999 to 0.999 |
+| `atan` | Magnitudes from `2^-40` to 1000 |
+| `acot` | Magnitudes from `2^-40` to 20 |
+| `acsc` | Magnitudes from 1.01 to 20 |
+| `sinh`, `cosh` | Magnitudes from `2^-40` to 20 |
+| `tanh` | Magnitudes from `2^-40` to 12 |
+| `coth` | Magnitudes from `2^-10` to 12 |
+| `csch` | Magnitudes from `2^-10` to 20 |
+| `sech` | −20 to 20 |
+| `asinh` | Magnitudes from `2^-40` to 1000 |
+| `acosh` | 1.01 to 1000 |
+| `atanh` | Magnitudes from `2^-40` to 0.999 |
+
+Each range leaves out the arguments whose result can be a negative zero,
+infinite, NaN, or beyond the `Float32` range, and was measured on 200,000
+arguments: the largest error is between 0.123 and 0.140 unit. The
+measurements are in `docs/reports/double32-float64.md`, written by
+`test/tools/qualify32.jl`, which reads the same table the code is
+generated from. `asec`, `asech`, `acsch`, and `acoth` do not take this
+route: `asech` measured 0.44 unit and `acoth` 0.150.
 
 A sparse low word can determine the whole answer near a root. For
 example, converting `Double32(1.0f0, Float32(2^-60))` to Float64
@@ -247,7 +275,7 @@ rounds it to one. The logarithm uses the two-word path for that
 input. Exponential underflow and overflow use dedicated format-limit
 paths. Exact zero arguments to the odd functions and `log1p` keep their
 stored sign. The [native Double32 batches](#Native-Double32-batches)
-use the same head ranges and work directly on both Float32 words.
+work directly on both Float32 words, on narrower ranges of their own.
 
 ## Vector evaluation
 
@@ -311,9 +339,13 @@ the supported integer-power calls use a 65,536-element threshold.
 
 ### Native Double32 batches
 
-The six native batch kernels use the same head ranges as their scalar
-counterparts. They operate directly on both Float32 words, including
-sparse low words that would be rounded away in a Float64 sum. `atan`
+The six native batch kernels operate directly on both Float32 words,
+including sparse low words that would be rounded away in a Float64 sum.
+Each was derived for a range of the high word: magnitudes from `2^-40`
+to 0.5 for `tan`, to 1 for `atan`, `sinh`, and `tanh`, to 0.0625 for
+`log1p`, and 0.125 to 0.875 or 1.125 to 8 for `log2`. A block with a
+high word outside the range is evaluated by the scalar method, so there
+the batch and the scalar call return the same words. `atan`
 reduces around the nearest dyadic center `j/16` and evaluates a short
 odd polynomial. `sinh` uses a tapered odd Taylor series. `tan` and
 `tanh` share a shortened continued fraction, with the sign of the

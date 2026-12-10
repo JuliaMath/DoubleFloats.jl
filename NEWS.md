@@ -19,6 +19,20 @@ that returns something different from 2.0.1.
   Maximum error 1.88 to 1.11 units; 73 to 35 ns. `Double32` and
   `Double16` follow through the wider route. `simdmap!(coth, …)` uses the
   same form and still equals the scalar function element by element.
+- **`Double32` elementary functions on wider ranges through `Float64`.**
+  When the two words of the argument add exactly in a `Float64` and the
+  high word is in a qualified range, the `Float64` function is evaluated
+  and split into two words. 2.0.1 did this for eleven functions on
+  narrow ranges. Now: `asin`, `acos`, `acot`, `acsc`, `atan`; `tan`,
+  `cot`, `csc`, `sec`; `sinh`, `cosh`, `tanh`, `coth`, `csch`, `sech`,
+  `asinh`, `acosh`, `atanh`; `sinpi`, `cospi`; `expm1`, `log`, `log2`,
+  `log10`, `log1p`, `exp10`. The ranges are in the technical guide.
+  Results on these ranges differ from 2.0.1 by at most a quarter unit
+  (`exp10` by up to one, where its old kernel was that far off). The
+  largest error is 0.140 unit against 0.125. Times fall from 17–620 ns
+  to 3–9 ns: `asin(Double32(0.4))` from 579 to 5.4 ns.
+  `ComplexDF32` functions built on these, and `Double32` powers with a
+  `Double32` exponent, change in their last quarter unit with them.
 - **`convert(I, x::GPUDouble32)`** for a fixed-width integer type `I`
   throws `InexactError` when `x` is not an integer in the range of `I`,
   as it does for `Double32`. It returned the truncated, saturated value.
