@@ -24,3 +24,6 @@ end
 end
 
 @inline Base.:+(x::Float64, y::Double32) = y + x
+# Negation is exact, so a difference is the sum above.
+@inline Base.:-(x::Double32, y::Float64) = x + (-y)
+@inline Base.:-(x::Float64, y::Double32) = (-y) + x

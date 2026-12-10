@@ -288,6 +288,8 @@ true
     end
     return _half_add_fallback(x, y)
 end
+# Negation is exact, so subtraction takes the route addition has.
+@inline Base.:-(x::Double16, y::Double16) = x + (-y)
 @inline function Base.:*(x::Double16, y::Double16)
     if _half_arith_range(x) & _half_arith_range(y)
         return Double16(_half_value(x) * _half_value(y))

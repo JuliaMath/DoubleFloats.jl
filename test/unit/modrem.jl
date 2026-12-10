@@ -62,3 +62,27 @@ end
     @test (@allocated mod2pi(x)) == 0
     @test (@allocated mod2pi(y)) == 0
 end
+
+@testset "Double16 quotient and remainder from exact Float64 values" begin
+    g = SplitMix64(123)
+    exactvalue(x) = Rational{BigInt}(HI(x)) + Rational{BigInt}(LO(x))
+    pair() = Double16(Float16(ldexp(2 * unitfloat!(g) - 1, round(Int, 20 * unitfloat!(g)) - 10))) +
+             Double16(Float16(2 * unitfloat!(g) - 1)) * Float16(2.0^-12)
+    wrong = 0
+    for _ in 1:20_000
+        x, y = pair(), pair()
+        iszero(y) && continue
+        a, b = exactvalue(x), exactvalue(y)
+        q = fld(a, b)
+        abs(q) < 30_000 || continue
+        wrong += fld(x, y) != Double16(Float64(q))
+        wrong += mod(x, y) != Double16(a - q * b) && abs(mod(x, y)) < abs(y)
+        t = div(a, b)
+        wrong += div(x, y) != Double16(Float64(t))
+        r = rem(x, y)
+        wrong += !(abs(r) < abs(y)) || (!iszero(r) && signbit(r) != signbit(x))
+    end
+    @test wrong == 0
+    @test isnan(rem(Double16(1), Double16(0))) && rem(Double16(5), Double16(Inf)) == 5
+    @test divrem(Double16(7), Double16(2)) == (3, 1) && fldmod(Double16(-7), Double16(2)) == (-4, 1)
+end

@@ -116,3 +116,33 @@ end
     @test abs(DoubleFloats.hypot(Double64(1), Double64(1))^2 - 2) <= eps(eps(2.0))
     @test abs(sum(DoubleFloats.normalize(Double64(1), Double64(1)))^2 - 2) <= eps(eps(2.0))
 end
+
+@testset "mixed widths, Int128, and Double16 subtraction" begin
+    g = SplitMix64(321)
+    for _ in 1:2000
+        x = Double32(Float32(8 * unitfloat!(g) - 4)) + Double32(Float32(unitfloat!(g))) * 1.0f-8
+        y = 64 * unitfloat!(g) - 32
+        @test HILO(x - y) === HILO(Double64(x) - y)
+        @test HILO(y - x) === HILO(y - Double64(x))
+    end
+    @test (Double32(1) - 2.0) isa Double64 && (2.0 - Double32(1)) isa Double64
+    for x in (Double64(2.0^100) + 1, -(Double64(2.0^100) + 1), Double64(2.0^125), Double64(0x1p126), Double64(3), Double64(-0.0))
+        @test Int128(x) == BigInt(x)
+        signbit(x) && !iszero(x) ? (@test_throws InexactError UInt128(x)) : (@test UInt128(x) == BigInt(x))
+    end
+    @test UInt128(Double64(0x1p127) + Double64(0x1p80)) == BigInt(2)^127 + BigInt(2)^80
+    @test_throws InexactError Int128(Double64(0x1p127))
+    @test_throws InexactError Int128(Double64(1.5))
+    @test_throws InexactError Int128(Double64(NaN))
+    setprecision(BigFloat, 200) do
+        worst = 0.0
+        for _ in 1:20_000
+            x = Double16(Float16(4 * unitfloat!(g) - 2)) + Double16(Float16(unitfloat!(g))) * Float16(2.0^-11)
+            y = Double16(Float16(4 * unitfloat!(g) - 2)) + Double16(Float16(unitfloat!(g))) * Float16(2.0^-11)
+            exact = big(x) - big(y)
+            iszero(exact) && continue
+            worst = max(worst, Float64(abs(big(x - y) - exact) / abs(exact)))
+        end
+        @test worst <= 2.0^-21
+    end
+end

@@ -390,7 +390,6 @@ end
 
 @inline _quotrem_fast(x::DoubleFloat{F}, y::DoubleFloat{F}, mode, wantq::Bool) where {F} =
     _quotrem_fast_words(x, y, mode, wantq)
-@inline _quotrem_fast(x::Double16, y::Double16, mode, wantq::Bool) = _quotrem(x, y, mode)
 
 # The quotient alone, which `div`, `fld` and `cld` use. Three tiers, each
 # returning only what it can prove, then the exact residual.
@@ -589,6 +588,35 @@ end
     return _quotrem_fast_words(x, y, mode, wantq)      # the generic kernel above
 end
 
+# Double16. Every finite pair is one Float64 exactly, so the fused
+# remainder of the Double32 route above applies to every operand. An
+# integer quotient past the largest Float16 is left to the exact kernel.
+@inline function _quotrem_fast(x::Double16, y::Double16, mode, wantq::Bool)
+    xh, yh = HI(x), HI(y)
+    a = Float64(xh) + Float64(LO(x)); b = Float64(yh) + Float64(LO(y))
+    xneg, yneg = signbit(xh), signbit(yh)
+    qneg = xneg != yneg
+    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
+    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    aa, bb = abs(a), abs(b)
+    qf = aa / bb
+    if (qf < 0x1p15) & (aa > 0) & (bb < Inf) & (!up | (qf >= 1))
+        q = floor(qf) + up
+        r = fma(-q, bb, aa); r = up ? 0.0 - r : r
+        if !((r >= 0) & (r < bb))                      # trial quotient off by one
+            q += (r < 0) == up ? 1.0 : -1.0
+            r = fma(-q, bb, aa); r = up ? 0.0 - r : r
+        end
+        if (r >= 0) & (r < bb)
+            Q = Double16(qneg ? -q : q)
+            R = Double16(rneg ? -r : r)
+            (abs(HI(R)) == abs(yh)) && return Q, _bounded_remainder(R, y)
+            return Q, R
+        end
+    end
+    return _quotrem(x, y, mode)
+end
+
 """
     divrem(x::DoubleFloat, y::DoubleFloat)
 
@@ -597,17 +625,17 @@ of both pairs. Each result rounds to a pair, and a nonzero remainder has
 magnitude strictly below that of the divisor. The Float64-word fallback
 allocates BigInts; the Float32- and Float16-word kernels use fixed storage.
 """
-Base.divrem(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} = _quotrem(x, y, RoundToZero)
-Base.divrem(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:IEEEFloat} = _quotrem(x, y, mode)
+Base.divrem(x::Double16, y::Double16) = _quotrem_fast(x, y, RoundToZero, true)
+Base.divrem(x::Double16, y::Double16, mode::_DivremModes) = _quotrem_fast(x, y, mode, true)
 Base.divrem(x::DoubleFloat, y::DoubleFloat, mode::_DivremModes) = divrem(promote(x, y)..., mode)
 Base.divrem(x::DoubleFloat, y::IEEEFloat, mode::_DivremModes) = divrem(promote(x, y)..., mode)
 Base.divrem(x::IEEEFloat, y::DoubleFloat, mode::_DivremModes) = divrem(promote(x, y)..., mode)
-Base.div(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:IEEEFloat} = first(_quotrem(x, y, mode))
-Base.rem(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} = last(_quotrem(x, y, RoundToZero))
-Base.mod(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F<:IEEEFloat} = last(_quotrem(x, y, RoundDown))
+Base.div(x::Double16, y::Double16, mode::_DivremModes) = first(_quotrem_fast(x, y, mode, true))
+Base.rem(x::Double16, y::Double16) = last(_quotrem_fast(x, y, RoundToZero, false))
+Base.mod(x::Double16, y::Double16) = last(_quotrem_fast(x, y, RoundDown, false))
 
-# Float64 and Float32 words take the floating-point kernel; the methods
-# above serve Float16.
+# Float64 and Float32 words take the floating-point kernels; the methods
+# above serve Float16 through its exact Float64 value.
 const _FastDivrem = Union{Float32,Float64}
 
 Base.div(x::DoubleFloat{F}, y::DoubleFloat{F}, mode::_DivremModes) where {F<:_FastDivrem} =

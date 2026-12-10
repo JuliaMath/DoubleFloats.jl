@@ -44,7 +44,14 @@ end
 
 function (::Type{I})(x::DoubleFloat) where {I<:Union{Int128,UInt128}}
     _isintegral(x) || _inexact(I, x)
-    n = BigInt(HI(x)) + BigInt(LO(x))
+    hi, lo = HILO(x)
+    if abs(hi) < 0x1p126
+        # Both words are integers below 2^126, exact in Int128, as is their sum.
+        n128 = Int128(hi) + Int128(lo)
+        (I === UInt128 && n128 < 0) && _inexact(I, x)
+        return n128 % I
+    end
+    n = BigInt(hi) + BigInt(lo)
     typemin(I) <= n <= typemax(I) || _inexact(I, x)
     return I(n)
 end
