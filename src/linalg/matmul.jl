@@ -345,7 +345,18 @@ end
 @inline _matvec_words(x::Double64) = HILO(x)
 @inline _matvec_words(x::Double32) = two_hilo_sum_(Float64(HI(x)), Float64(LO(x)))
 
-@inline _lu_head_admitted(h) = 0x1p-20 <= abs(h) <= 0x1p12
+# The packed factorization multiplies and subtracts with the unguarded
+# kernels, which are exact only while no intermediate overflows and no
+# error term underflows. With every head between 1/L and L in magnitude,
+# a product of two heads lies in [L^-2, L^2] and its error term is no
+# smaller than L^-2 * 2^-2p, which must stay a normal number: L = 2^400
+# for Float64 (2^-906 against 2^-1022) and 2^30 for Float32 (2^-108
+# against 2^-126). Every head stored during the elimination is tested, so
+# the condition holds by induction. A zero head is refused as well: the
+# generic method's sign of a zero is not reproduced here.
+@inline _lu_head_limit(::Type{Float64}) = 0x1p400
+@inline _lu_head_limit(::Type{Float32}) = Float32(0x1p30)
+@inline _lu_head_admitted(h::F) where {F} = inv(_lu_head_limit(F)) <= abs(h) <= _lu_head_limit(F)
 
 function _packed_lu!(A::Matrix{T}) where {F,T<:DoubleFloat{F}}
     m, n = size(A)
@@ -401,7 +412,7 @@ end
 function LinearAlgebra.lu!(A::Matrix{T}, pivot::LinearAlgebra.RowMaximum; kwargs...) where {T<:_MatrixVectorPair}
     supported = VERSION < v"1.11" ? (:check,) : (:check, :allowsingular)
     if all(k -> k in supported && kwargs[k] isa Bool, keys(kwargs)) &&
-       all(n -> 8 <= n <= 64, size(A)) && !Base.get_zero_subnormals()
+       all(n -> n >= 8, size(A)) && !Base.get_zero_subnormals()
         factors = _packed_lu!(A)
         factors === nothing || return factors
     end

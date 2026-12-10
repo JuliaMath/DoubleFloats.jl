@@ -59,3 +59,33 @@ using GenericLinearAlgebra, GenericSchur
         end
     end
 end
+
+@testset "packed LU returns the generic method's factors" begin
+    g = SplitMix64(91)
+    generic(A) = invoke(LinearAlgebra.lu!, Tuple{AbstractMatrix,LinearAlgebra.RowMaximum}, copy(A), RowMaximum(); check = false)
+    same(F, G) = F.ipiv == G.ipiv && all(((a, b),) -> HILO(a) === HILO(b), zip(F.factors, G.factors))
+    for T in (Double64, Double32)
+        W = typeof(HI(one(T)))
+        span = T === Double64 ? 200 : 12
+        word() = W(2 * unitfloat!(g) - 1)
+        scale(k) = W(2.0^round(Int, k * (2 * unitfloat!(g) - 1)))
+        kinds = (
+            n -> [T(word()) + T(word()) * eps(W) / 4 for _ in 1:n, _ in 1:n],
+            n -> [T(word()) * scale(span ÷ 3) for _ in 1:n, _ in 1:n],
+            n -> [T(word()) for _ in 1:n, _ in 1:n] .* [scale(span) for _ in 1:n],
+            n -> [inv(T(i + j - 1)) for i in 1:n, j in 1:n],
+            n -> T[round(Int, 9 * word()) for _ in 1:n, _ in 1:n],
+            n -> [i <= j ? T(word()) + 3 * (i == j) : zero(T) for i in 1:n, j in 1:n],
+        )
+        packed = 0
+        for make in kinds, n in (8, 21, 64, 130)
+            A = make(n)
+            F = lu(A; check = false)
+            @test same(F, generic(A))
+            packed += DoubleFloats._packed_lu!(copy(A)) !== nothing
+        end
+        @test packed >= 8
+    end
+    @test !DoubleFloats._lu_head_admitted(0.0) && !DoubleFloats._lu_head_admitted(0x1p-401) && DoubleFloats._lu_head_admitted(-0x1p-400)
+    @test !DoubleFloats._lu_head_admitted(Float32(0x1p31)) && DoubleFloats._lu_head_admitted(Float32(0x1p-30))
+end
