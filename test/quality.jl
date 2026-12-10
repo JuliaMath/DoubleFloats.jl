@@ -77,6 +77,7 @@ const LEGACY_QUALIFIED_NAMES = (
     :geigen!,
     :geigvals!,
     :get_extension,
+    :TTY,
     :tail,
 )
 # The extensions share the core matrix and Float128 conversion kernels.
