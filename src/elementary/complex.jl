@@ -192,6 +192,12 @@ function _complex_kernel(::typeof(acos), x::Complex{DoubleFloat{T}}) where {T<:I
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
+# log(((a + 1)^2 + t2) / ((a - 1)^2 + t2)) / 4 for a >= 0. The ratio is
+# 1 + 4a / ((a - 1)^2 + t2), so one log1p replaces a difference of two
+# logarithms that cancels for small a.
+@inline _quarter_log_ratio(a::DoubleFloat{T}, t2::DoubleFloat{T}) where {T<:IEEEFloat} =
+    log1p(4 * a / (square(a - 1) + t2)) * T(0.25)
+
 function _complex_kernel(::typeof(atan), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = reim(x)
     ima2 = square(ima)
@@ -203,19 +209,18 @@ function _complex_kernel(::typeof(atan), x::Complex{DoubleFloat{T}}) where {T<:I
     else
         realpart = T(0.5)*(atan(2*rea/den) + (pi1o2(DoubleFloat{T})*(sign(rea2+ima2-1)+1)) * sign(rea))
     end
-    imagpart = (log(square(ima + 1) + rea2) - log(rea2 + square(1 - ima))) * T(0.25)
-    iszero(imagpart) && (imagpart = copysign(imagpart, ima))
+    imagpart = copysign(_quarter_log_ratio(abs(ima), rea2), ima)
     return Complex{DoubleFloat{T}}(realpart, imagpart)
 end
 
 function _complex_kernel(::typeof(acot), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+    iszero(x) && return _complex_special(acot, x)     # Base's value at zero
     rea, ima = reim(x)
     ima2 = square(ima)
     rea2 = square(rea)
     den = rea2 + ima2
     realpart = (atanxy((1 + (ima/den)), (rea/den)) - atanxy((1 - (ima/den)), -(rea/den))) * 0.5
-    imagpart = (log((square(ima - 1) + rea2)/den) - log((square(ima + 1) + rea2)/den)) * 0.25
-    iszero(imagpart) && (imagpart = copysign(imagpart, -ima))   # acot(z) is atan(1/z)
+    imagpart = -copysign(_quarter_log_ratio(abs(ima), rea2), ima)   # acot(z) is atan(1/z)
     return Complex{DoubleFloat{T}}(realpart, imagpart)
 end
 
@@ -238,15 +243,12 @@ function _complex_kernel(::typeof(asech), x::Complex{DoubleFloat{T}}) where {T<:
 end
 
 function _complex_kernel(::typeof(acoth), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
+    iszero(x) && return _complex_special(acoth, x)     # Base's value at zero
     rea, ima = reim(x)
     rea2 = square(rea)
     ima2 = square(ima)
     den = rea2 + ima2
-    num = den + 1
-    num1 = num + 2*rea
-    num2 = num - 2*rea
-    realpart = (log(num1/den) - log(num2/den)) * 0.25
-    iszero(realpart) && (realpart = copysign(realpart, rea))
+    realpart = copysign(_quarter_log_ratio(abs(rea), ima2), rea)
     num1 = rea / den
     num2 = ima / den
     imagpart = (atanxy(num1 + 1, -num2) - atanxy(1 - num1, num2)) * 0.5

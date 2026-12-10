@@ -140,3 +140,19 @@ end
         @test iszero(real(w)) && imag(w) == T(Inf)
     end
 end
+
+@testset "Complex atan, acot, acoth near zero and near their poles" begin
+    g = SplitMix64(808)
+    setprecision(BigFloat, 512) do
+        for (f, scales) in ((atan, (1e-12, 1e-6, 1e-3, 0.1, 0.7)), (acot, (0.3, 3.0, 1e3, 1e6)), (acoth, (0.3, 3.0, 1e3, 1e6)))
+            worst = 0.0
+            for s in scales, _ in 1:500
+                z = ComplexDF64(s * (2 * unitfloat!(g) - 1), s * (2 * unitfloat!(g) - 1))
+                exact = f(Complex{BigFloat}(z))
+                worst = max(worst, Float64(abs(Complex{BigFloat}(f(z)) - exact) / abs(exact)))
+            end
+            @test worst <= 8 * eps(Double64(1))
+        end
+    end
+    @test imag(atan(ComplexDF64(0.0, 1.0))) == Inf && imag(atan(ComplexDF64(0.0, -1.0))) == -Inf
+end
