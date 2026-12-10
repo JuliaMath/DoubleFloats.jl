@@ -92,6 +92,38 @@ end
         @test all(isequal(HILO(y[i]), HILO(log2(x[i]))) for i in 33:39)
         @test all(==(Double32(-99)), y[40:end])
 
+        # Every range of the Float64 route, from the table the code is
+        # generated from: the ends are admitted, the next high word outside
+        # is not, and the result is within a quarter unit of the pair
+        # nearest the exact value. A function with no word kernel, or an
+        # argument outside the range of its word kernel, gives the same
+        # words through simdmap! as the scalar call.
+        batch_ops = (tan, tanh, sinh, atan, log2, log1p)
+        for (name, bands) in DF._DOUBLE32_FLOAT64_RANGES, (a, b, both) in bands
+            f = getfield(Base, name)
+            admitted(h, l = 0.0f0) = DF._double32_exact(f, h, l) !== nothing
+            @test admitted(a) && admitted(b)
+            @test both ? (admitted(-a) && admitted(-b)) : true
+            @test !admitted(nextfloat(b)) || any(t -> t[1] <= nextfloat(b) <= t[2], bands)
+            both || @test !admitted(prevfloat(a)) || any(t -> t[1] <= prevfloat(a) <= t[2], bands)
+            both && @test !admitted(prevfloat(a)) || a == nextfloat(0.0f0)
+            x = map(1:192) do i
+                h = a + (b - a) * rand(rng, Float32)
+                isodd(i) && a > 0 && (h = Float32(exp2(log2(a) + (log2(b) - log2(a)) * rand(rng))))
+                h = clamp(h, a, b)
+                both && iszero(i % 3) && (h = -h)
+                Double32(h, Float32(rand(rng, -8:8)) / 16 * eps(h) / 2)
+            end
+            @test all(t -> admitted(HILO(t)...), x)
+            @test all(within(f, t, f(t), 0.75 * unit) for t in x)
+            outside = f in batch_ops ? filter(t -> !DF._double32_batch_admits(f, t), x) : x
+            if length(outside) >= 64
+                y = simdmap!(f, similar(outside), outside)
+                @test all(isequal.(HILO.(y), HILO.(f.(outside))))
+            end
+        end
+        @test DF.route(asin, Double32(0.5f0)).source == "docs/reports/double32-float64.md"
+
         for n in (63, 64, 65, 4099)
             x = fill(Double32(0.3125f0, Float32(0x1p-65)), n)
             r = tanh.(x)

@@ -52,14 +52,19 @@ end
     return _normalized_from_quad(T, signbit(x) ? -value : value)
 end
 
-@inline routes(f::_ArcEndpointOp, ::Type{T}) where {T<:DoubleFloat} = (
+# Named apart from `routes` so that a type can put a route ahead of these
+# (double32.jl does, for Double32).
+@inline routes(f::_ArcEndpointOp, ::Type{T}) where {T<:DoubleFloat} = _arc_routes(f, T)
+@inline routes(::typeof(acot), ::Type{T}) where {T<:DoubleFloat} = _arc_routes(acot, T)
+
+@inline _arc_routes(f::_ArcEndpointOp, ::Type{T}) where {T<:DoubleFloat} = (
     _host_elementary_route("half-angle at an endpoint", _arctrig_endpoint, _ArcEndpoint(f),
         _ARCTRIG_ENDPOINT_BAND, _ARCTRIG_ENDPOINT_BAND),
     _host_elementary_route("Float128 inverse trigonometric kernel", Returns(true), _ArcQuad(f),
         (-Inf, Inf), (-64.0, 64.0); precondition = "Argument representable in Float128"),
 )
 
-@inline routes(::typeof(acot), ::Type{T}) where {T<:DoubleFloat} = (
+@inline _arc_routes(::typeof(acot), ::Type{T}) where {T<:DoubleFloat} = (
     _host_elementary_route("Float128 arccotangent", Returns(true), _ArcQuad(acot), (-Inf, Inf), (-64.0, 64.0);
         precondition = "Argument representable in Float128"),
 )

@@ -23,7 +23,11 @@ const _DOUBLE32_FLOAT64_RANGES = (
     (:sin, ((Float32(0x1p-10), 4.0f0, true),)),
     (:cos, ((Float32(0x1p-10), 4.0f0, true),)),
     (:tan, ((_DOUBLE32_TINY, 0.5f0, true),)),
-    (:atan, ((_DOUBLE32_TINY, 1.0f0, true),)),
+    (:atan, ((_DOUBLE32_TINY, 1000.0f0, true),)),
+    (:asin, ((_DOUBLE32_TINY, 0.999f0, true),)),
+    (:acos, ((-0.999f0, 0.999f0, false),)),
+    (:acot, ((_DOUBLE32_TINY, 20.0f0, true),)),
+    (:acsc, ((1.01f0, 20.0f0, true),)),
     (:sinh, ((_DOUBLE32_TINY, 1.0f0, true),)),
     (:cosh, ((_DOUBLE32_TINY, 1.0f0, true),)),
     (:tanh, ((_DOUBLE32_TINY, 1.0f0, true),)),
@@ -200,4 +204,24 @@ end
 @inline function Base.exp2(x::Double32)
     y = _double32_exact(exp2, HILO(x)...)
     return y === nothing ? _exp2_host(x) : _double32_split(exp2(y))
+end
+
+# The Float64 route ahead of a chain that another file declares for every
+# DoubleFloat: the function, and the rest of its chain for Double32.
+const _DOUBLE32_AHEAD = (
+    (:asin, :(_arc_routes(asin, Double32))),
+    (:acos, :(_arc_routes(acos, Double32))),
+    (:acsc, :(_arc_routes(acsc, Double32))),
+    (:acot, :(_arc_routes(acot, Double32))),
+)
+
+for (name, rest) in _DOUBLE32_AHEAD
+    @eval begin
+        @inline routes(::typeof($name), ::Type{Double32}) = (_double32_float64_route($name), $rest...)
+
+        @inline function Base.$name(x::Double32)
+            y = _double32_exact($name, HILO(x)...)
+            return y === nothing ? evaluate($rest, x) : _double32_split($name(y))
+        end
+    end
 end
