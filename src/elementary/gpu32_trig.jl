@@ -181,18 +181,13 @@ end
 @inline _gpu32_cos(x) = last(_gpu32_sincos(x))
 @inline _gpu32_tan(x) = pack(GPUDouble32, _gpu32_tan_words(words(x)...))
 
-for (f, kernel) in ((sin, _gpu32_sin), (cos, _gpu32_cos), (sincos, _gpu32_sincos), (tan, _gpu32_tan))
-    @eval routes(::typeof($f), ::Type{GPUDouble32}) = (
-        Route("Float32 circular kernel", Returns(true), $kernel, (-Inf, Inf), (-2048.0, 2048.0),
-            sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-            "Normalized operands and round to nearest", "docs/reports/routes.md"),
-    )
+for (name, kernel) in ((:sin, _gpu32_sin), (:cos, _gpu32_cos), (:sincos, _gpu32_sincos), (:tan, _gpu32_tan))
+    @eval begin
+        routes(::typeof($name), ::Type{GPUDouble32}) =
+            _gpu32_route("Float32 circular kernel", $kernel, (-2048.0, 2048.0))
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($name, GPUDouble32), x)
+    end
 end
-
-@inline Base.sin(x::GPUDouble32) = evaluate(routes(sin, GPUDouble32), x)
-@inline Base.cos(x::GPUDouble32) = evaluate(routes(cos, GPUDouble32), x)
-@inline Base.sincos(x::GPUDouble32) = evaluate(routes(sincos, GPUDouble32), x)
-@inline Base.tan(x::GPUDouble32) = evaluate(routes(tan, GPUDouble32), x)
 
 @inline function _gpu32_mod_two(x)
     abs(x) < 2f0 && return x
@@ -277,16 +272,11 @@ end
 @inline _gpu32_sinpi(x) = first(_gpu32_sincospi(x))
 @inline _gpu32_cospi(x) = last(_gpu32_sincospi(x))
 
-for (f, kernel) in ((sinpi, _gpu32_sinpi), (cospi, _gpu32_cospi),
-                    (sincospi, _gpu32_sincospi), (tanpi, _gpu32_tanpi))
-    @eval routes(::typeof($f), ::Type{GPUDouble32}) = (
-        Route("Float32 half-integer reduction", Returns(true), $kernel, (-Inf, Inf), (-64.0, 64.0),
-            sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-            "Normalized operands and round to nearest", "docs/reports/routes.md"),
-    )
+for (name, kernel) in ((:sinpi, _gpu32_sinpi), (:cospi, _gpu32_cospi),
+                       (:sincospi, _gpu32_sincospi), (:tanpi, _gpu32_tanpi))
+    @eval begin
+        routes(::typeof($name), ::Type{GPUDouble32}) =
+            _gpu32_route("Float32 half-integer reduction", $kernel, (-64.0, 64.0))
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($name, GPUDouble32), x)
+    end
 end
-
-@inline Base.sinpi(x::GPUDouble32) = evaluate(routes(sinpi, GPUDouble32), x)
-@inline Base.cospi(x::GPUDouble32) = evaluate(routes(cospi, GPUDouble32), x)
-@inline Base.sincospi(x::GPUDouble32) = evaluate(routes(sincospi, GPUDouble32), x)
-@inline Base.tanpi(x::GPUDouble32) = evaluate(routes(tanpi, GPUDouble32), x)

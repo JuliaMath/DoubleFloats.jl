@@ -230,10 +230,8 @@ end
 
 @inline _gpu32_power(x, y) = pack(GPUDouble32, _power_words(words(x)..., words(y)...))
 
-routes(::typeof(^), ::Type{GPUDouble32}) = (
-    Route("scaled three-word logarithm and exponential", Returns(true), _gpu32_power,
-        (-Inf, Inf), (-64.0, 64.0), bounded, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-        "Normalized operands and round to nearest", "docs/reports/device-power.md"),
-)
+routes(::typeof(^), ::Type{GPUDouble32}) =
+    _gpu32_route("scaled three-word logarithm and exponential", _gpu32_power, (-64.0, 64.0);
+        tier = bounded, source = "docs/reports/device-power.md")
 
 @inline Base.:(^)(x::GPUDouble32, y::GPUDouble32) = evaluate(routes(^, GPUDouble32), x, y)

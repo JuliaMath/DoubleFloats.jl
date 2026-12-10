@@ -123,26 +123,24 @@ end
 @inline _gpu32_log10(x) = pack(GPUDouble32, _gpu32_log_words(words(x)..., Val(3)))
 @inline _gpu32_log1p(x) = pack(GPUDouble32, _gpu32_log1p_words(words(x)...))
 
-function _gpu32_explog_route(kernel, measured)
-    return (Route("Float32 word kernel", Returns(true), kernel, (-Inf, Inf), measured, sampled,
-        forward, _ELEMENTARY_FORWARD_LIMIT, false, "Normalized arguments and round to nearest", "docs/reports/native-explog.md";
-        samples = 10_000),)
+# The record of a device function: one route, admitted everywhere, with a
+# sampled forward bound unless the caller states a derivation.
+function _gpu32_route(name, kernel, measured; tier = sampled, source = "docs/reports/routes.md",
+        precondition = "Normalized operands and round to nearest", samples = nothing)
+    return (Route(name, Returns(true), kernel, (-Inf, Inf), measured, tier, forward, _ELEMENTARY_FORWARD_LIMIT,
+        false, precondition, source; samples),)
 end
 
-routes(::typeof(exp), ::Type{GPUDouble32}) = _gpu32_explog_route(_gpu32_exp, (-105.0, 89.0))
-routes(::typeof(exp2), ::Type{GPUDouble32}) = _gpu32_explog_route(_gpu32_exp2, (-150.0, 128.0))
-routes(::typeof(exp10), ::Type{GPUDouble32}) = _gpu32_explog_route(_gpu32_exp10, (-45.0, 39.0))
-routes(::typeof(expm1), ::Type{GPUDouble32}) = _gpu32_explog_route(_gpu32_expm1, (-20.0, 80.0))
-routes(::typeof(log), ::Type{GPUDouble32}) = _gpu32_explog_route(_gpu32_log, (0.01, 4.0))
-routes(::typeof(log2), ::Type{GPUDouble32}) = _gpu32_explog_route(_gpu32_log2, (0.01, 4.0))
-routes(::typeof(log10), ::Type{GPUDouble32}) = _gpu32_explog_route(_gpu32_log10, (0.01, 4.0))
-routes(::typeof(log1p), ::Type{GPUDouble32}) = _gpu32_explog_route(_gpu32_log1p, (-0.99, 4.0))
-
-@inline Base.exp(x::GPUDouble32) = evaluate(routes(exp, GPUDouble32), x)
-@inline Base.exp2(x::GPUDouble32) = evaluate(routes(exp2, GPUDouble32), x)
-@inline Base.exp10(x::GPUDouble32) = evaluate(routes(exp10, GPUDouble32), x)
-@inline Base.expm1(x::GPUDouble32) = evaluate(routes(expm1, GPUDouble32), x)
-@inline Base.log(x::GPUDouble32) = evaluate(routes(log, GPUDouble32), x)
-@inline Base.log2(x::GPUDouble32) = evaluate(routes(log2, GPUDouble32), x)
-@inline Base.log10(x::GPUDouble32) = evaluate(routes(log10, GPUDouble32), x)
-@inline Base.log1p(x::GPUDouble32) = evaluate(routes(log1p, GPUDouble32), x)
+for (name, kernel, measured) in (
+    (:exp, _gpu32_exp, (-105.0, 89.0)), (:exp2, _gpu32_exp2, (-150.0, 128.0)),
+    (:exp10, _gpu32_exp10, (-45.0, 39.0)), (:expm1, _gpu32_expm1, (-20.0, 80.0)),
+    (:log, _gpu32_log, (0.01, 4.0)), (:log2, _gpu32_log2, (0.01, 4.0)),
+    (:log10, _gpu32_log10, (0.01, 4.0)), (:log1p, _gpu32_log1p, (-0.99, 4.0)),
+)
+    @eval begin
+        routes(::typeof($name), ::Type{GPUDouble32}) = _gpu32_route("Float32 word kernel", $kernel, $measured;
+            precondition = "Normalized arguments and round to nearest", source = "docs/reports/native-explog.md",
+            samples = 10_000)
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($name, GPUDouble32), x)
+    end
+end

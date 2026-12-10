@@ -104,14 +104,10 @@ end
 for (name, kernel) in ((:sinh, _gpu32_sinh), (:cosh, _gpu32_cosh), (:tanh, _gpu32_tanh),
                        (:asinh, _gpu32_asinh), (:acosh, _gpu32_acosh), (:atanh, _gpu32_atanh),
                        (:acsch, _gpu32_acsch), (:asech, _gpu32_asech), (:acoth, _gpu32_acoth))
-    f = getfield(Base, name)
     @eval begin
-        routes(::typeof($f), ::Type{GPUDouble32}) = (
-            Route("Float32 hyperbolic kernel", Returns(true), $kernel, (-Inf, Inf), (-18.0, 18.0),
-                sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-                "Normalized operands and round to nearest", "docs/reports/routes.md"),
-        )
-        @inline Base.$name(x::GPUDouble32) = evaluate(routes($f, GPUDouble32), x)
+        routes(::typeof($name), ::Type{GPUDouble32}) =
+            _gpu32_route("Float32 hyperbolic kernel", $kernel, (-18.0, 18.0))
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($name, GPUDouble32), x)
     end
 end
 
@@ -157,13 +153,9 @@ for (name, kernel) in ((:csch, _gpu32_csch), (:sech, _gpu32_sech), (:coth, _gpu3
                        (:csc, x -> _gpu32_elementary_reciprocal(sin(x))),
                        (:sec, x -> _gpu32_elementary_reciprocal(cos(x))),
                        (:cot, x -> _gpu32_elementary_reciprocal(tan(x))))
-    f = getfield(Base, name)
     @eval begin
-        routes(::typeof($f), ::Type{GPUDouble32}) = (
-            Route("Float32 reciprocal kernel", Returns(true), $kernel, (-Inf, Inf), (-18.0, 18.0),
-                sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-                "Normalized operands and round to nearest", "docs/reports/routes.md"),
-        )
-        @inline Base.$name(x::GPUDouble32) = evaluate(routes($f, GPUDouble32), x)
+        routes(::typeof($name), ::Type{GPUDouble32}) =
+            _gpu32_route("Float32 reciprocal kernel", $kernel, (-18.0, 18.0))
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($name, GPUDouble32), x)
     end
 end

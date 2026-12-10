@@ -87,23 +87,16 @@ end
 
 for (name, kernel) in ((:atan, _gpu32_atan), (:asin, _gpu32_asin), (:acos, _gpu32_acos),
                        (:asec, _gpu32_asec), (:acsc, _gpu32_acsc), (:acot, _gpu32_acot))
-    f = getfield(Base, name)
     measured = name in (:asec, :acsc) ? (-18.0, 18.0) : (-1.0, 1.0)
     @eval begin
-        routes(::typeof($f), ::Type{GPUDouble32}) = (
-            Route("Float32 angle from a ratio", Returns(true), $kernel, (-Inf, Inf), $measured,
-                sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-                "Normalized operands and round to nearest", "docs/reports/routes.md"),
-        )
-        @inline Base.$name(x::GPUDouble32) = evaluate(routes($f, GPUDouble32), x)
+        routes(::typeof($name), ::Type{GPUDouble32}) =
+            _gpu32_route("Float32 angle from a ratio", $kernel, $measured)
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($name, GPUDouble32), x)
     end
 end
 
-routes(::typeof(atan), ::Type{GPUDouble32}, ::Type{GPUDouble32}) = (
-    Route("Float32 angle and quadrant", Returns(true), _gpu32_atan2, (-Inf, Inf), (-1.0, 1.0),
-        sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-        "Normalized operands and round to nearest", "docs/reports/routes.md"),
-)
+routes(::typeof(atan), ::Type{GPUDouble32}, ::Type{GPUDouble32}) =
+    _gpu32_route("Float32 angle and quadrant", _gpu32_atan2, (-1.0, 1.0))
 @inline Base.atan(y::GPUDouble32, x::GPUDouble32) =
     evaluate(routes(atan, GPUDouble32, GPUDouble32), y, x)
 
