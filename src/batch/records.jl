@@ -36,7 +36,7 @@ for (f, result, names, valid) in (
     (tanh, Double64, ("central hyperbolic tangent", "decaying exponential"), (-5.0, 5.0)),
     (csch, Double64, ("reciprocal of hyperbolic sine",), (1.1, 5.0)),
     (sech, Double64, ("reciprocal of hyperbolic cosine",), (1.1, 5.0)),
-    (coth, Double64, ("ratio of hyperbolic cosine to sine",), (1.1, 5.0)),
+    (coth, Double64, ("decaying exponential",), (1.1, 5.0)),
 )
     measured = (max(valid[1], -8.0), min(valid[2], 8.0))
     @eval routes(::typeof($f), ::Type{Double64}, ::Batch) =

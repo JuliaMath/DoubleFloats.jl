@@ -159,3 +159,25 @@ end
     xs = [Double64(6 * unitfloat!(g) - 3) + Double64(unitfloat!(g)) * 1.0e-17 for _ in 1:20_000]
     @test all(x -> isequal(HILO(real(cis(x))), HILO(cos(x))) && isequal(HILO(imag(cis(x))), HILO(sin(x))), xs)
 end
+
+@testset "coth on both sides of one" begin
+    g = SplitMix64(606)
+    setprecision(BigFloat, 400) do
+        worst = 0.0
+        for (lo, hi) in ((1e-6, 1e-3), (1e-3, 1.0), (1.0, 1.0000001), (1.0, 3.0), (3.0, 40.0), (40.0, 700.0)), k in 1:2000
+            m = lo + (hi - lo) * unitfloat!(g)
+            x = Double64(m) + Double64(unitfloat!(g) - 0.5) * eps(m)
+            isodd(k) && (x = -x)
+            exact = coth(big(x))
+            worst = max(worst, Float64(abs(big(coth(x)) - exact) / abs(exact)))
+        end
+        @test worst <= 1.25 * 2.0^-104
+        for x in (Double64(1.0), Double64(1.0, eps(1.0) / 4), Double64(1.0, -eps(1.0) / 4), Double64(nextfloat(1.0)), Double64(prevfloat(1.0)))
+            @test abs(big(coth(x)) - coth(big(x))) <= 2.0^-104 * coth(big(x))
+            @test coth(-x) == -coth(x)
+        end
+    end
+    @test coth(Double64(0.0)) == Inf && coth(Double64(-0.0)) == -Inf
+    @test HILO(coth(Double64(Inf))) === (1.0, 0.0) && HILO(coth(Double64(-Inf))) === (-1.0, 0.0)
+    @test HILO(coth(Double64(500.0))) === (1.0, 0.0) && isnan(coth(Double64(NaN)))
+end
