@@ -99,6 +99,13 @@ end
     return h, e, t
 end
 
+# Kept by decision (reassessment ruling D8), not by measurement. On the
+# host this path took 103 ns against 51 ns for the Payne-Hanek path it
+# guards (2026-12-09), so on the host it is the slower of the two. Its
+# cost on a device was not measured: a device kernel pays differently for
+# the fifteen-word integer sum of the other path. Until that is measured
+# the reduction, its certificate generator in gen/constants32.jl, and the
+# tables it generates stay as they are.
 @inline function _gpu32_cody_waite(h, l)
     k = round(h * _GPU32_INV_PI2_HEAD)
     p = (h, 0f0, 0f0)
