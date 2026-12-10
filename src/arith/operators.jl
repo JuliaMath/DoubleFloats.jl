@@ -22,20 +22,28 @@ routes(::typeof(inv), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _Batch
 
 # --- two words in, DoubleFloat out -----------------------------------------
 
-@inline function add_fpfp_db(x::T, y::T) where {T<:IEEEFloat}
-    return DoubleFloat{T}(add_fpfp_dd(x, y)...)
-end
+# A two-term sum or difference is a normalized pair as it stands.
+@inline add_fpfp_db(x::T, y::T) where {T<:IEEEFloat} = unsafe_double(T, add_fpfp_dd(x, y)...)
+@inline sub_fpfp_db(x::T, y::T) where {T<:IEEEFloat} = unsafe_double(T, sub_fpfp_dd(x, y)...)
 
-@inline function sub_fpfp_db(x::T, y::T) where {T<:IEEEFloat}
-    return DoubleFloat{T}(sub_fpfp_dd(x, y)...)
-end
+# The error term of a product or quotient is exact, and the pair
+# normalized, unless the result is near underflow; the normalizing
+# constructor serves those results and the ones that are not finite.
+@inline _exact_error(h::T) where {T<:IEEEFloat} = (abs(h) >= _small(T)) & (abs(h) < T(Inf))
+
+@noinline _mul_fpfp_rare(x::T, y::T) where {T<:IEEEFloat} = DoubleFloat{T}(mul_fpfp_dd(x, y)...)
+@noinline _dvi_fpfp_rare(x::T, y::T) where {T<:IEEEFloat} = DoubleFloat{T}(dvi_fpfp_dd(x, y)...)
 
 @inline function mul_fpfp_db(x::T, y::T) where {T<:IEEEFloat}
-    return DoubleFloat{T}(mul_fpfp_dd(x, y)...)
+    hi = x * y
+    _exact_error(hi) || return _mul_fpfp_rare(x, y)
+    return unsafe_double(T, hi, fma(x, y, -hi))
 end
 
 @inline function dvi_fpfp_db(x::T, y::T) where {T<:IEEEFloat}
-    return DoubleFloat{T}(dvi_fpfp_dd(x, y)...)
+    hi = x / y
+    _exact_error(hi) & _exact_error(x) || return _dvi_fpfp_rare(x, y)
+    return unsafe_double(T, hi, fma(-hi, y, x) / y)
 end
 
 # --- one word and one pair ---------------------------------------------------

@@ -56,6 +56,10 @@ Computes `hi = fl(a+b)` and `lo = err(a+b)`.
     # All five subtractions here are exact under IEEE-754 (Sterbenz / Knuth),
     # including in the subnormal range, so e is exact with no extra rounding.
     e = (a - (s - bb)) + (b - bb)
+    # With |b| within a rounding of floatmax, bb can round to infinity
+    # though s is finite, and e is then NaN. In that case |b| >= |a|, so
+    # the ordered form is exact and none of its intermediates overflows.
+    isfinite(e) || return (s, a - (s - b))
     return (s, e)
 end
 
@@ -145,6 +149,9 @@ Computes `hi = fl(a-b)` and `lo = err(a-b)`.
     a1 = hi + b
     b1 = hi - a1
     lo = (a - a1) - (b + b1)
+    # As in two_sum: a1 can round to infinity when |a| is within a rounding
+    # of floatmax. Then |a| >= |b| and the ordered form is exact.
+    isfinite(lo) || return (hi, -(b + (hi - a)))
     return hi, lo
 end
 
