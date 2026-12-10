@@ -4,7 +4,7 @@
 # (double32.jl). `exp` and `exp2` have one too, with their own fallbacks.
 const _DOUBLE32_WIDENED = (
     :expm1, :log, :log2, :log10, :log1p, :sin, :cos, :atan, :tan, :sinh, :cosh, :tanh,
-    :cot, :csc, :sec,
+    :cot, :csc, :sec, :coth, :csch, :sech, :asinh, :acosh,
 )
 
 struct _WidenedScalar{F}
@@ -48,12 +48,12 @@ end
 @inline _atanh32_interior(x) = abs(HI(x)) < 1f0
 @inline _atanh32_widened_ratio(x) = _double32_widened(_atanh_ratio, x)
 
-@inline routes(::typeof(atanh), ::Type{Double32}) = (
+# double32.jl puts the Float64 route ahead of these.
+@inline _atanh32_routes() = (
     _host_elementary_route("widened log1p ratio", _atanh32_interior, _atanh32_widened_ratio,
         (-1.0, 1.0), (-0.9, 0.9)),
     only(_widened_scalar_routes(atanh)),
 )
-@inline Base.atanh(x::Double32) = evaluate(routes(atanh, Double32), x)
 
 for F in (
     :exp,

@@ -31,9 +31,15 @@ const _DOUBLE32_FLOAT64_RANGES = (
     (:acos, ((-0.999f0, 0.999f0, false),)),
     (:acot, ((_DOUBLE32_TINY, 20.0f0, true),)),
     (:acsc, ((1.01f0, 20.0f0, true),)),
-    (:sinh, ((_DOUBLE32_TINY, 1.0f0, true),)),
-    (:cosh, ((_DOUBLE32_TINY, 1.0f0, true),)),
-    (:tanh, ((_DOUBLE32_TINY, 1.0f0, true),)),
+    (:sinh, ((_DOUBLE32_TINY, 20.0f0, true),)),
+    (:cosh, ((_DOUBLE32_TINY, 20.0f0, true),)),
+    (:tanh, ((_DOUBLE32_TINY, 12.0f0, true),)),
+    (:coth, ((Float32(0x1p-10), 12.0f0, true),)),
+    (:csch, ((Float32(0x1p-10), 20.0f0, true),)),
+    (:sech, ((-20.0f0, 20.0f0, false),)),
+    (:asinh, ((_DOUBLE32_TINY, 1000.0f0, true),)),
+    (:acosh, ((1.01f0, 1000.0f0, false),)),
+    (:atanh, ((_DOUBLE32_TINY, 0.999f0, true),)),
 )
 const _DOUBLE32_QUALIFIED = 200_000    # arguments measured for each range
 
@@ -216,6 +222,7 @@ const _DOUBLE32_AHEAD = (
     (:acos, :(_arc_routes(acos, Double32))),
     (:acsc, :(_arc_routes(acsc, Double32))),
     (:acot, :(_arc_routes(acot, Double32))),
+    (:atanh, :(_atanh32_routes())),
 )
 
 for (name, rest) in _DOUBLE32_AHEAD
