@@ -7,6 +7,8 @@
 @inline _double32_range(::typeof(log1p), h) = Float32(0x1p-40) <= abs(h) <= 0.0625f0
 @inline _double32_range(::Union{typeof(atan),typeof(sinh),typeof(cosh),typeof(tanh)}, h) =
     Float32(0x1p-40) <= abs(h) <= 1.0f0
+@inline _double32_range(::Union{typeof(sin),typeof(cos)}, h) = Float32(0x1p-10) <= abs(h) <= 4.0f0
+@inline _double32_range(::typeof(log10), h) = 0.0625f0 <= h <= 32.0f0
 
 @inline function _double32_bounded(f, h, l)
     binade = reinterpret(Float32, reinterpret(UInt32, h) & 0x7f800000)
