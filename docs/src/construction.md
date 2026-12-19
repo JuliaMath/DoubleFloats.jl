@@ -32,7 +32,8 @@ back to `Int` or `BigInt`. A fractional or nonfinite pair raises
 
 Construct a complex value from two values of the same precision, as in
 `ComplexDF64(df64"0.2", df64"0.3")`. To round Julia's `pi` directly to
-`Double64`, use `Double64(pi)`.
+`Double64`, use `Double64(pi)`. Any other `AbstractIrrational` that
+converts to `BigFloat` rounds to the nearest pair the same way.
 
 ## Working with two words
 

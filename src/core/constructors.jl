@@ -193,8 +193,13 @@ end
 
 # 4p + 64 bits: twice the precision of the pair, and a margin against a
 # value that lies close to the midpoint of two pairs.
-DoubleFloat{F}(x::AbstractIrrational) where {F<:IEEEFloat} =
+DoubleFloat{F}(x::Irrational) where {F<:IEEEFloat} =
     DoubleFloat{F}(BigFloat(x; precision = 4 * precision(F) + 64))
+
+# Another AbstractIrrational need only convert to BigFloat at the precision
+# in effect, so the precision is set around the conversion, as Base does.
+DoubleFloat{F}(x::AbstractIrrational) where {F<:IEEEFloat} =
+    DoubleFloat{F}(setprecision(() -> BigFloat(x)::BigFloat, BigFloat, 4 * precision(F) + 64))
 
 # Any other real number, through its own conversion and subtraction.
 function DoubleFloat{F}(x::Real) where {F<:IEEEFloat}

@@ -47,6 +47,14 @@ that returns something different from 2.0.1.
   for `^` a vector and a scalar exponent. Other shapes were accepted and
   then failed inside `simdmap!`; they are a `MethodError` at the call.
 
+### Defects fixed
+
+- `DoubleFloat{F}(x)` for an `AbstractIrrational` other than Base's
+  `Irrational` threw `MethodError`: it passed a `precision` keyword that
+  the interface does not require. Such a value, for example a
+  `RationalRoot` from RationalRoots.jl, now converts to the nearest pair.
+  Conversion, promotion, and `Complex` construction follow. (#334)
+
 ### Deprecated
 
 - `x + (hi, lo)`, `-`, `*`, `/` with the words of one operand as a tuple.

@@ -135,6 +135,11 @@ function nearestpair(::Type{T}, r::Rational{BigInt}) where {T}
 end
 sameword(x::T, y::T) where {T<:DoubleFloat} = HI(x) === HI(y) && LO(x) === LO(y)
 
+# An irrational that implements only what Base asks of an AbstractIrrational:
+# conversion to BigFloat at the precision in effect.
+struct SquareRootOfTwo <: AbstractIrrational end
+Base.BigFloat(::SquareRootOfTwo) = sqrt(BigFloat(2))
+
 # Rationals with numerator and denominator of about `bits` bits, spread over
 # a few binades around one, from the suite's own generator.
 function widerationals(n, bits; seed = 0x5eed)
