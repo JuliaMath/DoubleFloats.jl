@@ -14,19 +14,22 @@
     @test BigInt(one) == convert(BigInt, Double32(1))
     @test Double16(1) == convert(Double16, BigInt(1))
 
+    # Measured inside a function: before Julia 1.12 `@allocated` at top
+    # level counts the box that holds the result.
+    convert_allocations(::Type{T}, x) where {T} = @allocated convert(T, x)
     x = rand()
     @test convert(Double64, x) isa Double64
-    allocs = @allocated convert(Double64, x)
-    @test allocs == 0
+    convert_allocations(Double64, x)
+    @test convert_allocations(Double64, x) == 0
 
     x32 = rand(Float32)
-    allocs32 = @allocated convert(Double64, x32)
-    @test allocs32 == 0
+    convert_allocations(Double64, x32)
+    @test convert_allocations(Double64, x32) == 0
 
     z = rand(ComplexF64)
     @test convert(ComplexDF64, z) isa ComplexDF64
-    allocs = @allocated convert(ComplexDF64, z)
-    @test allocs == 0
+    convert_allocations(ComplexDF64, z)
+    @test convert_allocations(ComplexDF64, z) == 0
 end # convert
 
 @testset "construct $T" for T in (Double16, Double32, Double64)

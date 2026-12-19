@@ -57,10 +57,13 @@ end
             @test abs(BigFloat(mod2pi(T(-10))) - mod(big(-10.0), 2big(pi))) <= 4 * eps(T(6.0))
         end
     end
+    # Measured inside a function: before Julia 1.12 `@allocated` at top
+    # level counts the box that holds the result.
+    mod2pi_allocations(x) = @allocated mod2pi(x)
     x, y = Double64(735.13), Double64(-735.13)
-    mod2pi(x); mod2pi(y)
-    @test (@allocated mod2pi(x)) == 0
-    @test (@allocated mod2pi(y)) == 0
+    mod2pi_allocations(x); mod2pi_allocations(y)
+    @test mod2pi_allocations(x) == 0
+    @test mod2pi_allocations(y) == 0
 end
 
 @testset "Double16 quotient and remainder from exact Float64 values" begin
