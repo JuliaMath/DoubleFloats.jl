@@ -1,5 +1,6 @@
 # Checksums of output bits, one per block of 256 inputs.
 # Written by test/golden/generate.jl. Do not edit by hand.
+# Recorded from DoubleFloats 2.0.1.
 "*2/Double16" = ["c55b5a1a", "f0d266e4", "bb53af9a", "81f1c8e6", "bdfe899f", "8e4f334a", "295f6eb8", "0efc2186", "950c60f7", "3951e9ed", "09bf3ac7", "eb3b8125", "22f137a3", "5b3cd671", "fa9f8de3", "fa4cfd8f", "df7819df", "2be10ac2", "5bf32e9a", "c10a6ff7"]
 "*2/Double32" = ["e01fe146", "2bae49d7", "36e08129", "9c52efb7", "596404e4", "58e30549", "82e915de", "792732f8", "21b8192b", "8d465998", "884a378c", "21a3ae55", "5b491c7d", "40b74e2e", "679bde6b", "dfdb20e1", "4f647cfe", "1837befc", "abd31a10", "9071434c"]
 "*2/Double64" = ["5fc50d13", "84c75151", "57c5c532", "d20b66d4", "f556af92", "c516a2a6", "e9f9ce6a", "8104664d", "3e73629e", "4fe1a5ba", "2a89316b", "8699a99d", "09f4e15b", "e76ee9a6", "675101ac", "d30dc439", "08b37096", "fb84aa01", "5af8e7cb", "5df0a1d2"]

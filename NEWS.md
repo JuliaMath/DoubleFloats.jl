@@ -2,7 +2,7 @@
 
 The changes from 1.12 to 2.0.0 are under [2.0.0](#200).
 
-## Unreleased, for 2.0.1
+## 2.0.1
 
 No exported name is removed. The entries under "Results that change"
 are the ones to read before upgrading: each is a call that returns
