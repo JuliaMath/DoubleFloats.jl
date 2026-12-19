@@ -149,6 +149,10 @@ end
         @test (@inferred agm(T(1), T(2))) isa T
         @test (@inferred agm1(T(2))) isa T
         @test SpecialFunctions.ellipk(T(0.5)) isa T
+        # A narrower pair is the Double64 result rounded once.
+        @test all(m -> SpecialFunctions.ellipk(T(m)) === T(SpecialFunctions.ellipk(Double64(T(m)))), (0.0, 0.1, 0.5, 0.934, 0.999))
+        @test isinf(SpecialFunctions.ellipk(T(1)))
+        @test_throws DomainError SpecialFunctions.ellipk(T(1.5))
         @test abs(BigFloat(agm(T(1), T(2))) - big"1.4567910310469068691864323832650819749738639432213") <= 8 * eps(T(1.5))
     end
     g = SplitMix64(11)

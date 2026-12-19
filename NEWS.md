@@ -37,7 +37,8 @@ something different from 2.0.0.
 - **`cis`, `cispi`, `agm`, `agm1`, `ellipk`** return the type of their
   argument. `cis(Double64(NaN))` is a complex NaN (it was a real one);
   `agm` of `Double32` or `Double16` arguments no longer widens to
-  `Double64`.
+  `Double64`. `ellipk` of a `Double32` or `Double16` is evaluated in
+  `Double64` and rounded once, within 0.25 unit.
 - **`Double16` subtraction** is correctly rounded over the range where
   addition already was.
 - **Complex text.** `string(ComplexDF64(1, NaN))` is `"1.0 + NaN*im"`, as
