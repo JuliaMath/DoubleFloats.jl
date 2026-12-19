@@ -76,8 +76,8 @@ heads, and the manual builds with its doctests at the head of
 | 5.4 | seven `doc` commits ending at `bee8dead`, on `reassess-2.0.1` | `WhatIsNew.md` and `LowLevelChanges.md` are in `NEWS.md` under 2.0.0; three reviews moved to `docs/archive/` |
 | Versions | `b68dc3c4` (2.0.1), `5d281244` (2.1.0) | `Project.toml`, `CITATION.cff`, `NEWS.md` headings; the corpus header names its version. The date in `CITATION.cff` is 2026-12-19: set it to the day of release |
 | `ellipk` | `3baab542`, on `reassess-2.0.1` | Found by the accuracy comparison: 3.0 unit for `Double32` since 1C.2. Evaluated in `Double64` and rounded, 0.25 unit |
-| Speed against 2.0.0 | this commit | `docs/reports/benchmark-2.0.0.md`: 219 benchmarks, 67 faster, none above 1.2, largest ratio 1.05 |
-| Accuracy against 2.0.0 | this commit | `docs/reports/accuracy-2.0.0.md`, by `docs/reports/accuracy-compare.jl`: 105 rows, 95 the same; nine `Double32` rows higher by 0.01 on the `Float64` ranges, `ellipk` lower |
+| Speed against 2.0.0 | this commit | `docs/reports/benchmark-2.0.0.md`: 219 benchmarks, 69 faster, none above 1.2, largest ratio 1.15 (`Double32 / arithmetic / x + Float64`) |
+| Accuracy against 2.0.0 | this commit | `docs/reports/accuracy-2.0.0.md`, by `docs/reports/accuracy-compare.jl`: 105 rows, 94 the same; eight `Double32` rows higher by at most 0.02 on the `Float64` ranges and `Double64` `sqrt squared` 2.86 to 2.97; both `Double32` `ellipk` rows lower |
 
 ## Not done
 

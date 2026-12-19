@@ -240,7 +240,7 @@ function scalar_rows(T)
             "ellipk",
             ellipk,
             x -> big(pi) / (2 * DoubleFloats.agm(big"1.0", sqrt(1 - x))),
-            () -> T(1) - T(2.0)^(-20 - 30rand()),
+            () -> T(1) - T(2)^T(-20 - 30rand()),
             ulp;
             domain = "1 - 2⁻²⁰⁻⁵⁰",
         ),
@@ -271,7 +271,7 @@ resid(T, M) = Float64(BigFloat(maximum(abs.(M))) / BigFloat(eps(T)))
 function matrix_rows(T)
     return [
         matres("eigen residual  ‖AV−VΛ‖", n -> begin
-            A = rand(T, n, n) .- 0.5
+            A = rand(T, n, n) .- T(0.5)
             F = eigen(A)
             resid(T, A * F.vectors - F.vectors * Diagonal(F.values)) / n
         end),
@@ -284,7 +284,7 @@ function matrix_rows(T)
             resid(T, sqrt(A)^2 - A) / Float64(maximum(abs.(A))) / n
         end),
         matres("sin²+cos²−I", n -> begin
-            A = rand(T, n, n) .- 0.5
+            A = rand(T, n, n) .- T(0.5)
             s, c = sincos(A)
             resid(T, s * s + c * c - I) / n
         end),

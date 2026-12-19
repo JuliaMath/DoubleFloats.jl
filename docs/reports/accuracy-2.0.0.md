@@ -9,7 +9,7 @@ type, as in the accuracy report; matrix rows are identity residuals.
 
 | Rows compared | Worst error lower | Worst error higher | Same |
 |--:|--:|--:|--:|
-| 105 | 1 | 9 | 95 |
+| 105 | 2 | 9 | 94 |
 
 ## Double64
 
@@ -30,3 +30,4 @@ type, as in the accuracy report; matrix rows are identity residuals.
 | Hyperbolic and Inverse Hyperbolic Functions | `acosh` | (1, 101) | 0.03 | 0.03 | 0.12 | 0.13 |
 | Hyperbolic and Inverse Hyperbolic Functions | `atanh` | (-1, 1) | 0.02 | 0.02 | 0.12 | 0.13 |
 | Special Functions | `ellipk` | (0, 1) | 0.07 | 0.02 | 0.17 | 0.11 |
+| Special Functions | `ellipk` | 1 - 2⁻²⁰⁻⁵⁰ | 0.07 | 0.03 | 0.20 | 0.12 |

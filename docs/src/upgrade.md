@@ -8,13 +8,18 @@ Each section gives the change to make in your code. The
 [release notes](https://github.com/JuliaMath/DoubleFloats.jl/blob/main/NEWS.md#200)
 list every change by topic.
 
-## Use literals that give the intended result type
+## A pair with another number gives the pair
 
 **In 1.12**, `0.5 * x` could keep a `Double32` result by narrowing the
 `Float64` operand.
 
-**In 2.0**, it promotes to `Double64`. Use a Float32 literal or an integer
-when the result should stay in `Double32`.
+**In 2.0**, it promoted to `Double64`.
+
+**In 2.1**, a pair combined with any other real number gives the pair's
+own type. The other operand is converted to the pair first, so `0.5 * x`
+is `Double32(0.5) * x`. This holds on either side, and for a `Float64`, a
+`Float128`, or a `BigFloat` operand as for an integer. Two pairs of
+different widths give the wider pair.
 
 ```jldoctest
 julia> using DoubleFloats
@@ -22,14 +27,19 @@ julia> using DoubleFloats
 julia> x = Double32(4);
 
 julia> (typeof(0.5 * x), typeof(0.5f0 * x), typeof(x / 2))
-(Double64, Double32, Double32)
+(Double32, Double32, Double32)
+
+julia> (typeof(x + big"0.1"), typeof(x + Double64(1)))
+(Double32, Double64)
 
 julia> atan(x, 2) isa Double32
 true
 ```
 
-Review element types in arrays that use expressions such as `2.0 .* v`.
-Write `2 .* v` for a scale by an integer.
+Convert the pair when the wider result is wanted: `0.5 * Double64(x)`,
+or `big(x) - reference` for an error measured against a `BigFloat`
+reference. Comparison does not convert: `x == 0.1`, `x < 0.1`, and
+`x <= 0.1` compare the exact values, so `Double32(0.1) == 0.1` is false.
 [Computing on devices](@ref)
 
 ## Construct pairs with two floating-point arguments

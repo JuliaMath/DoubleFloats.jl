@@ -83,14 +83,22 @@ with a `GPUDouble32` already promotes `Float32` operands such as `2f0`.
 
 | Operand | With a `GPUDouble32` |
 |:--|:--|
-| `Float32`, `Bool`, fixed-width integer | Promoted exactly to `GPUDouble32` |
-| `Float64` | `ArgumentError` |
+| `Float32`, `Float16`, `Bool`, fixed-width integer | Promoted exactly to `GPUDouble32` |
+| `Float64`, `Float128`, `BigFloat` | Rounded to `GPUDouble32` |
+| `Double32`, `Double16` | `GPUDouble32` |
+| `Double64` | `Double64` |
 
-A `Float64` operand has no promotion. The exact result would need
-`Float64` arithmetic, which a device kernel may not use, and rounding the
-operand to `Float32` without saying so would discard half of its digits.
-Write the constant as `0.5f0` or `gpu32"0.1"`, or convert on the host
-with `GPUDouble32(Double32(x))`.
+An operand of another type, on either side, is converted as
+`GPUDouble32(x)` converts it: to the nearest `Double32`, then to the
+carrier. `GPUDouble32(x)` accepts a `Float16`, `Float64`, `Float128`,
+`BigFloat`, `Double16`, or `Double64`, and each of those types constructs
+from a `GPUDouble32` as it does from the `Double32` of equal value.
+`convert` follows the constructors. Comparison with a `Float64`, a
+`Float128`, or a `BigFloat` uses the exact values and converts nothing.
+
+Conversion from a `Float64` uses `Float64` arithmetic. In a device kernel
+it needs a device that has it; where `Float64` is unavailable, write the
+constant as `0.5f0` or `gpu32"0.1"`, or convert on the host.
 
 Conversion to a fixed-width integer has two forms.
 

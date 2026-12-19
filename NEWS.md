@@ -9,6 +9,22 @@ that returns something different from 2.0.1.
 
 ### Results that change
 
+- **A pair with any other real number gives the pair.** The other
+  operand is converted to the pair's type, on either side:
+  `x + 0.1` is `x + Double32(0.1)` for a `Double32`, and likewise with a
+  `Float128` or a `BigFloat`. 2.0 gave `Double64` for a `Double32` with a
+  `Float64`, `Float128` for a pair with a `Float128`, and `BigFloat` for
+  a pair with a `BigFloat`; `Double16` with a `Float32` or `Float64`
+  gave the wider pair. Two pairs of different widths still give the
+  wider pair. Convert the pair for the wider result:
+  `0.5 * Double64(x)`, `big(x) - reference`. Comparison is unchanged and
+  exact: `Double32(0.1) == 0.1` is false.
+- **`DoubleFloat{F}(x::Float128)` is the nearest pair**, as from a
+  `BigFloat`. Where the remainder rounded up to half a unit of the high
+  word the pair was not normalized, and a remainder that underflowed
+  left a negative zero low word. `acot`, `acsc`, `atan(y, x)`, and the
+  complex `log`, `asin`, `acos`, and `atan`, which convert from
+  `Float128`, return a positive zero low word there.
 - **Stepping is symmetric in sign.** `nextfloat(-x) === -prevfloat(x)`,
   `eps(-x) === eps(x)`, and `ulp(-x) === ulp(x)` for every finite `x`.
   At a negative power of two the unit was half of the unit at the
@@ -47,6 +63,12 @@ that returns something different from 2.0.1.
   for `^` a vector and a scalar exponent. Other shapes were accepted and
   then failed inside `simdmap!`; they are a `MethodError` at the call.
 
+- **`A' * B` for matrices of `Double32` or `Double16`**, and `A * B'`,
+  and the same with `transpose`, take the wider product that `A * B`
+  takes, and round as it does. They ran the generic loop, which
+  accumulates each entry in the narrow pair: 2.6 ms against 0.15 ms at
+  n = 64 for `Double32`.
+
 ### Defects fixed
 
 - `DoubleFloat{F}(x)` for an `AbstractIrrational` other than Base's
@@ -64,15 +86,24 @@ that returns something different from 2.0.1.
 
 ### Changed messages
 
-- `GPUDouble32` with a `Float64` operand throws an `ArgumentError` that
-  names the rule and the three ways to write the operand. It was Base's
-  "promotion … failed to change any arguments".
 - `sqrt` and `log` of a matrix that is not square throw a
   `DimensionMismatch`, as `exp` and `expm1` do and as `LinearAlgebra`
   does. It was an `ErrorException`, "matrix must be square".
 
 ### Added
 
+- **`GPUDouble32` converts from and to every float the package handles.**
+  `GPUDouble32(x)` accepts a `Float16`, `Float64`, `Float128`, `BigFloat`,
+  `Double16`, or `Double64` and converts as `GPUDouble32(Double32(x))`
+  does; each of those types constructs from a `GPUDouble32`. An operand
+  of any of those types but `Double64` is converted to `GPUDouble32`, so
+  `x + 0.5` and `0.5 * x` work; with `Double64` the result is
+  `Double64`. Comparison with a `Float64`, `Float128`, or `BigFloat` is
+  exact. These threw `MethodError` or Base's "promotion … failed to
+  change any arguments".
+- `==`, `<`, and `<=` between a pair and a `Float128` compare the exact
+  values. They converted the pair to `Float128`, which rounds a
+  `Double64` whose words are far apart.
 - `DoubleFloats.Route` and `DoubleFloats.Guarantee` are public and
   documented.
 - `DoubleFloats.route(f, x, y)` returns the record for a function that
