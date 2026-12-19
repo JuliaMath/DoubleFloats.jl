@@ -18,8 +18,8 @@ The implementation plan is `docs/reassessed.md`.
 - Every file under `src/` and `ext/` (13,750 lines) was read, and the
   manual, the top-level documents, and the working documents were read or
   surveyed.
-- The earlier analyses (`docs/regainspeed.md`, `docs/newfixes.md`,
-  `docs/fixes2.md`, `docs/newreview.md`, `LowLevelChanges.md`) were read
+- The earlier analyses (`docs/archive/regainspeed.md`, `docs/newfixes.md`,
+  `docs/archive/fixes2.md`, `docs/archive/newreview.md`, `LowLevelChanges.md`) were read
   first. Nothing here repeats an item they closed or measured and rejected.
 - Each performance item was timed before and after with a prototype
   defined outside the repository. Each prototype was compared with the

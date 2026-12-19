@@ -14,12 +14,12 @@ new device method is tested and qualified.
 
 1. Review the current working tree against commit `866c35b0` on `upstream`,
    using `git diff HEAD` and including the new
-   [complex atan test fixture](../test/gpu32/complex_atan.jl).
+   [complex atan test fixture](../../test/gpu32/complex_atan.jl).
 2. Review standards and intended behavior independently. Use
-   [CONTRIBUTING.md](../CONTRIBUTING.md), the
-   [function contributor guide](src/addingfunctions.md), the current user
+   [CONTRIBUTING.md](../../CONTRIBUTING.md), the
+   [function contributor guide](../src/addingfunctions.md), the current user
    requirements for Julia 1.10 and 1.11 compatibility, and the
-   [device contract](src/device.md).
+   [device contract](../src/device.md).
 3. Reproduce numerical findings with small examples, compare them with
    baseline behavior, and spot-check surrounding source and release
    evidence. Report defects, missing checks, and improvement opportunities
@@ -44,7 +44,7 @@ negative `BigFloat` values on that Julia version, the negation used by
 distinguishes the two sides. This affects the overflow boundary and the
 boundary between zero and the first subnormal. It is introduced by the
 working-tree compatibility path.
-[Constructor](../src/core/constructors.jl#L126-L147)
+[Constructor](../../src/core/constructors.jl#L126-L147)
 
 On Julia 1.10.14, the first conversion below was finite at 256 bits and
 became `-Inf16` at 32 bits. The second changed from the first negative
@@ -67,7 +67,7 @@ Compare the original signed value directly with the signed midpoint and
 reverse the comparison for negative values. Add both cases to the
 constructor tests with the input precision and the ambient precision
 varied independently.
-[Existing midpoint tests](../test/unit/construct.jl#L38-L49)
+[Existing midpoint tests](../../test/unit/construct.jl#L38-L49)
 
 ### P1 · Exact conversion races on Julia 1.10 and 1.11
 
@@ -79,7 +79,7 @@ run an addition at the wrong precision or restore the first thread's
 temporary precision as the new default. The implementation predates the
 working-tree changes. Lowering the minimum Julia version exposes it on
 the newly supported versions.
-[Exact conversion](../src/contract/convert.jl#L61-L91)
+[Exact conversion](../../src/contract/convert.jl#L61-L91)
 
 This probe, run with `julia --project=. --threads=2`, intermittently
 returned exactly `1` for the nonzero-offset input on Julia 1.10.14 and
@@ -107,7 +107,7 @@ an explicit MPFR rounding mode. Test both that the low word survives
 concurrent calls and that ambient precision stays unchanged. Audit the
 complex `BigFloat` fallback separately because it also changes precision
 around a computation.
-[Complex fallback](../src/elementary/complex.jl#L844-L850)
+[Complex fallback](../../src/elementary/complex.jl#L844-L850)
 
 ### P3 · The documented device contract lacks an automated device gate
 
@@ -116,10 +116,10 @@ checks, a CUDA hardware test, and an IR survey that checks for
 `Float64`. The normal CI matrix runs `Pkg.test()`, which includes the
 host checks but never invokes the compiler survey or hardware suite.
 A device-only regression can therefore pass the normal matrix.
-[Device contract](src/device.md#support) ·
-[CI workflow](../.github/workflows/CI.yml#L23-L40) ·
-[Host fixture wiring](../test/runtests.jl#L41-L45) ·
-[CUDA test](../test/gpu32/elementary.jl#L5-L13)
+[Device contract](../src/device.md#support) ·
+[CI workflow](../../.github/workflows/CI.yml#L23-L40) ·
+[Host fixture wiring](../../test/runtests.jl#L41-L45) ·
+[CUDA test](../../test/gpu32/elementary.jl#L5-L13)
 
 Run the driverless carrier survey in CI. Keep the hardware comparison
 as a named release check until there is a suitable GPU runner.
@@ -134,9 +134,9 @@ as a named release check until there is a suitable GPU runner.
    guard. Keep the fixed cases and add a seeded reference sweep, points on
    both sides of the seams, and separate expectations for gradual and
    flushed results.
-   [Contributor guide](src/addingfunctions.md#test-against-a-higher-precision-reference) ·
-   [Fixture](../test/gpu32/complex_atan.jl#L5-L20) ·
-   [Implementation](../src/elementary/gpu32_arctrig.jl#L128-L163)
+   [Contributor guide](../src/addingfunctions.md#test-against-a-higher-precision-reference) ·
+   [Fixture](../../test/gpu32/complex_atan.jl#L5-L20) ·
+   [Implementation](../../src/elementary/gpu32_arctrig.jl#L128-L163)
 
 2. **Low · Apply the documented formatter to the changed code.**
    JuliaFormatter 2.14.12 with the repository configuration reformats
@@ -144,18 +144,18 @@ as a named release check until there is a suitable GPU runner.
    conditions, and the complex `atan` fixture. This was verified in
    a temporary copy. Keep any formatting changes to unrelated existing
    code separate.
-   [Convention](../CONTRIBUTING.md#L102-L105) ·
-   [Public declaration](../src/DoubleFloats.jl#L54-L57) ·
-   [Contraction test](../test/contraction.jl#L24-L39) ·
-   [Fixture](../test/gpu32/complex_atan.jl#L8-L19)
+   [Convention](../../CONTRIBUTING.md#L102-L105) ·
+   [Public declaration](../../src/DoubleFloats.jl#L54-L57) ·
+   [Contraction test](../../test/contraction.jl#L24-L39) ·
+   [Fixture](../../test/gpu32/complex_atan.jl#L8-L19)
 
 3. **Low · Make the near-pole scaling constants derive from one choice.**
    The literal `-49` is `100 - 149` for decoding subnormal bits and
    `101` is `100 + 1` for the logarithm correction. Name the shared
    scaling exponent or document those relationships beside each use,
    so changing the lift cannot silently change the result.
-   [Scaling helper](../src/elementary/gpu32_arctrig.jl#L113-L118) ·
-   [Logarithm correction](../src/elementary/gpu32_arctrig.jl#L147-L153)
+   [Scaling helper](../../src/elementary/gpu32_arctrig.jl#L113-L118) ·
+   [Logarithm correction](../../src/elementary/gpu32_arctrig.jl#L147-L153)
 
 ## Existing source defect outside the recent diff
 
@@ -168,8 +168,8 @@ infinity for every step count. For finite inputs, computing one spacing
 and multiplying by the step count can also disagree with repeated
 steps across a low-word binade boundary. The affected methods are
 unchanged from `866c35b0`.
-[Stepping implementation](../src/core/reflection.jl#L127-L162) ·
-[Existing monotonicity tests](../test/unit/coverage.jl#L176-L192)
+[Stepping implementation](../../src/core/reflection.jl#L127-L162) ·
+[Existing monotonicity tests](../../test/unit/coverage.jl#L176-L192)
 
 ```julia
 using DoubleFloats
@@ -195,7 +195,7 @@ a fast path for steps that stay in a single spacing region.
   those runs match the reviewed code. This review ran targeted numerical
   probes and the wider CUDA survey rather than repeating the whole host
   matrix.
-- The historical [release-readiness audit](reports/release-readiness.md#release-rulings)
+- The historical [release-readiness audit](../reports/release-readiness.md#release-rulings)
   reports a `BigFloat(nextfloat(zero(Double64)))` exception. That
   particular expression succeeded in this review. The concurrent
   precision issue above is distinct. Refresh the readiness record
@@ -260,8 +260,8 @@ a fast path for steps that stay in a single spacing region.
   `atan` assertions with Julia 1.13.3 and CUDA.jl 6.5.1. The elementary
   CUDA tests also passed on the same GPU with Julia 1.10.14 and CUDA.jl
   5.11.3. The hardware run remains a named release check.
-  [Device guide](src/device.md#existing-double32-calls-on-cuda) ·
-  [CUDA test guide](../test/gpu32/README.md)
+  [Device guide](../src/device.md#existing-double32-calls-on-cuda) ·
+  [CUDA test guide](../../test/gpu32/README.md)
 - The host suite passed on Julia 1.10.14, 1.11.7, 1.12.7, and 1.13.3.
   JuliaFormatter was applied to the changed hunks. The documentation
   build and doctests passed.

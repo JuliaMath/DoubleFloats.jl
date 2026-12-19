@@ -22,7 +22,7 @@ when the low word is nonzero. In the subnormal high-word region every
 low word is zero. Starting at `zero(Double64)`, a million steps take
 about 25 ms, and ten million take about 250 ms. A count of `2^52` should
 reach `Double64(floatmin(Float64))` directly. This is a regression in
-`2b794eae`. [Counted stepping](../src/core/reflection.jl#L149-L199) ·
+`2b794eae`. [Counted stepping](../../src/core/reflection.jl#L149-L199) ·
 [Previous correction plan](newreview.md#correction-plan)
 
 **Fix.** Add a high-word jump for intervals where the pair advances by
@@ -44,8 +44,8 @@ single-step methods first. Accept `Integer` counts using bounded
 chunks and sign-safe arithmetic. Test signed, unsigned, and `BigInt`
 counts, including `typemin(Int)` and counts larger than `typemax(Int)`
 on a path where saturation can be verified. Use `HILO` or `isequal`
-to verify zero signs. [Single and counted methods](../src/core/reflection.jl#L127-L163) ·
-[Existing coverage](../test/unit/coverage.jl#L198-L239)
+to verify zero signs. [Single and counted methods](../../src/core/reflection.jl#L127-L163) ·
+[Existing coverage](../../test/unit/coverage.jl#L198-L239)
 
 ### P2 · Exact BigFloat conversion drops stored subnormals when the CPU flushes
 
@@ -58,8 +58,8 @@ On a host with flushing enabled, `BigFloat` returns 1 and 0 respectively.
 Gradual mode retains both values. This is an existing gap in the exact
 conversion contract. The earlier threaded precision reproducer still
 passes on Julia 1.10.14 and 1.11.7 in gradual mode.
-[Exact conversion](../src/contract/convert.jl#L61-L105) ·
-[Word decoding](../src/core/constructors.jl#L170-L177)
+[Exact conversion](../../src/contract/convert.jl#L61-L105) ·
+[Word decoding](../../src/core/constructors.jl#L170-L177)
 
 **Fix.** Classify zero and subnormal words from their bits and derive
 the required precision from those bits. For binary64 subnormals,
@@ -77,10 +77,10 @@ The device guide documents the three `Double32` kernel methods for
 CUDA.jl 5 and 6. CUDA 5.11.3 passed an earlier local hardware probe,
 but the checked-in survey targets the CUDA 6 compiler layout and the
 CI job resolves CUDA 6.5. Changes to the distinct CUDA 5 method-table
-branch have no automated check. [Device guide](src/device.md#existing-double32-calls-on-cuda) ·
-[CUDA extension](../ext/DoubleFloatsCUDAExt.jl#L7-L19) ·
-[CI job](../.github/workflows/CI.yml#L51-L61) ·
-[Survey configuration](../test/gpu32/survey.jl#L80-L85)
+branch have no automated check. [Device guide](../src/device.md#existing-double32-calls-on-cuda) ·
+[CUDA extension](../../ext/DoubleFloatsCUDAExt.jl#L7-L19) ·
+[CI job](../../.github/workflows/CI.yml#L51-L61) ·
+[Survey configuration](../../test/gpu32/survey.jl#L80-L85)
 
 **Fix.** Add a small driverless CUDA 5 smoke check on Julia 1.10.
 Use a compatible test environment and the CUDA 5 compiler parameters.
@@ -98,7 +98,7 @@ checks should exercise the zero-low-word workload as well as the
 existing low-word benchmark. Treat the fixes below as independent
 changes so each has a focused regression test or benchmark. The
 contributor guide specifies a golden corpus update only where the
-affected public outputs change. [Contributor guide](../CONTRIBUTING.md)
+affected public outputs change. [Contributor guide](../../CONTRIBUTING.md)
 
 ## Other correctness findings
 
@@ -110,9 +110,9 @@ prefix and returns 16. The wrapper also lacks a range check before
 passing a radix through to MPFR, whose native interface only accepts
 0 and 2 through 62. An out-of-range radix reaching that interface can
 terminate the process. The same wrapper serves `GPUDouble32`.
-[Parser](../src/io/parse.jl#L14-L23) ·
-[Device parser](../src/io/parse.jl#L82-L87) ·
-[Current parse coverage](../test/conformance/parse.jl#L61-L66)
+[Parser](../../src/io/parse.jl#L14-L23) ·
+[Device parser](../../src/io/parse.jl#L82-L87) ·
+[Current parse coverage](../../test/conformance/parse.jl#L61-L66)
 
 **Fix.** Validate the radix in Julia before computing a logarithm
 or calling MPFR. Handle 0 separately and budget enough precision for
@@ -132,8 +132,8 @@ underlying Float16 range even though the final sample is about
 5.132211303256903. The ordinary sampler returns `Inf` for these draws
 on Julia 1.10.14 and 1.13.3. A 1.13.3 run with `Xoshiro(47)` first
 encountered a nonfinite sample on draw 2,554.
-[Polar sampler](../src/random/rand.jl#L71-L85) ·
-[Current sampling test](../test/conformance/misc.jl#L61-L63)
+[Polar sampler](../../src/random/rand.jl#L71-L85) ·
+[Current sampling test](../../test/conformance/misc.jl#L61-L63)
 
 **Fix.** Form the normalized direction before multiplying by
 `sqrt(-log(s))`. For Double16, compute the radius from the original
@@ -151,8 +151,8 @@ finite. Benchmark Double32 and Double64 if changing the shared kernel.
 positive zero on both tested Julia versions. The widening path adds a
 positive zero low word to a negative zero high word. Narrowing and
 conversion to the word type preserve the sign in these cases.
-[Machine conversion](../src/contract/convert.jl#L7-L15) ·
-[Current conversion coverage](../test/conformance/convert.jl#L86-L94)
+[Machine conversion](../../src/contract/convert.jl#L7-L15) ·
+[Current conversion coverage](../../test/conformance/convert.jl#L86-L94)
 
 **Fix.** Return the widened high word directly when the low word is
 encoded zero. Keep the rounded sum for a nonzero low word. Test both
@@ -166,7 +166,7 @@ discard it through a floating-point zero test.
 `significand(Double64(NaN))` raise `DomainError` via `exponent`.
 Base's corresponding machine-float calls return the special values.
 The pair method handles only finite nonzero inputs.
-[Reflection](../src/core/reflection.jl#L73-L89)
+[Reflection](../../src/core/reflection.jl#L73-L89)
 
 **Fix.** Return special values before computing the exponent. Leave
 `exponent`'s domain behavior intact. Verify both zeros, both infinities
@@ -185,8 +185,8 @@ Double32 values with a nonzero low word, the current path allocated
 about 51 MB and took about 44 ms. A scratch guard that recognized exact
 widening produced the same accumulated hash with no allocation in
 about 0.25 ms. This benchmark covers the admitted case.
-[Hash implementation](../src/contract/hash.jl#L1-L14) ·
-[Existing equality and hash tests](../test/conformance/order.jl#L100-L116)
+[Hash implementation](../../src/contract/hash.jl#L1-L14) ·
+[Existing equality and hash tests](../../test/conformance/order.jl#L100-L116)
 
 **Fix.** For Double16 and Double32, use Float64 when the sum is exact.
 Prove exactness from the residual before using the machine word's
@@ -205,7 +205,7 @@ For 10,000 ordinary Double32 values at requested precision 128, the
 current code allocated about 1.84 MB. Constructing directly at the
 requested precision in a scratch probe produced equal values and
 allocated about 1.20 MB. The probe did not show a meaningful timing
-difference. [Explicit precision conversion](../src/contract/convert.jl#L96-L106)
+difference. [Explicit precision conversion](../../src/contract/convert.jl#L96-L106)
 
 **Fix.** After correcting subnormal decoding, use the requested
 precision directly when it holds the exact pair. Otherwise construct

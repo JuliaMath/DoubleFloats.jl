@@ -897,7 +897,7 @@ signature that does not match fails silently.
 the reason for `_lu_head_admitted`'s lower bound `2^-20` is known. It
 came in with `01c83931` ("Recover CPU performance in DoubleFloats 2.0")
 and neither `docs/` nor `planning/` mentions it. Steps:
-1. Read that commit and `docs/regainspeed.md` for the derivation; if
+1. Read that commit and `docs/archive/regainspeed.md` for the derivation; if
    none, derive the bound the kernel actually needs (`_panel_product`
    and `sub_pair_core` are unguarded, so the requirement is that no
    intermediate be subnormal or overflow) and write it as the comment

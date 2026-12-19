@@ -159,5 +159,5 @@ GPU. [CUDA test guide](../../test/gpu32/README.md)
 The checks above used the working candidate. Run the named hardware
 release check again on the release commit. The downstream table is
 historical and its unresolved cases have not been rerun in this
-follow-up. See the [source review corrections](../newreview.md#correction-results)
+follow-up. See the [source review corrections](../archive/newreview.md#correction-results)
 for the conversion, stepping, and device-test changes.
