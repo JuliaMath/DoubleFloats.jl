@@ -4,6 +4,10 @@ This guide compares DoubleFloats 2.0 with 1.12, the previous registered
 release. DoubleFloats 2.0 requires Julia 1.10 or later. Julia 1.12
 or later is recommended. [Julia compatibility](@ref "Compatibility with Julia 1.10 and 1.11")
 
+Each section gives the change to make in your code. The
+[release notes](https://github.com/JuliaMath/DoubleFloats.jl/blob/main/NEWS.md#200)
+list every change by topic.
+
 ## Use literals that give the intended result type
 
 **In 1.12**, `0.5 * x` could keep a `Double32` result by narrowing the
