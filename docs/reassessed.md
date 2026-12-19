@@ -1018,8 +1018,9 @@ the `test/quality.jl` check that `CITATION.cff` and `Project.toml` agree
 on the version. `docs/reports/accuracies.jl` stamps the report with the
 date and the last commit that touched `src/` or `ext/`. `special.md`
 states that `agm`, `agm1`, and `ellipk` return the type of their
-argument, as 1C.2 made them. Still open: 5.4. The state of every phase
-is in `docs/checkmark.md`.
+argument, as 1C.2 made them. 5.4 is committed too, apart from the
+glossary entries listed in `docs/checkmark.md`, which holds the state of
+every phase.
 
 **5.1 Facts.** (1) The CUDA override list in `docs/src/device.md:16-17`,
 `test/gpu32/README.md:25`, and `LowLevelChanges.md:33-35`: generate the
