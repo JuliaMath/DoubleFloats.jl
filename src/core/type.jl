@@ -177,6 +177,10 @@ julia> HILO(Double64(1.0, 0x1p-54))
 @inline LO(x::T) where {F<:IEEEFloat,T<:DoubleFloat{F}} = x.lo
 @inline HILO(x::T) where {F<:IEEEFloat,T<:DoubleFloat{F}} = x.hi, x.lo
 
+@inline HI(x::Tuple{T,T}) where {T<:IEEEFloat} = x[1]
+@inline LO(x::Tuple{T,T}) where {T<:IEEEFloat} = x[2]
+@inline HILO(x::Tuple{T,T}) where {T<:IEEEFloat} = x
+
 @inline HI(x::Tuple{T1,T2}) where {T1,T2} = x[1]
 @inline LO(x::Tuple{T1,T2}) where {T1,T2} = x[2]
 @inline HILO(x::Tuple{T1,T2}) where {T1,T2} = x

@@ -8,31 +8,6 @@ Base.@deprecate isposinf(x::DoubleFloat) (isinf(x) && !signbit(x))
 Base.@deprecate isneginf(x::DoubleFloat) (isinf(x) && signbit(x))
 Base.@deprecate showall(x::Union{DoubleFloat,Complex{<:DoubleFloat}}) print(x)
 
-# Arithmetic with the two words given as a tuple. The tuple was taken as
-# stored, without normalization, and the deprecated methods still do so.
-for op in (:+, :-, :*, :/)
-    message = "`x $op (hi, lo)` with the words as a tuple is deprecated. Construct the pair: `x $op DoubleFloat{T}(hi, lo)`."
-    @eval begin
-        function Base.$op(x::DoubleFloat{T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-            Base.depwarn($message, $(QuoteNode(op)))
-            return $op(x, unsafe_double(T, y[1], y[2]))
-        end
-        function Base.$op(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-            Base.depwarn($message, $(QuoteNode(op)))
-            return $op(unsafe_double(T, x[1], x[2]), y)
-        end
-    end
-end
-
-# An array of pairs with a scalar word, without a dot.
-for op in (:+, :-), A in (:Vector, :Matrix)
-    message = "`a $op x` for an array of DoubleFloats and a scalar is deprecated. Broadcast: `a .$op x`."
-    @eval function Base.$op(a::$A{DoubleFloat{T}}, x::T) where {T}
-        Base.depwarn($message, $(QuoteNode(op)))
-        return broadcast($op, a, x)
-    end
-end
-
 """
     @via_df64 f x
 

@@ -6,9 +6,12 @@ Base.typemin(::Type{DoubleFloat{T}}) where {T<:IEEEFloat} = DoubleFloat{T}(typem
 
 Base.floatmin(::Type{DoubleFloat{T}}) where {T<:IEEEFloat} = DoubleFloat{T}(floatmin(T))
 
-# The largest word, and below it the largest word half a unit of it allows.
-Base.floatmax(::Type{DoubleFloat{T}}) where {T<:IEEEFloat} =
-    unsafe_double(T, floatmax(T), ldexp(floatmax(T), -precision(T) - 1))
+Base.floatmax(::Type{DoubleFloat{Float64}}) =
+    unsafe_double(Float64, ldexp(Float64(0.9999999999999999), 1024), ldexp(Float64(0.9999999999999999), 970))
+Base.floatmax(::Type{DoubleFloat{Float32}}) =
+    unsafe_double(Float32, ldexp(Float32(0.99999994f0), 128), ldexp(Float32(0.99999994f0), 103))
+Base.floatmax(::Type{DoubleFloat{Float16}}) =
+    unsafe_double(Float16, ldexp(Float16(0.9995), 16), ldexp(Float16(0.9996), 4))
 
 Base.maxintfloat(::Type{DoubleFloat{Float64}}) = unsafe_double(Float64, ldexp(0.5, 107), ldexp(0.5, 54))
 Base.maxintfloat(::Type{DoubleFloat{Float32}}) = unsafe_double(Float32, ldexp(0.5f0, 49), ldexp(0.5f0, 25))

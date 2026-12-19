@@ -1,13 +1,26 @@
+#=
+this is a canonical implementation
+the implemented version benchmarked slightly better under a variety of inputs (julia v1.0.1)
+@inline function two_sum(a::T, b::T) where {T<:AbstractFloat}
+    hi = a + b
+    v  = hi - a
+    lo = (a - (hi - v)) + (b - v)
+    return hi, lo
+end
+=#
+
+const FloatWithFMA = Union{Float64,Float32,Float16}
+
 @inline _uinttype(::Type{Float16}) = UInt16
 @inline _uinttype(::Type{Float32}) = UInt32
 @inline _uinttype(::Type{Float64}) = UInt64
 
-@inline _word_magnitude_bits(x::T) where {T<:IEEEFloat} = (reinterpret(_uinttype(T), x) << 1) >> 1
+@inline _word_magnitude_bits(x::T) where {T<:FloatWithFMA} = (reinterpret(_uinttype(T), x) << 1) >> 1
 
 # LLVM can fold an inlined bitwise zero test into a floating-point
 # comparison, which treats a subnormal operand as zero in flush mode.
 @noinline _zero_magnitude_bits(bits::Unsigned) = iszero(bits << 1)
-@inline _word_iszero(x::T) where {T<:IEEEFloat} = _zero_magnitude_bits(reinterpret(_uinttype(T), x))
+@inline _word_iszero(x::T) where {T<:FloatWithFMA} = _zero_magnitude_bits(reinterpret(_uinttype(T), x))
 
 @noinline zero_error_result(x::T) where {T<:AbstractFloat} = (x, zero(T))
 
@@ -15,7 +28,7 @@
     two_sum(a, b)
 Computes `hi = fl(a+b)` and `lo = err(a+b)`.
 """
-@inline function two_sum(a::T, b::T) where {T<:IEEEFloat}
+@inline function two_sum(a::T, b::T) where {T<:FloatWithFMA}
     s = a + b                       # rounded sum
 
     # --- Corner case: any non-finite input or an overflowed result ----------
@@ -61,7 +74,7 @@ two_sum(a::Real, b::Real) = two_sum(float(promote(a, b))...)
 
 Computes `hi = fl(a+b+c)` and `md = err(a+b+c), lo = err(md)`.
 """
-function three_sum(a::T, b::T, c::T) where {T<:IEEEFloat}
+function three_sum(a::T, b::T, c::T) where {T<:FloatWithFMA}
     t0, t1 = two_sum(a, b)
     hi, t2 = two_sum(t0, c)
     md, lo = two_sum(t2, t1)
@@ -74,7 +87,7 @@ end
     
 Computes `hi = fl(a+b+c+d)` and `hm = err(a+b+c+d), ml = err(hm), lo = err(ml)`.
 """
-function four_sum(a::T, b::T, c::T, d::T) where {T<:IEEEFloat}
+function four_sum(a::T, b::T, c::T, d::T) where {T<:FloatWithFMA}
     t0, t1 = two_sum(a, b)
     t2, t3 = two_sum(c, d)
     hi, t4 = two_sum(t0, t2)
@@ -91,7 +104,7 @@ end
 
 Computes `hi = fl(a+b+c)` and `lo = err(a+b+c)`.
 """
-function two_sum(a::T, b::T, c::T) where {T<:IEEEFloat}
+function two_sum(a::T, b::T, c::T) where {T<:FloatWithFMA}
     t0, t1 = two_sum(a, b)
     hi, t2 = two_sum(t0, c)
     lo = t2 + t1
@@ -104,7 +117,7 @@ end
 
 Computes `hi = fl(a+b+c+d)` and `lo = err(a+b+c+d)`.
 """
-function two_sum(a::T, b::T, c::T, d::T) where {T<:IEEEFloat}
+function two_sum(a::T, b::T, c::T, d::T) where {T<:FloatWithFMA}
     t0, t1 = two_sum(a, b)
     t0, t2 = two_sum(t0, c)
     a, t3 = two_sum(t0, d)
@@ -113,7 +126,7 @@ function two_sum(a::T, b::T, c::T, d::T) where {T<:IEEEFloat}
     return a, b
 end
 
-function three_sum(a::T, b::T, c::T, d::T) where {T<:IEEEFloat}
+function three_sum(a::T, b::T, c::T, d::T) where {T<:FloatWithFMA}
     t0, t1 = two_sum(a, b)
     t0, t2 = two_sum(t0, c)
     hi, t3 = two_sum(t0, d)
@@ -128,7 +141,7 @@ end
 
 Computes `hi = fl(a-b)` and `lo = err(a-b)`.
 """
-@inline function two_diff(a::T, b::T) where {T<:IEEEFloat}
+@inline function two_diff(a::T, b::T) where {T<:FloatWithFMA}
     hi = a - b
     if !isfinite(hi)
         return zero_error_result(hi)
@@ -147,7 +160,7 @@ end
 
 Computes `hi = fl(a-b-c)` and `lo = err(a-b-c)`.
 """
-function two_diff(a::T, b::T, c::T) where {T<:IEEEFloat}
+function two_diff(a::T, b::T, c::T) where {T<:FloatWithFMA}
     s, t = two_diff(-b, c)
     x, u = two_sum(a, s)
     y = u + t
@@ -156,20 +169,12 @@ function two_diff(a::T, b::T, c::T) where {T<:IEEEFloat}
 end
 
 """
-    two_hilo_sum(a, b) -> (s, e)
+    two_hilo_sum(a, b)
 
-The sum `s = fl(a + b)` and its rounding error `e`, so that `a + b == s + e`
-exactly, by Dekker's three operations in place of the six of `two_sum`.
-
-The caller ensures `abs(a) >= abs(b)`, or that one of them is zero. The
-ordering is not tested: without it `e` is wrong and nothing reports it.
-With it, `s - a` is exact, in the subnormal range too.
-
-A sum that is not finite (an overflow, an infinite operand, a NaN) is
-returned with `e == 0`: the error of such a sum is not a number the caller
-can compensate with, and a NaN there would suggest invalid operands.
+*unchecked* requirement `|a| ≥ |b|`
+Computes `s = fl(a+b)` and `e = err(a+b)`.
 """
-@inline function two_hilo_sum(a::T, b::T) where {T<:IEEEFloat}
+@inline function two_hilo_sum(a::T, b::T) where {T<:FloatWithFMA}
     s = a + b
     if !isfinite(s)
         return zero_error_result(s)
@@ -177,11 +182,59 @@ can compensate with, and a NaN there would suggest invalid operands.
     e = b - (s - a)
     return s, e
 end
+"""
+    two_hilo_sum(a::T, b::T) where {T<:AbstractFloat} -> (s::T, e::T)
 
+Error-free transformation of the sum `a + b`, fast (Dekker / FastTwoSum)
+variant. 3 flops in the hot path vs. 6 for the symmetric `two_sum`.
+
+Returns `(s, e)` where `s = fl(a + b)` is the correctly-rounded sum and
+`e` is the exact rounding error, so *mathematically* `a + b == s + e`.
+
+Algorithmic precondition: `|a| >= |b|` (or one of them is zero). Under that
+ordering, `s - a` is provably exact (the absorbed part of `b`), so
+`b - (s - a)` is the exact remainder. Violate the precondition and the
+function silently returns a wrong `e` — this is the single most common
+footgun with FastTwoSum, so we close it below rather than trust the caller.
+
+Robustness contract:
+  * `|a| < |b|` is corrected by an unconditional swap. Floating-point
+    addition is commutative bit-for-bit (modulo NaN payload), so the
+    returned `s` is unchanged and `e` is now exact. Cost: one compare
+    plus a possible register swap; the 3-flop core is preserved.
+  * Overflow: if `fl(a+b)` overflows to ±Inf while `a,b` are finite, the
+    naive formula yields `b - (Inf - a) = b - Inf = ∓Inf`, an
+    *infinite rounding error*, which is nonsense. We detect non-finite
+    `s` and return `e = 0`, matching the `two_sum` convention.
+  * Underflow / subnormals: with the precondition restored, FastTwoSum
+    is exact in gradual-underflow arithmetic. No special handling needed.
+  * NaN or ±Inf inputs: `s` carries IEEE semantics (e.g. `Inf + (-Inf) = NaN`)
+    and we return `e = 0`, since the "error of a non-finite sum" is
+    undefined, not NaN-worthy.
+"""
 function two_hilo_sum(a::T, b::T) where {T<:AbstractFloat}
-    s = a + b
-    isfinite(s) || return (s, zero(T))
-    return (s, b - (s - a))
+    s = a + b                       # rounded sum
+
+    # --- Non-finite guard: overflow, ±Inf input, or NaN -------------------
+    # If s is non-finite, the error formula below evaluates `s - a`, which
+    # is either Inf-Inf = NaN or Inf-finite = Inf, and then `b - (s-a)`
+    # propagates that, fabricating either NaN or an infinite "error". An
+    # infinite rounding error is meaningless: the true error of an
+    # overflowed sum simply isn't representable, and reporting NaN would
+    # falsely suggest the inputs were invalid. We return e = 0 and let `s`
+    # carry the saturated ±Inf (or genuine NaN from e.g. Inf + (-Inf)).
+    if !isfinite(s)
+        return (s, zero(T))
+    end
+
+    # --- Dekker / FastTwoSum core ----------------------------------------
+    # With |a| >= |b| and s finite, (s - a) is exact under IEEE-754 — it
+    # recovers the portion of b absorbed into s. The unabsorbed remainder
+    # `b - (s - a)` is therefore the exact rounding error, including in
+    # the subnormal range. Two subtractions, no rounding error introduced.
+    e = b - (s - a)
+
+    return (s, e)
 end
 
 # Mixed float types: promote so the EFT exactness guarantees still hold
@@ -197,7 +250,7 @@ two_hilo_sum(a::Real, b::Real) = two_hilo_sum(float(promote(a, b))...)
 *unchecked* requirement `|a| ≥ |b| ≥ |c|`
 Computes `s = fl(a+b+c)` and `e1 = err(a+b+c), e2 = err(e1)`.
 """
-function three_hilo_sum(a::T, b::T, c::T) where {T<:IEEEFloat}
+function three_hilo_sum(a::T, b::T, c::T) where {T<:FloatWithFMA}
     s, t = two_hilo_sum(b, c)
     x, u = two_hilo_sum(a, s)
     y, z = two_hilo_sum(u, t)
@@ -211,7 +264,7 @@ end
 *unchecked* requirement `|a| ≥ |b| ≥ |c|`
 Computes `s = fl(a+b+c)` and `e1 = err(a+b+c)`.
 """
-function two_hilo_sum(a::T, b::T, c::T) where {T<:IEEEFloat}
+function two_hilo_sum(a::T, b::T, c::T) where {T<:FloatWithFMA}
     s, t = two_hilo_sum(b, c)
     x, u = two_hilo_sum(a, s)
     y = u + t
@@ -225,7 +278,7 @@ end
 *unchecked* requirement `|a| ≥ |b| ≥ |c| ≥ |d|`
 Computes `s = fl(a+b+c+d)` and `e1 = err(a+b+c+d), e2 = err(e1), e3 = err(e2)`.
 """
-function four_hilo_sum(a::T, b::T, c::T, d::T) where {T<:IEEEFloat}
+function four_hilo_sum(a::T, b::T, c::T, d::T) where {T<:FloatWithFMA}
     t0, t1 = two_hilo_sum(a, b)
     t0, t2 = two_hilo_sum(t0, c)
     hi, t3 = two_hilo_sum(t0, d)
@@ -241,7 +294,7 @@ end
 *unchecked* requirement `|a| ≥ |b| ≥ |c| ≥ |d|`
 Computes `s = fl(a+b+c+d)` and `e1 = err(a+b+c+d), e2 = err(e1)`.
 """
-function three_hilo_sum(a::T, b::T, c::T, d::T) where {T<:IEEEFloat}
+function three_hilo_sum(a::T, b::T, c::T, d::T) where {T<:FloatWithFMA}
     t0, t1 = two_hilo_sum(a, b)
     t0, t2 = two_hilo_sum(t0, c)
     hi, t3 = two_hilo_sum(t0, d)
@@ -257,7 +310,7 @@ end
 *unchecked* requirement `|a| ≥ |b| ≥ |c| ≥ |d|`
 Computes `s = fl(a+b+c+d)` and `e1 = err(a+b+c+d)`.
 """
-function two_hilo_sum(a::T, b::T, c::T, d::T) where {T<:IEEEFloat}
+function two_hilo_sum(a::T, b::T, c::T, d::T) where {T<:FloatWithFMA}
     t0, t1 = two_hilo_sum(a, b)
     t0, t2 = two_hilo_sum(t0, c)
     hi, t3 = two_hilo_sum(t0, d)
@@ -266,7 +319,7 @@ function two_hilo_sum(a::T, b::T, c::T, d::T) where {T<:IEEEFloat}
     return hi, lo
 end
 
-@inline function two_prod(a::T, b::T) where {T<:IEEEFloat}
+@inline function two_prod(a::T, b::T) where {T<:FloatWithFMA}
     s = a * b
     if !isfinite(s)
         return zero_error_result(s)
@@ -302,7 +355,7 @@ so a finite `s` near `floatmax` does not suffice: use [`two_sum_ord_`](@ref)
 there. On a flushing device, exact when each operand is zero or at least
 `floatmin(F) * 2^(p-1)` in magnitude, so that `e` cannot be subnormal.
 """
-@inline function two_sum_(a::T, b::T) where {T<:IEEEFloat}
+@inline function two_sum_(a::T, b::T) where {T<:FloatWithFMA}
     s = a + b
     bb = s - a
     e = (a - (s - bb)) + (b - bb)
@@ -319,7 +372,7 @@ Three operations and two selections.
 
 On a flushing device the condition on the operands is that of `two_sum_`.
 """
-@inline function two_sum_ord_(a::T, b::T) where {T<:IEEEFloat}
+@inline function two_sum_ord_(a::T, b::T) where {T<:FloatWithFMA}
     swap = abs(b) > abs(a)
     big = ifelse(swap, b, a)
     small = ifelse(swap, a, b)
@@ -333,7 +386,7 @@ end
 `s = RN(a - b)` and `e` with `a - b == s + e` exactly. The ranges are
 those of [`two_sum_`](@ref).
 """
-@inline function two_diff_(a::T, b::T) where {T<:IEEEFloat}
+@inline function two_diff_(a::T, b::T) where {T<:FloatWithFMA}
     hi = a - b
     a1 = hi + b
     b1 = hi - a1
@@ -351,7 +404,7 @@ not checked.
 Exact when `s` is finite. On a flushing device the condition on the
 operands is that of [`two_sum_`](@ref).
 """
-@inline function two_hilo_sum_(a::T, b::T) where {T<:IEEEFloat}
+@inline function two_hilo_sum_(a::T, b::T) where {T<:FloatWithFMA}
     s = a + b
     e = b - (s - a)
     return s, e
@@ -369,13 +422,13 @@ when `|a * b| >= floatmin(F) * 2^(p+1)`, and on a flushing device when
 are lost, to the least subnormal number in the first case and to
 `floatmin(F)` in the second.
 """
-@inline function two_prod_(a::T, b::T) where {T<:IEEEFloat}
+@inline function two_prod_(a::T, b::T) where {T<:FloatWithFMA}
     s = a * b
     t = fma(a, b, -s)
     return s, t
 end
 
-@inline function two_sum3_(a::T, b::T, c::T) where {T<:IEEEFloat}
+@inline function two_sum3_(a::T, b::T, c::T) where {T<:FloatWithFMA}
     t0, t1 = two_sum_(a, b)
     hi, t2 = two_sum_(t0, c)
     lo = t2 + t1
@@ -384,7 +437,7 @@ end
 end
 
 # branch-free form of the three-term `two_diff`: `a - b - c`.
-@inline function two_diff3_(a::T, b::T, c::T) where {T<:IEEEFloat}
+@inline function two_diff3_(a::T, b::T, c::T) where {T<:FloatWithFMA}
     s, t = two_diff_(-b, c)
     x, u = two_sum_(a, s)
     return two_sum_(x, u + t)

@@ -138,7 +138,12 @@ end
     return isfinite(r) && !iszero(r) ? r : unsafe_double(T, fma_g(HILO(x)..., HILO(y)..., z, zero(T))...)
 end
 
-# muladd is fma for each combination of operands that fma has a method for.
-for (X, Z) in ((:(DoubleFloat{T}), :(DoubleFloat{T})), (:(DoubleFloat{T}), :T), (:T, :(DoubleFloat{T})))
-    @eval @inline Base.muladd(x::$X, y::$X, z::$Z) where {T<:IEEEFloat} = fma(x, y, z)
+@inline function Base.muladd(x::DoubleFloat{T}, y::DoubleFloat{T}, z::DoubleFloat{T}) where {T<:IEEEFloat}
+    return fma(x, y, z)
+end
+@inline function Base.muladd(x::DoubleFloat{T}, y::DoubleFloat{T}, z::T) where {T<:IEEEFloat}
+    return fma(x, y, z)
+end
+@inline function Base.muladd(x::T, y::T, z::DoubleFloat{T}) where {T<:IEEEFloat}
+    return fma(x, y, z)
 end
