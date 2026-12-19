@@ -38,19 +38,29 @@ end
 @inline Double32(x::GPUDouble32) = unsafe_double(Float32, words(x)...)
 @inline Base.Float32(x::GPUDouble32) = HI(x)
 Base.Float64(x::GPUDouble32) = Float64(Double32(x))
+Base.Float16(x::GPUDouble32) = Float16(Double32(x))
 Base.BigFloat(x::GPUDouble32) = BigFloat(Double32(x))
 
-Base.promote_rule(::Type{GPUDouble32}, ::Type{I}) where {I<:Union{Float32,Bool,Base.BitInteger}} = GPUDouble32
+# Every other float converts as it does to Double32, and the carrier
+# converts to another pair as Double32 does. These run on the host; a
+# device kernel that reaches one needs Float64 arithmetic on the device.
+GPUDouble32(x::Union{Float16,Float64,BigFloat,Double16,Double64}) = GPUDouble32(Double32(x))
+DoubleFloat{F}(x::GPUDouble32) where {F<:IEEEFloat} = DoubleFloat{F}(Double32(x))
 
-# A `Float64` operand has no promotion: the result would need `Float64`
-# arithmetic, which a device kernel may not use, and rounding the operand
-# to `Float32` silently would lose half of its digits.
-@noinline _gpu_float64_operand() = throw(ArgumentError(
-    "GPUDouble32 does not combine with Float64. Write the operand as a Float32 (0.5f0), " *
-    "as a pair (gpu32\"0.1\"), or convert it with GPUDouble32(Double32(x)) on the host.",
-))
-Base.promote(::GPUDouble32, ::Float64) = _gpu_float64_operand()
-Base.promote(::Float64, ::GPUDouble32) = _gpu_float64_operand()
+# Any other real operand is converted to the carrier, as `GPUDouble32(x)`
+# converts it. With Double64 the wider pair is the result.
+Base.promote_rule(::Type{GPUDouble32}, ::Type{I}) where {I<:Union{Float16,Float32,Float64,BigFloat,Bool,Base.BitInteger}} = GPUDouble32
+Base.promote_rule(::Type{GPUDouble32}, ::Type{T}) where {T<:Union{Double16,Double32}} = GPUDouble32
+Base.promote_rule(::Type{GPUDouble32}, ::Type{Double64}) = Double64
+# Base promotes BigFloat with any AbstractFloat to BigFloat.
+Base.promote_rule(::Type{BigFloat}, ::Type{GPUDouble32}) = GPUDouble32
+
+# Comparison with a Float64 or a BigFloat is exact, as it is for Double32:
+# equality that rounded the other operand first would disagree with `hash`.
+for op in (:(==), :<, :<=), T in (Float64, BigFloat)
+    @eval Base.$op(x::GPUDouble32, y::$T) = $op(Double32(x), y)
+    @eval Base.$op(x::$T, y::GPUDouble32) = $op(x, Double32(y))
+end
 
 @generated function GPUDouble32(::I) where {I<:Irrational}
     return GPUDouble32(Double32(I()))

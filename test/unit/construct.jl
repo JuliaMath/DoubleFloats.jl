@@ -134,12 +134,36 @@ end
     @test_throws InexactError (v = Int[0]; v[1] = x)
     @test Int(x) === 1 && trunc(Int, x) === 1 && round(Int, x) === 2
     @test Int8(GPUDouble32(300f0)) === Int8(127)
-    # Float64 does not mix, and the error names the rule.
-    for op in (+, -, *, /, ==, <, atan, hypot)
-        @test_throws ArgumentError op(x, 1.0)
-        @test_throws ArgumentError op(1.0, x)
+    # Every float converts to the carrier through Double32, and back.
+    third = GPUDouble32(Double32(1) / 3)
+    for v in (0.1, Float16(0.1), big"0.1", Float128(1) / 10, Double64(1) / 10, Double16(1) / 10)
+        @test GPUDouble32(v) === GPUDouble32(Double32(v))
+        @test convert(GPUDouble32, v) === GPUDouble32(v)
+        @test typeof(v)(third) == typeof(v)(Double32(third))
+        @test convert(typeof(v), third) == typeof(v)(third)
     end
-    @test occursin("Float32", sprint(showerror, try x + 1.0 catch e; e end))
+    # A Float64 operand is rounded to the carrier, on either side.
+    for op in (+, -, *, /)
+        @test op(third, 0.1) === op(third, GPUDouble32(0.1))
+        @test op(0.1, third) === op(GPUDouble32(0.1), third)
+    end
+    for v in (big"0.1", Float128(1) / 10)
+        @test third + v === third + GPUDouble32(v) && v * third === GPUDouble32(v) * third
+    end
+    # Comparison is exact, so that it agrees with `hash`.
+    @test (third < 0.5) && (0.5 > third) && GPUDouble32(0.5) == 0.5
+    for v in (0.1, big"0.1", Float128(1) / 10)
+        @test GPUDouble32(v) != v && (GPUDouble32(v) < v) == (Double32(v) < v)
+    end
+    @test [third, 0.5] isa Vector{GPUDouble32}
+    for (S, R) in ((Float16, GPUDouble32), (Float32, GPUDouble32), (Float64, GPUDouble32),
+                   (Double16, GPUDouble32), (Double32, GPUDouble32), (Double64, Double64),
+                   (Float128, GPUDouble32), (BigFloat, GPUDouble32))
+        @test promote_type(GPUDouble32, S) === R && promote_type(S, GPUDouble32) === R
+        @test typeof(third + S(1)) === R && typeof(S(1) + third) === R
+    end
+    # No method of `promote`: one would invalidate its compiled callers.
+    @test which(promote, Tuple{GPUDouble32,Float64}).module === Base
     @test x + 1 === GPUDouble32(2.5f0) && x * 2f0 === GPUDouble32(3f0)
 
     @test Double64(Int16(1)) === Double64(1.0)

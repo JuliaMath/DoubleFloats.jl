@@ -7,9 +7,9 @@
     @test typeof(promote(one(Double32), one(BigInt))[1]) === Double32
     @test typeof(promote(one(Double16), one(BigInt))[1]) === Double16
 
-    @test typeof(promote(one(Double64), one(BigFloat))[1]) === BigFloat
-    @test typeof(promote(one(Double32), one(BigFloat))[1]) === BigFloat
-    @test typeof(promote(one(Double16), one(BigFloat))[1]) === BigFloat
+    @test typeof(promote(one(Double64), one(BigFloat))[1]) === Double64
+    @test typeof(promote(one(Double32), one(BigFloat))[1]) === Double32
+    @test typeof(promote(one(Double16), one(BigFloat))[1]) === Double16
 
     @test promote_type(Double64, Double32) === Double64
     @test promote_type(Double64, Double16) === Double64
@@ -19,9 +19,9 @@
     @test promote_type(DoubleFloat{Float64}, DoubleFloat{Float16}) == DoubleFloat{Float64}
     @test promote_type(DoubleFloat{Float32}, DoubleFloat{Float16}) == DoubleFloat{Float32}
 
-    @test promote_type(DoubleFloat{Float64}, BigFloat) == BigFloat
-    @test promote_type(DoubleFloat{Float32}, BigFloat) == BigFloat
-    @test promote_type(DoubleFloat{Float16}, BigFloat) == BigFloat
+    @test promote_type(DoubleFloat{Float64}, BigFloat) == DoubleFloat{Float64}
+    @test promote_type(DoubleFloat{Float32}, BigFloat) == DoubleFloat{Float32}
+    @test promote_type(DoubleFloat{Float16}, BigFloat) == DoubleFloat{Float16}
 
     @test promote_type(DoubleFloat{Float64}, BigInt) == DoubleFloat{Float64}
     @test promote_type(DoubleFloat{Float32}, BigInt) == DoubleFloat{Float32}
@@ -56,12 +56,12 @@ end
     @test promote_rule(BigInt, DoubleFloat{Float64}) == DoubleFloat{Float64}
     @test promote_rule(BigInt, DoubleFloat{Float32}) == DoubleFloat{Float32}
     @test promote_rule(BigInt, DoubleFloat{Float16}) == DoubleFloat{Float16}
-    @test promote_rule(DoubleFloat{Float64}, BigFloat) == BigFloat
-    @test promote_rule(DoubleFloat{Float32}, BigFloat) == BigFloat
-    @test promote_rule(DoubleFloat{Float16}, BigFloat) == BigFloat
-    @test promote_rule(BigFloat, DoubleFloat{Float64}) == BigFloat
-    @test promote_rule(BigFloat, DoubleFloat{Float32}) == BigFloat
-    @test promote_rule(BigFloat, DoubleFloat{Float16}) == BigFloat
+    @test promote_rule(DoubleFloat{Float64}, BigFloat) == DoubleFloat{Float64}
+    @test promote_rule(DoubleFloat{Float32}, BigFloat) == DoubleFloat{Float32}
+    @test promote_rule(DoubleFloat{Float16}, BigFloat) == DoubleFloat{Float16}
+    @test promote_rule(BigFloat, DoubleFloat{Float64}) == DoubleFloat{Float64}
+    @test promote_rule(BigFloat, DoubleFloat{Float32}) == DoubleFloat{Float32}
+    @test promote_rule(BigFloat, DoubleFloat{Float16}) == DoubleFloat{Float16}
     @test promote_rule(AbstractIrrational, DoubleFloat{Float16}) == DoubleFloat{Float16}
     @test promote_rule(AbstractIrrational, DoubleFloat{Float32}) == DoubleFloat{Float32}
     @test promote_rule(AbstractIrrational, DoubleFloat{Float64}) == DoubleFloat{Float64}

@@ -122,10 +122,10 @@ end
     for _ in 1:2000
         x = Double32(Float32(8 * unitfloat!(g) - 4)) + Double32(Float32(unitfloat!(g))) * 1.0f-8
         y = 64 * unitfloat!(g) - 32
-        @test HILO(x - y) === HILO(Double64(x) - y)
-        @test HILO(y - x) === HILO(y - Double64(x))
+        @test HILO(x - y) === HILO(x - Double32(y))
+        @test HILO(y - x) === HILO(Double32(y) - x)
     end
-    @test (Double32(1) - 2.0) isa Double64 && (2.0 - Double32(1)) isa Double64
+    @test (Double32(1) - 2.0) isa Double32 && (2.0 - Double32(1)) isa Double32
     for x in (Double64(2.0^100) + 1, -(Double64(2.0^100) + 1), Double64(2.0^125), Double64(0x1p126), Double64(3), Double64(-0.0))
         @test Int128(x) == BigInt(x)
         signbit(x) && !iszero(x) ? (@test_throws InexactError UInt128(x)) : (@test UInt128(x) == BigInt(x))

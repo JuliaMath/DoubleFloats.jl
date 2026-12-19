@@ -219,7 +219,7 @@ function _complex_kernel(::typeof(acot), x::Complex{DoubleFloat{T}}) where {T<:I
     ima2 = square(ima)
     rea2 = square(rea)
     den = rea2 + ima2
-    realpart = (atanxy((1 + (ima/den)), (rea/den)) - atanxy((1 - (ima/den)), -(rea/den))) * 0.5
+    realpart = (atanxy((1 + (ima/den)), (rea/den)) - atanxy((1 - (ima/den)), -(rea/den))) * T(0.5)
     imagpart = -copysign(_quarter_log_ratio(abs(ima), rea2), ima)   # acot(z) is atan(1/z)
     return Complex{DoubleFloat{T}}(realpart, imagpart)
 end
@@ -251,7 +251,7 @@ function _complex_kernel(::typeof(acoth), x::Complex{DoubleFloat{T}}) where {T<:
     realpart = copysign(_quarter_log_ratio(abs(rea), ima2), rea)
     num1 = rea / den
     num2 = ima / den
-    imagpart = (atanxy(num1 + 1, -num2) - atanxy(1 - num1, num2)) * 0.5
+    imagpart = (atanxy(num1 + 1, -num2) - atanxy(1 - num1, num2)) * T(0.5)
     return Complex{DoubleFloat{T}}(realpart, imagpart)
 end
 

@@ -46,36 +46,37 @@ end
 @testset "Complex Accuracy" begin
     x = ComplexDF64(sqrt(df64"2"), cbrt(df64"3"))
     y = Complex{BigFloat}(x)
+    # The pair result is converted, so that the difference is a BigFloat.
 
-    @test abs(sin(y) - sin(x)) < 1.0e-31
-    @test abs(cos(y) - cos(x)) < 1.0e-31
-    @test abs(tan(y) - tan(x)) < 1.0e-31
-    @test abs(csc(y) - csc(x)) < 1.0e-31
-    @test abs(sec(y) - sec(x)) < 1.0e-31
-    @test abs(tan(y) - tan(x)) < 1.0e-31
+    @test abs(sin(y) - Complex{BigFloat}(sin(x))) < 1.0e-31
+    @test abs(cos(y) - Complex{BigFloat}(cos(x))) < 1.0e-31
+    @test abs(tan(y) - Complex{BigFloat}(tan(x))) < 1.0e-31
+    @test abs(csc(y) - Complex{BigFloat}(csc(x))) < 1.0e-31
+    @test abs(sec(y) - Complex{BigFloat}(sec(x))) < 1.0e-31
+    @test abs(tan(y) - Complex{BigFloat}(tan(x))) < 1.0e-31
 
     # 2e-31 is ~4 ulps at these magnitudes; the exact rounding of the
     # underlying exp changed when its base-conversion gained a third limb
-    @test abs(sinh(y) - sinh(x)) < 2.0e-31
-    @test abs(cosh(y) - cosh(x)) < 2.0e-31
-    @test abs(tanh(y) - tanh(x)) < 2.0e-31
-    @test abs(csch(y) - csch(x)) < 2.0e-31
-    @test abs(sech(y) - sech(x)) < 2.0e-31
-    @test abs(tanh(y) - tanh(x)) < 2.0e-31
+    @test abs(sinh(y) - Complex{BigFloat}(sinh(x))) < 2.0e-31
+    @test abs(cosh(y) - Complex{BigFloat}(cosh(x))) < 2.0e-31
+    @test abs(tanh(y) - Complex{BigFloat}(tanh(x))) < 2.0e-31
+    @test abs(csch(y) - Complex{BigFloat}(csch(x))) < 2.0e-31
+    @test abs(sech(y) - Complex{BigFloat}(sech(x))) < 2.0e-31
+    @test abs(tanh(y) - Complex{BigFloat}(tanh(x))) < 2.0e-31
 
-    @test abs(asin(y) - asin(x)) < 1.0e-31
-    @test abs(acos(y) - acos(x)) < 1.0e-31
-    @test abs(atan(y) - atan(x)) < 1.0e-31
-    @test abs(acsc(y) - acsc(x)) < 1.0e-31
-    @test abs(asec(y) - asec(x)) < 1.0e-31
-    @test abs(atan(y) - atan(x)) < 1.0e-31
+    @test abs(asin(y) - Complex{BigFloat}(asin(x))) < 1.0e-31
+    @test abs(acos(y) - Complex{BigFloat}(acos(x))) < 1.0e-31
+    @test abs(atan(y) - Complex{BigFloat}(atan(x))) < 1.0e-31
+    @test abs(acsc(y) - Complex{BigFloat}(acsc(x))) < 1.0e-31
+    @test abs(asec(y) - Complex{BigFloat}(asec(x))) < 1.0e-31
+    @test abs(atan(y) - Complex{BigFloat}(atan(x))) < 1.0e-31
 
-    @test abs(asinh(y) - asinh(x)) < 1.0e-31
-    @test abs(acosh(y) - acosh(x)) < 1.0e-31
-    @test abs(atanh(y) - atanh(x)) < 1.0e-31
-    @test abs(acsch(y) - acsch(x)) < 1.0e-31
-    @test abs(asech(y) - asech(x)) < 1.0e-31
-    @test abs(atanh(y) - atanh(x)) < 1.0e-31
+    @test abs(asinh(y) - Complex{BigFloat}(asinh(x))) < 1.0e-31
+    @test abs(acosh(y) - Complex{BigFloat}(acosh(x))) < 1.0e-31
+    @test abs(atanh(y) - Complex{BigFloat}(atanh(x))) < 1.0e-31
+    @test abs(acsch(y) - Complex{BigFloat}(acsch(x))) < 1.0e-31
+    @test abs(asech(y) - Complex{BigFloat}(asech(x))) < 1.0e-31
+    @test abs(atanh(y) - Complex{BigFloat}(atanh(x))) < 1.0e-31
 end
 
 @testset "Complex exp(huge)" begin
