@@ -25,6 +25,14 @@ that returns something different from 2.0.1.
   left a negative zero low word. `acot`, `acsc`, `atan(y, x)`, and the
   complex `log`, `asin`, `acos`, and `atan`, which convert from
   `Float128`, return a positive zero low word there.
+- **`ceil` and `trunc` of a value between -1 and 0 return `-0.0`** when
+  the high word is -1, as they do for a high word with a fraction and as
+  the word type does. They returned `0.0`. `floor`, `ceil`, and `trunc`
+  never return a negative zero low word. The three are one branch-free
+  form, which `simdmap!` and broadcasting now use for every pair type:
+  `simdmap!(floor, …)` ran the scalar function, and takes 0.5 ns for an
+  element against 1.2 for `Double64`, 0.24 against 0.62 for `Double32`;
+  `trunc` in a loop takes 1.1 ns against 3.9.
 - **Stepping is symmetric in sign.** `nextfloat(-x) === -prevfloat(x)`,
   `eps(-x) === eps(x)`, and `ulp(-x) === ulp(x)` for every finite `x`.
   At a negative power of two the unit was half of the unit at the

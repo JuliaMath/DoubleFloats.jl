@@ -175,15 +175,6 @@ const _BroadcastPair = Union{Double32,Double64}
 
 @inline _ordinary_batch_pair(x) = 0.0625 <= abs(HI(x)) <= 32
 @inline _ordinary_batch_pairs(x, y) = _ordinary_batch_pair(x) & _ordinary_batch_pair(y)
-@inline _floor_batch_range(x) = abs(HI(x)) < 128
-@inline function _floor_batch(x::DoubleFloat{F}) where {F}
-    h, l = HILO(x)
-    nearest = floor(h)
-    bits = reinterpret(_uinttype(F), l)
-    sign = one(bits) << (8 * sizeof(F) - 1)
-    step = (h == nearest) & (bits > sign)
-    return unsafe_double(F, ifelse(step, nearest - one(F), nearest), zero(F))
-end
 @inline _division_batch(x::DoubleFloat{F}, y::DoubleFloat{F}) where {F} =
     unsafe_double(F, div_pair_core(HILO(x), HILO(y))...)
 @inline _ordered_product_batch(x::Double64, y::Double64) =
@@ -192,7 +183,7 @@ end
 
 @inline _broadcast_kernel(f, T) = nothing
 @inline _broadcast_kernel(::typeof(floor), ::Type{<:_BroadcastPair}) =
-    _BatchKernel(_floor_batch_range, _floor_batch)
+    _BatchKernel(_batch_everywhere, _batch_floor)
 @inline _broadcast_kernel(::typeof(inv), ::Type{Double64}) = _BatchKernel(_ordinary_batch_pair, _batch_inv)
 @inline _broadcast_kernel(::typeof(inv), ::Type{Double32}) =
     _BatchKernel(x -> _inv_float64(x) !== nothing, _single_inv_batch)
