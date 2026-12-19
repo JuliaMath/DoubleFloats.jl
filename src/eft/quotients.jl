@@ -18,7 +18,7 @@ end
     return hi, lo
 end
 
-@inline function two_sqrt(a::T) where {T<:IEEEFloat}
+@inline function two_sqrt(a::IEEEFloat)
     hi = sqrt(a)
     if !isfinite(hi) || iszero(hi)
         return zero_error_result(hi)

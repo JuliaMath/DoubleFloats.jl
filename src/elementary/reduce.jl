@@ -32,7 +32,7 @@ end
 
 @inline _fraction_iszero((hi, md, lo)) = iszero(hi) & iszero(md) & iszero(lo)
 
-@noinline function _mod_period_big(x::DoubleFloat{T}, period::Irrational, scale::Int, mode::RoundingMode) where {T}
+@noinline function _mod_period_big(x::DoubleFloat{T}, period::Irrational, scale::Int, mode::RoundingMode) where {T<:IEEEFloat}
     bits = max(256, exponent(HI(x)) + 320)
     return setprecision(BigFloat, bits) do
         DoubleFloat{T}(rem(BigFloat(x), scale * BigFloat(period) / 4, mode))
@@ -41,22 +41,22 @@ end
 
 # x mod period, in [0, period). `quarters` is the period in units of pi/4.
 # The period is the real number, not the pair nearest it, as in Base.
-@inline function _mod_period(x::DoubleFloat{T}, period, quarters::Int, inv_period, period3) where {T<:Float64}
-    isfinite(HI(x)) || return DoubleFloat{T}(T(NaN))
+@inline function _mod_period(x::Double64, period, quarters::Int, inv_period, period3)
+    isfinite(HI(x)) || return Double64(NaN)
     negative = x < 0
     y = abs(x)
     (!negative & (y < period)) && return x
     abs(HI(x)) >= _REDUCE_LIMIT && return _mod_period_big(x, pi, quarters, RoundDown)
     f = _period_fraction(HILO(y), inv_period)
     if negative
-        _fraction_iszero(f) && return zero(DoubleFloat{T})
+        _fraction_iszero(f) && return zero(Double64)
         f = _fraction_complement(f)
     end
     r = mul333(period3, f)
     if signbit(r[1])
         r = add333(period3, r)
     end
-    z = unsafe_double(T, r[1], r[2])
+    z = unsafe_double(Float64, r[1], r[2])
     # A tiny negative argument rounds onto the pair nearest the period.
     return z < period ? z : prevfloat(period)
 end

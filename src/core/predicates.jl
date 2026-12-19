@@ -24,10 +24,10 @@ julia> DoubleFloats.isnonzero(Double64(2))
 true
 ```
 """
-isnonzero(x::T) where {T<:AbstractFloat} = !iszero(x)
+isnonzero(x::AbstractFloat) = !iszero(x)
 
 @static if !isdefined(Base, :ispositive)
-    ispositive(x::T) where {T<:AbstractFloat} = !isnegative(x) && isnonzero(x)
+    ispositive(x::AbstractFloat) = !isnegative(x) && isnonzero(x)
 end
 
 Base.iszero(x::DoubleFloat{T}) where {T<:IEEEFloat} = iszero(HI(x)) # && iszero(LO(x))

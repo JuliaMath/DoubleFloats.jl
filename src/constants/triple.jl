@@ -1,4 +1,4 @@
-@inline function clean0s(hi::T, md::T, lo::T) where {T}
+@inline function clean0s(hi::T, md::T, lo::T) where {T<:AbstractFloat}
     if !iszero(hi)
         hi, md, lo
     elseif iszero(md)

@@ -28,8 +28,8 @@ function _full_floor(::Type{F}, mode::Symbol) where {F<:IEEEFloat}
     throw(ArgumentError("unknown underflow mode $mode"))
 end
 
-@inline Base.signbit(a::DoubleFloat{T}) where {T} = signbit(HI(a))
-@inline Base.sign(a::DoubleFloat{T}) where {T} = DoubleFloat{T}(sign(HI(a)))
+@inline Base.signbit(a::DoubleFloat) = signbit(HI(a))
+@inline Base.sign(a::DoubleFloat{T}) where {T<:IEEEFloat} = DoubleFloat{T}(sign(HI(a)))
 
 # Preserve the sign of a zero low word. Compute the sign mask with
 # integer arithmetic so DAZ cannot mistake a subnormal for zero.
@@ -97,7 +97,7 @@ end
 
 # The unit of a word depends on its magnitude alone, so that stepping is
 # symmetric: nextfloat(-x) is -prevfloat(x), and eps(-x) is eps(x).
-ulp(x::T) where {T<:IEEEFloat} = eps(x)
+ulp(x::IEEEFloat) = eps(x)
 ulp(::Type{T}) where {T<:IEEEFloat} = eps(T)
 
 function Base.eps(x::DoubleFloat{T}) where {T<:IEEEFloat}

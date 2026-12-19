@@ -146,7 +146,7 @@ julia> HI(Double64(1.0, 0x1p-54))
 1.0
 ```
 """
-@inline HI(x::T) where {T<:IEEEFloat} = x
+@inline HI(x::IEEEFloat) = x
 """
     LO(x)
 
@@ -157,7 +157,7 @@ julia> LO(Double64(1.0, 0x1p-54))
 5.551115123125783e-17
 ```
 """
-@inline LO(x::T) where {T<:IEEEFloat} = zero(x)
+@inline LO(x::IEEEFloat) = zero(x)
 """
     HILO(x)
 
@@ -168,11 +168,11 @@ julia> HILO(Double64(1.0, 0x1p-54))
 (1.0, 5.551115123125783e-17)
 ```
 """
-@inline HILO(x::T) where {T<:IEEEFloat} = x, zero(x)
+@inline HILO(x::IEEEFloat) = x, zero(x)
 
-@inline HI(x::T) where {F<:IEEEFloat,T<:DoubleFloat{F}} = x.hi
-@inline LO(x::T) where {F<:IEEEFloat,T<:DoubleFloat{F}} = x.lo
-@inline HILO(x::T) where {F<:IEEEFloat,T<:DoubleFloat{F}} = x.hi, x.lo
+@inline HI(x::DoubleFloat) = x.hi
+@inline LO(x::DoubleFloat) = x.lo
+@inline HILO(x::DoubleFloat) = x.hi, x.lo
 
 @inline HI(x::Tuple{T1,T2}) where {T1,T2} = x[1]
 @inline LO(x::Tuple{T1,T2}) where {T1,T2} = x[2]

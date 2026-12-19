@@ -10,7 +10,7 @@
 # the high word has a fraction the low word is too small to carry the value
 # across an integer; it can only break a tie of the high word.
 
-@inline _isint(h::F) where {F<:IEEEFloat} = trunc(h) == h
+@inline _isint(h::IEEEFloat) = trunc(h) == h
 # An integer at or above 2^p is even.
 @inline _iseven(h::F) where {F<:IEEEFloat} = (abs(h) >= maxintfloat(F)) | (trunc(h * F(0.5)) == h * F(0.5))
 
@@ -93,7 +93,7 @@ Exact.
 # word function above. Same words either way. After a division, where the
 # compiler cannot vectorize, `floor` in the select-only form took 7 ns and
 # takes 1 ns in this one.
-@inline _fractional(h::F) where {F<:IEEEFloat} = isfinite(h) & (trunc(h) != h)
+@inline _fractional(h::IEEEFloat) = isfinite(h) & (trunc(h) != h)
 @inline floor_g(h::F, l::F) where {F<:IEEEFloat} = _fractional(h) ? (floor(h), zero(F)) : floor_w(h, l)
 @inline ceil_g(h::F, l::F) where {F<:IEEEFloat} = _fractional(h) ? (ceil(h), zero(F)) : ceil_w(h, l)
 @inline trunc_g(h::F, l::F) where {F<:IEEEFloat} = _fractional(h) ? (trunc(h), zero(F)) : trunc_w(h, l)
@@ -141,7 +141,7 @@ Exact.
 # in front of a product, a quotient and a reciprocal. In front of a sum of a
 # pair and a word they made no difference and in front of a square root they
 # lost, so those keep the floating-point tests.
-@inline _magbits(x::F) where {F<:IEEEFloat} = reinterpret(Unsigned, abs(x))
+@inline _magbits(x::IEEEFloat) = reinterpret(Unsigned, abs(x))
 
 # 0 < |z| < Inf, which is what `_ordinary` selects: zero has magnitude bits
 # 0 and wraps below the range, and infinity and every NaN have bits at or
