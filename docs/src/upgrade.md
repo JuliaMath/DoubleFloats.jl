@@ -1,8 +1,8 @@
 # Upgrading from DoubleFloats 1.12 to 2.0
 
 This guide compares DoubleFloats 2.0 with 1.12, the previous registered
-release. DoubleFloats 2.0 requires Julia 1.10 or later. Julia 1.12
-or later is recommended. [Julia compatibility](@ref "Compatibility with Julia 1.10 and 1.11")
+release. [Install and try it](@ref) ·
+[Julia compatibility](@ref "Compatibility with Julia 1.10 and 1.11")
 
 Each section gives the change to make in your code. The
 [release notes](https://github.com/JuliaMath/DoubleFloats.jl/blob/main/NEWS.md#200)
