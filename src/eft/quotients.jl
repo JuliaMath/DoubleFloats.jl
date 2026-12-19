@@ -1,4 +1,4 @@
-@inline function two_inv(b::T) where {T<:FloatWithFMA}
+@inline function two_inv(b::T) where {T<:IEEEFloat}
     hi = inv(b)
     if !isfinite(hi) || iszero(hi)
         return zero_error_result(hi)
@@ -8,7 +8,7 @@
     return hi, lo
 end
 
-@inline function two_dvi(a::T, b::T) where {T<:FloatWithFMA}
+@inline function two_dvi(a::T, b::T) where {T<:IEEEFloat}
     hi = a / b
     if !isfinite(hi) || iszero(hi)
         return zero_error_result(hi)
@@ -18,7 +18,7 @@ end
     return hi, lo
 end
 
-@inline function two_sqrt(a::T) where {T<:FloatWithFMA}
+@inline function two_sqrt(a::T) where {T<:IEEEFloat}
     hi = sqrt(a)
     if !isfinite(hi) || iszero(hi)
         return zero_error_result(hi)
