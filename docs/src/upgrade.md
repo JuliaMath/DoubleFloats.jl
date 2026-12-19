@@ -280,9 +280,8 @@ true
 
 Ordinary broadcast uses scalar dispatch. Call
 `DoubleFloats.simdmap!` to use admitted batch kernels, or
-`DoubleFloats.simdmap` to allocate a destination. Check
-`DoubleFloats.route(f, inputs)` for a unary batch. Some declared batch
-routes have their own rounding and error guarantees.
+`DoubleFloats.simdmap` to allocate a destination.
+[Elementwise operations on vectors](userguide.md#Elementwise-operations-on-vectors)
 
 ```jldoctest
 julia> using DoubleFloats
