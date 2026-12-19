@@ -101,13 +101,9 @@ julia> HILO(sinpi(2f0 * turns))
 ## Precision floors
 
 The nominal precision is 48 bits. Forward-error bounds use a working
-unit of `2^-46`. The precision floor is the smallest positive power of
-two at which the pair retains full precision in the given underflow mode.
-
-| Underflow mode | Full-precision floor | Query |
-|:--|:--|:--|
-| Gradual underflow | `2^-102` | `DoubleFloats.floatmin_full(GPUDouble32, :gradual)` |
-| Flush subnormals to zero | `2^-78` | `DoubleFloats.floatmin_full(GPUDouble32, :flush)` |
+unit of `2^-46`. `GPUDouble32` has the full-precision floors of
+`Double32` in each underflow mode.
+[Precision near underflow](characteristics.md#Precision-near-underflow)
 
 Load `KernelAbstractions` and call `DoubleFloats.devicecheck(backend)` to
 test for flushing of subnormal operands or results. Use the flush floor

@@ -43,7 +43,7 @@ the precision floor. Omitting the mode selects `:gradual`.
 | Type | Gradual floor | Flush floor |
 |:--|--:|--:|
 | `Double64` | `2^-969` | `2^-916` |
-| `Double32` | `2^-102` | `2^-78` |
+| `Double32`, `GPUDouble32` | `2^-102` | `2^-78` |
 | `Double16` | `2^-3` | `2^8` |
 
 These floors describe the available representation. Use the
