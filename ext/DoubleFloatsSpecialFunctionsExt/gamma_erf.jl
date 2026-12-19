@@ -32,13 +32,12 @@ true
 """
 SpecialFunctions.gamma(x::Double64) = Double64Float128(gamma, x)
 
-SpecialFunctions.erf(x::Double32) = Double32Float128(erf, x)
-SpecialFunctions.erfc(x::Double32) = Double32Float128(erfc, x)
-SpecialFunctions.gamma(x::Double32) = Double32Float128(gamma, x)
-
-SpecialFunctions.erf(x::Double16) = Double16Float128(erf, x)
-SpecialFunctions.erfc(x::Double16) = Double16Float128(erfc, x)
-SpecialFunctions.gamma(x::Double16) = Double16Float128(gamma, x)
+# The narrower pairs take the same route through Float128.
+for (D, widened) in ((Double32, Double32Float128), (Double16, Double16Float128))
+    for f in (:erf, :erfc, :gamma)
+        @eval SpecialFunctions.$f(x::$D) = $widened($f, x)
+    end
+end
 
 function SpecialFunctions.logabsgamma(x::DoubleFloat{T}) where {T<:IEEEFloat}
     result = logabsgamma(Float128(x))
