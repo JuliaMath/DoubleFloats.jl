@@ -40,13 +40,6 @@ end
 Base.Float64(x::GPUDouble32) = Float64(Double32(x))
 Base.BigFloat(x::GPUDouble32) = BigFloat(Double32(x))
 
-Base.convert(::Type{GPUDouble32}, x::GPUDouble32) = x
-Base.convert(::Type{GPUDouble32}, x::Union{Double32,Float32,Bool,Base.BitInteger}) = GPUDouble32(x)
-Base.convert(::Type{Double32}, x::GPUDouble32) = Double32(x)
-Base.convert(::Type{Float32}, x::GPUDouble32) = Float32(x)
-Base.convert(::Type{Float64}, x::GPUDouble32) = Float64(x)
-Base.convert(::Type{BigFloat}, x::GPUDouble32) = BigFloat(x)
-
 Base.promote_rule(::Type{GPUDouble32}, ::Type{I}) where {I<:Union{Float32,Bool,Base.BitInteger}} = GPUDouble32
 
 # A `Float64` operand has no promotion: the result would need `Float64`
