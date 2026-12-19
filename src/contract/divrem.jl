@@ -331,6 +331,11 @@ end
 # not accept goes to `_quotrem_general_words`, out of line.
 @inline _dr_qmax(::Type{F}) where {F} = _dr_two(F, _dr_p(F) - 4)
 
+# The sign of a remainder under `mode`, and whether the truncated quotient
+# of magnitudes is stepped away from zero to reach the quotient `mode` asks.
+@inline _dr_rneg(mode, xneg::Bool, yneg::Bool) = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
+@inline _dr_up(mode, qneg::Bool) = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+
 @inline function _quotrem_fast_words(x::T, y::T, mode, wantq::Bool) where {T<:_DivremPair}
     F = _dr_word(T)
     xh, xl = HILO(x); yh, yl = HILO(y)
@@ -338,8 +343,8 @@ end
     qf = ax / ay
     xneg, yneg = signbit(xh), signbit(yh)
     qneg = xneg != yneg
-    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
-    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    rneg = _dr_rneg(mode, xneg, yneg)
+    up = _dr_up(mode, qneg)
     ah, al = xneg ? (-xh, -xl) : (xh, xl)
     bh, bl = yneg ? (-yh, -yl) : (yh, yl)
     if (qf < _dr_qmax(F)) & (ax > 0) & (ay < F(Inf)) & (!up | (qf >= 1))
@@ -368,8 +373,8 @@ end
     ax, ay = abs(xh), abs(yh)           # qf is ax / ay, from the caller
     xneg, yneg = signbit(xh), signbit(yh)
     qneg = xneg != yneg
-    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
-    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    rneg = _dr_rneg(mode, xneg, yneg)
+    up = _dr_up(mode, qneg)
     ah, al = xneg ? (-xh, -xl) : (xh, xl)
     bh, bl = yneg ? (-yh, -yl) : (yh, yl)
     if (qf < _dr_qmax(F)) & (ax > 0) & (ay < F(Inf))
@@ -433,7 +438,7 @@ end
     xh, yh = HI(x), HI(y)
     qf = abs(xh) / abs(yh)
     qneg = signbit(xh) != signbit(yh)
-    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    up = _dr_up(mode, qneg)
     q = floor(qf); frac = qf - q; d = qf * _dr_two(F, 3 - _dr_p(F))
     if (qf < _dr_qmax(F)) & (frac > d) & (1 - frac > d)
         q += up
@@ -449,7 +454,7 @@ end
     F = _dr_word(T); p = _dr_p(F)
     xh, xl = HILO(x); yh, yl = HILO(y)
     qneg = signbit(xh) != signbit(yh)
-    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    up = _dr_up(mode, qneg)
     big = floatmax(F) * _dr_two(F, -2p)
     ah, al = signbit(xh) ? (-xh, -xl) : (xh, xl)
     bh, bl = signbit(yh) ? (-yh, -yl) : (yh, yl)
@@ -508,7 +513,7 @@ end
     xh, yh = HI(x), HI(y)
     qf = abs(xh) / abs(yh)
     qneg = signbit(xh) != signbit(yh)
-    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    up = _dr_up(mode, qneg)
     q = floor(qf); frac = qf - q; d = qf * Float32(0x1p-21)
     if (qf < Float32(0x1p20)) & (frac > d) & (1 - frac > d)      # first tier, Float32
         q += up
@@ -521,7 +526,7 @@ end
     xh, xl = Float64(HI(x)), Float64(LO(x)); yh, yl = Float64(HI(y)), Float64(LO(y))
     a, ea = two_sum_(xh, xl); b, eb = two_sum_(yh, yl)             # exact iff ea == eb == 0
     qneg = signbit(xh) != signbit(yh)
-    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    up = _dr_up(mode, qneg)
     a = abs(a); b = abs(b)
     qh = a / b
     ((ea == 0) & (eb == 0)) || return _div_wide_words(x, y, mode, qf)
@@ -567,8 +572,8 @@ end
     a, ea = two_sum_(xh, xl); b, eb = two_sum_(yh, yl)
     xneg, yneg = signbit(xh), signbit(yh)
     qneg = xneg != yneg
-    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
-    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    rneg = _dr_rneg(mode, xneg, yneg)
+    up = _dr_up(mode, qneg)
     aa, bb = abs(a), abs(b)
     qf = aa / bb
     if (ea == 0) & (eb == 0) & (qf < 0x1p49) & (aa > 0) & (bb < Inf) & (!up | (qf >= 1))
@@ -596,8 +601,8 @@ end
     a = Float64(xh) + Float64(LO(x)); b = Float64(yh) + Float64(LO(y))
     xneg, yneg = signbit(xh), signbit(yh)
     qneg = xneg != yneg
-    rneg = mode === RoundToZero ? xneg : mode === RoundDown ? yneg : !yneg
-    up = (mode === RoundDown) & qneg | (mode === RoundUp) & !qneg
+    rneg = _dr_rneg(mode, xneg, yneg)
+    up = _dr_up(mode, qneg)
     aa, bb = abs(a), abs(b)
     qf = aa / bb
     if (qf < 0x1p15) & (aa > 0) & (bb < Inf) & (!up | (qf >= 1))
