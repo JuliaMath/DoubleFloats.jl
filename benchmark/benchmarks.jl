@@ -111,7 +111,7 @@ for T in (Double64, Double32)
         end
         acc
     end
-    # Mixed arithmetic can return a wider type than the inputs.
+    # The accumulator takes the type the mixed operation returns.
     mixed_add_zero = zero(typeof(first(xs) + 1.5))
     mixed_mul_zero = zero(typeof(first(xs) * 1.5))
     arithmetic["x + Float64"] = @benchmarkable sumover(x -> x + 1.5, $xs; init = $mixed_add_zero)
@@ -158,7 +158,9 @@ for T in (Double64, Double32)
     strings = [string(h, "50123456789012") for h in uniform(64, 0.5, 2.0, 11)]
     text["string"] = @benchmarkable foreach(string, $short)
     text["parse"] = @benchmarkable foreach(s -> parse($T, s), $strings)
-    text["Float64"] = @benchmarkable sumover(Float64, $xs)
+    # Summed as Float64: a pair accumulator would time the conversion of
+    # each Float64 back to the pair as well.
+    text["Float64"] = @benchmarkable sumover(Float64, $xs; init = 0.0)
     text["BigFloat"] = @benchmarkable foreach(BigFloat, $short)
 
     matrices = group["matrix"] = BenchmarkGroup()
