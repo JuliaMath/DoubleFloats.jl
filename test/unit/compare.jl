@@ -153,8 +153,11 @@ end
     # Base.decompose reports the sign apart from a non-negative numerator.
     @test Base.decompose(-1.5)[1] > 0 && Base.decompose(-1.5)[3] == -1
     @test hash(Double32(1) / 3) == hash(Double64(Double32(1) / 3))
+    # Measured inside a function: before Julia 1.12 `@allocated` at top
+    # level counts the box that holds the result.
     hashes(x) = hash(x, UInt(1))
+    hash_allocations(x) = @allocated hashes(x)
     x = Double64(pi)
-    hashes(x)
-    @test (@allocated hashes(x)) == 0
+    hash_allocations(x)
+    @test hash_allocations(x) == 0
 end
