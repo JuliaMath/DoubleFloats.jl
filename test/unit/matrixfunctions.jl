@@ -312,3 +312,9 @@ end
     @test abs(expm1(Double32[1.0f-12;;])[1] - expm1(Double32(1.0f-12))) <= 4.0f-12 * eps(Double32(1))
     @test_throws DimensionMismatch expm1(zeros(Double64, 2, 3))
 end
+
+@testset "matrix functions of a matrix that is not square" begin
+    for f in (sqrt, log), E in (Double64, Complex{Double64})
+        @test_throws DimensionMismatch f(ones(E, 2, 3))
+    end
+end

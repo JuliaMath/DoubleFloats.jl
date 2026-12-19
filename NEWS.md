@@ -59,6 +59,9 @@ that returns something different from 2.0.1.
 - `GPUDouble32` with a `Float64` operand throws an `ArgumentError` that
   names the rule and the three ways to write the operand. It was Base's
   "promotion … failed to change any arguments".
+- `sqrt` and `log` of a matrix that is not square throw a
+  `DimensionMismatch`, as `exp` and `expm1` do and as `LinearAlgebra`
+  does. It was an `ErrorException`, "matrix must be square".
 
 ### Added
 

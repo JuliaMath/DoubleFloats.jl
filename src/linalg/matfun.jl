@@ -348,7 +348,7 @@ _demote16mat(R::Matrix{Double64}) = Double16.(R)
 _demote16mat(R::Matrix{Complex{Double64}}) = Complex{Double16}.(R)
 
 function Base.sqrt(m::Matrix{_DFR{T}}) where {T<:IEEEFloat}
-    issquare(m) || throw(ErrorException("matrix must be square"))
+    LinearAlgebra.checksquare(m)
     T === Float16 && return _demote16mat(sqrt(Matrix{Double64}(m)))
     D = _mat_diagonal(sqrt, m, true)
     D === nothing || return D
@@ -373,7 +373,7 @@ function Base.sqrt(m::Matrix{_DFR{T}}) where {T<:IEEEFloat}
 end
 
 function Base.sqrt(m::Matrix{_DFC{T}}) where {T<:IEEEFloat}
-    issquare(m) || throw(ErrorException("matrix must be square"))
+    LinearAlgebra.checksquare(m)
     T === Float16 && return _demote16mat(sqrt(Matrix{Complex{Double64}}(m)))
     istriu(m) && return _sqrt_uppertri(m)
     istril(m) && return Matrix(transpose(_sqrt_uppertri(Matrix(transpose(m)))))
@@ -424,7 +424,7 @@ function _log_uppertri_checked(Tm::Matrix{E}) where {E<:Number}
 end
 
 function Base.log(m::Matrix{_DFR{T}}) where {T<:IEEEFloat}
-    issquare(m) || throw(ErrorException("matrix must be square"))
+    LinearAlgebra.checksquare(m)
     T === Float16 && return _demote16mat(log(Matrix{Double64}(m)))
     D = _mat_diagonal(log, m, true)
     D === nothing || return D
@@ -446,7 +446,7 @@ function Base.log(m::Matrix{_DFR{T}}) where {T<:IEEEFloat}
 end
 
 function Base.log(m::Matrix{_DFC{T}}) where {T<:IEEEFloat}
-    issquare(m) || throw(ErrorException("matrix must be square"))
+    LinearAlgebra.checksquare(m)
     T === Float16 && return _demote16mat(log(Matrix{Complex{Double64}}(m)))
     istriu(m) && return _log_uppertri_checked(m)
     istril(m) && return Matrix(transpose(_log_uppertri_checked(Matrix(transpose(m)))))
