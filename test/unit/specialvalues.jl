@@ -124,3 +124,26 @@ end
         Base.set_zero_subnormals(original)
     end
 end
+
+@testset "non-finite values store a zero low word" begin
+    for T in (Double64, Double32, Double16)
+        @test HILO(asech(zero(T))) === HILO(T(Inf))
+        @test HILO(log(zero(T))) === HILO(T(-Inf))
+        @test HILO(T(Float128(Inf))) === HILO(T(Inf))
+        @test HILO(T(Float128(NaN)))[2] === zero(HI(one(T)))
+        @test HILO(T(Float128(1e300) * 1e300)) === HILO(T(Inf))
+    end
+    @test HILO(Double32(Float128(1e300))) === HILO(Double32(Inf))
+    @test HILO(SpecialFunctions.gamma(Double32(40.0))) === HILO(Double32(Inf))
+end
+
+@testset "Float128 conversion keeps the sign of zero" begin
+    for T in (Double64, Double32, Double16)
+        @test signbit(Float128(T(-0.0)))
+        @test !signbit(Float128(T(0.0)))
+        @test signbit(asin(T(-0.0)))
+        @test Float128(T(1.5)) == 1.5
+    end
+    @test atan(Double64(-0.0), Double64(-1.0)) == -Double64(pi)
+    @test isequal(sqrt(ComplexDF64(-4.0, -0.0)), ComplexDF64(0.0, -2.0))
+end

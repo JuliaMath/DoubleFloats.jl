@@ -3,6 +3,29 @@
 
 struct Batch end
 
+"""
+    DoubleFloats.Route
+
+One way of evaluating a function on a type, with the evidence for it.
+[`DoubleFloats.route`](@ref) returns the record selected for an argument.
+
+| Field | Meaning |
+|:--|:--|
+| `name` | Short description of the method |
+| `admits` | Predicate on the arguments; the route is used where it holds |
+| `kernel` | The function that computes the result |
+| `valid` | Interval of the first argument on which the route is correct |
+| `measured` | Interval on which the bound was measured |
+| `tier` | `exact`, `bounded` (derived), or `sampled` (measured) |
+| `metric` | `forward`, `lattice`, or `residual` |
+| `bound` | Largest error in units of the metric |
+| `identical` | Whether results equal those of the scalar reference bit for bit |
+| `precondition` | What the caller must ensure |
+| `source` | Document under `docs/` that holds the derivation or measurement |
+| `samples` | Number of arguments measured, or `nothing` |
+
+Records are values to read. Constructing one does not register a route.
+"""
 struct Route{A,K}
     name::String
     admits::A
@@ -27,6 +50,9 @@ end
 
 routes(f, ::Type) = ()
 routes(f, ::Type, ::Batch) = ()
+# A function with a route for one argument and another for two declares
+# the second by both argument types, as `atan` does for `GPUDouble32`.
+routes(f, ::Type, ::Type, ::Type...) = ()
 
 # Family files register the batch kernels that simdmap! executes.
 

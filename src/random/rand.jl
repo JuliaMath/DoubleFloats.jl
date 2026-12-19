@@ -7,6 +7,12 @@
 @inline _randbits(rng::AbstractRNG, ::Type{Float32}) = rand(rng, UInt32) >>> 8      # 24 bits
 @inline _randbits(rng::AbstractRNG, ::Type{Float16}) = rand(rng, UInt16) >>> 5      # 11 bits
 
+# 2^-p and 2^-2p. For Float16 the second is subnormal, and every product
+# with it is a multiple of it.
+@inline _rand_steps(::Type{Float64}) = (0x1p-53, 0x1p-106)
+@inline _rand_steps(::Type{Float32}) = (Float32(0x1p-24), Float32(0x1p-48))
+@inline _rand_steps(::Type{Float16}) = (Float16(0x1p-11), Float16(0x1p-22))
+
 """
     rand([rng], DoubleFloat{F})
 
@@ -19,19 +25,12 @@ The value is below one. Its high word can be exactly one, with a
 negative low word, so `x < 1` holds where `Float64(x) < 1` may not.
 """
 function Base.rand(rng::AbstractRNG, ::Random.SamplerTrivial{Random.CloseOpen01{DoubleFloat{F}}}) where {F<:IEEEFloat}
-    p = precision(F)
-    hi = ldexp(F(_randbits(rng, F)), -p)
-    lo = ldexp(F(_randbits(rng, F)), -2p)
-    return DoubleFloat{F}(hi, lo)
-end
-
-function Base.rand(
-    rng::AbstractRNG,
-    ::Random.SamplerTrivial{Random.CloseOpen01{Complex{DoubleFloat{F}}}},
-) where {F<:IEEEFloat}
-    re = rand(rng, DoubleFloat{F})
-    im = rand(rng, DoubleFloat{F})
-    return Complex{DoubleFloat{F}}(re, im)
+    a, b = _rand_steps(F)
+    hi = F(_randbits(rng, F)) * a
+    lo = F(_randbits(rng, F)) * b
+    # Both products are exact, and |lo| < 2^-p <= |hi| unless hi is zero,
+    # where the sum is exact in any order.
+    return unsafe_double(F, two_hilo_sum_(hi, lo)...)
 end
 
 """

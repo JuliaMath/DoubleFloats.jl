@@ -15,7 +15,7 @@ The magnitude of the difference between a computed result and its reference. For
 
 ### [BigFloat and MPFR](@id glossary-bigfloat)
 
-`BigFloat` is Julia's arbitrary-precision binary floating-point type backed by MPFR. Its chosen precision controls significand bits, and its exponent range is wider than that of the DoubleFloat component formats.
+`BigFloat` is Julia's arbitrary-precision binary floating-point type backed by MPFR. Its chosen precision controls significand bits, and its exponent range is wider than that of the DoubleFloat word formats.
 
 ### [Binade](@id glossary-binade)
 
@@ -55,7 +55,7 @@ A domain specifies the inputs admitted by a function or path. A branch selects a
 
 ### [DoubleFloat and the Double64, Double32, and Double16 types](@id glossary-doublefloat)
 
-A real number stored as the unevaluated sum of two floats of the same type. The suffix identifies the component format. For example, `Double64` stores two `Float64` values.
+A real number stored as the unevaluated sum of two floats of the same type. The suffix identifies the word format. For example, `Double64` stores two `Float64` values.
 
 ### [Dyadic number and anchor](@id glossary-dyadic)
 
@@ -91,9 +91,13 @@ See [Goldberg (1991)](@ref "Goldberg (1991)") for floating-point representation.
 
 Evaluates ab + c with one rounding of the combined result. It can recover product residuals that would be lost by rounding multiplication and addition separately.
 
-### [High and low components, hi and lo](@id glossary-components)
+### [Head](@id glossary-head)
 
-The high component carries the leading approximation and the low component stores its correction. The represented number is their exact sum. `HILO(x)` returns the stored pair. A component is also called a word or limb.
+The head of an argument is its high word, read as a value. Ranges and admission tests are stated on the head, which differs from the argument by at most half a unit of the high word.
+
+### [High and low words, hi and lo](@id glossary-components)
+
+The high word carries the leading approximation and the low word stores its correction. The represented number is their exact sum. `HILO(x)` returns the stored pair. A word is also called a component or limb.
 
 ### [Horner evaluation](@id glossary-horner)
 
@@ -231,7 +235,7 @@ At very small magnitudes, the format's fixed subnormal grid limits precision. A 
 
 ### [Underlying type T](@id glossary-underlying-type)
 
-The component format in `DoubleFloat{T}`. It is `Float64`, `Float32`, or `Float16` for the three supported real DoubleFloat types.
+The word format in `DoubleFloat{T}`. It is `Float64`, `Float32`, or `Float16` for the three supported real DoubleFloat types.
 
 ### [Unit in the last place, ulp(x)](@id glossary-ulp)
 
@@ -375,6 +379,10 @@ p is the probability a lane qualifies, and pⱼ is its probability of qualifying
 
 Julia's elementwise application with compatible axes. `f.(x)` applies f to elements of x, and `.=` writes a broadcast result into an existing destination.
 
+### [Carrier](@id glossary-carrier)
+
+A carrier is a type that holds the two words of a pair where the ordinary type's methods cannot run. `GPUDouble32` is the device carrier of `Double32`: the same two `Float32` words, with methods that use only `Float32` arithmetic and fixed-width integers.
+
 ### [Compiler target, LLVM, and FMA support](@id glossary-compiler-target)
 
 The compiler target specifies which processor instructions may be generated. LLVM is the compiler infrastructure used by Julia. FMA availability and vector instruction support can affect measured throughput.
@@ -419,6 +427,10 @@ qₖ is target speedup × candidate time / scalar time. aₖ is the larger of th
 
 E₉₉,ₖ and Eₘₐₓ,ₖ are the 𝐏₉₉ and maximum observed errors for candidate k. τ₉₉ and τₘₐₓ are the corresponding targets, in the same working-precision units.
 
+### [Route and guarantee](@id glossary-route)
+
+A route is the declared record of one way a function is evaluated: its kernel, the inputs it admits, the interval it was measured on, and its error bound. `DoubleFloats.route(f, x)` returns the route selected for an input. `DoubleFloats.guarantee(f, T)` summarizes the chain of routes declared for a type.
+
 ### [Scalar route s and vector route v](@id glossary-model-candidates)
 
 The subscripts s and v identify scalar and vector candidates in comparisons. Tₛ and Tᵥ are their times, and aₛ and aᵥ are their normalized error scores.
@@ -438,6 +450,10 @@ Threading can let several worker threads execute chunks concurrently. Serial exe
 ### [Throughput, latency, and speedup](@id glossary-throughput)
 
 Throughput counts work completed per unit time. Latency is the duration of a single operation. A speedup is baseline time divided by candidate time for the same workload.
+
+### [Tier](@id glossary-tier)
+
+The tier of a route names the kind of evidence behind its bound. From strongest to weakest the tiers are `exact`, `bounded`, and `sampled`: an exact result, a bound that holds on the route's valid interval, and a bound measured on samples. A chain of routes reports its weakest tier.
 
 ### [Time Tₛ, Tₖ, and speedup target σ](@id glossary-model-time)
 
@@ -513,7 +529,7 @@ Orthonormal vectors have unit norm and are pairwise orthogonal. A square matrix 
 
 ### [Packed arithmetic and structural zero](@id glossary-packed)
 
-Packing arranges matrix blocks in contiguous buffers for efficient reuse. A structural zero is known from the shape, such as an entry below the diagonal of an upper triangle. The package checks its stored components before using that structure.
+Packing arranges matrix blocks in contiguous buffers for efficient reuse. A structural zero is known from the shape, such as an entry below the diagonal of an upper triangle. The package checks its stored words before using that structure.
 
 ### [Paterson–Stockmeyer evaluation](@id glossary-paterson-stockmeyer)
 

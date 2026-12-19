@@ -22,14 +22,16 @@ Run the machine-model probe and arithmetic tests on a CUDA device.
 ## Gate 4 carrier evidence
 
 CI runs the Gate 4 carrier compilation checks without a GPU. It also
-checks that the three CUDA-specific `Double32` methods compile without
-`Float64` and that loading CUDA preserves CPU domain errors. The full
+checks that three of the CUDA-specific `Double32` methods (`acosh`,
+`asech`, and complex `atan`) compile without `Float64` and that loading CUDA preserves CPU domain errors. The full
 survey above records the compilation status of additional signatures.
+The other CUDA methods of the extension (`inv`, `hypot`, and the exact
+quotient and remainder functions) are not part of this check.
 
     julia --project=test/gpu32 test/gpu32/survey.jl --carrier
 
 The separate Julia 1.10 job checks the overrides with CUDA.jl 5.11.
-It compiles the three kernels without a GPU and checks extension
+It compiles the same three kernels without a GPU and checks extension
 activation and host dispatch with CUDA loaded after DoubleFloats.
 Run the following from the repository root with Julia 1.10.
 

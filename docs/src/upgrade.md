@@ -1,16 +1,25 @@
 # Upgrading from DoubleFloats 1.12 to 2.0
 
 This guide compares DoubleFloats 2.0 with 1.12, the previous registered
-release. DoubleFloats 2.0 requires Julia 1.10 or later. Julia 1.12
-or later is recommended. [Julia compatibility](@ref "Compatibility with Julia 1.10 and 1.11")
+release. [Install and try it](@ref) ·
+[Julia compatibility](@ref "Compatibility with Julia 1.10 and 1.11")
 
-## Use literals that give the intended result type
+Each section gives the change to make in your code. The
+[release notes](https://github.com/JuliaMath/DoubleFloats.jl/blob/main/NEWS.md#200)
+list every change by topic.
+
+## A pair with another number gives the pair
 
 **In 1.12**, `0.5 * x` could keep a `Double32` result by narrowing the
 `Float64` operand.
 
-**In 2.0**, it promotes to `Double64`. Use a Float32 literal or an integer
-when the result should stay in `Double32`.
+**In 2.0**, it promoted to `Double64`.
+
+**In 2.1**, a pair combined with any other real number gives the pair's
+own type. The other operand is converted to the pair first, so `0.5 * x`
+is `Double32(0.5) * x`. This holds on either side, and for a `Float64`, a
+`Float128`, or a `BigFloat` operand as for an integer. Two pairs of
+different widths give the wider pair.
 
 ```jldoctest
 julia> using DoubleFloats
@@ -18,14 +27,19 @@ julia> using DoubleFloats
 julia> x = Double32(4);
 
 julia> (typeof(0.5 * x), typeof(0.5f0 * x), typeof(x / 2))
-(Double64, Double32, Double32)
+(Double32, Double32, Double32)
+
+julia> (typeof(x + big"0.1"), typeof(x + Double64(1)))
+(Double32, Double64)
 
 julia> atan(x, 2) isa Double32
 true
 ```
 
-Review element types in arrays that use expressions such as `2.0 .* v`.
-Write `2 .* v` for a scale by an integer.
+Convert the pair when the wider result is wanted: `0.5 * Double64(x)`,
+or `big(x) - reference` for an error measured against a `BigFloat`
+reference. Comparison does not convert: `x == 0.1`, `x < 0.1`, and
+`x <= 0.1` compare the exact values, so `Double32(0.1) == 0.1` is false.
 [Computing on devices](@ref)
 
 ## Construct pairs with two floating-point arguments
@@ -56,7 +70,7 @@ julia> Rational(Double64(2^62 + 1)) == 2^62 + 1
 true
 ```
 
-Constructors normalize the pair. A constructor with a nonfinite head
+Constructors normalize the pair. A constructor with a nonfinite high word
 canonicalizes the low word to zero.
 
 ## Request integer rounding explicitly
@@ -188,6 +202,14 @@ julia> HILO(Double64(-Inf))
 (-Inf, 0.0)
 ```
 
+**In 2.1**, two undocumented forms of arithmetic are deprecated. Each
+still returns what it did and warns under `--depwarn=yes`.
+
+| Deprecated | Write |
+|:--|:--|
+| `x + (hi, lo)`, and `-`, `*`, `/`, with the words of the other operand as a tuple, in either order | `x + DoubleFloat{T}(hi, lo)` |
+| `v + s` and `v - s` for a `Vector` or `Matrix` of `DoubleFloat{T}` and a scalar `s::T` | `v .+ s`, `v .- s` |
+
 For the former `normalize(x, y)` helper, use `hypot(x, y)` and divide
 both arguments by the result. Choose how to handle a zero hypotenuse in
 your application. Use a two-word constructor to normalize a stored pair.
@@ -276,9 +298,8 @@ true
 
 Ordinary broadcast uses scalar dispatch. Call
 `DoubleFloats.simdmap!` to use admitted batch kernels, or
-`DoubleFloats.simdmap` to allocate a destination. Check
-`DoubleFloats.route(f, inputs)` for a unary batch. Some declared batch
-routes have their own rounding and error guarantees.
+`DoubleFloats.simdmap` to allocate a destination.
+[Elementwise operations on vectors](userguide.md#Elementwise-operations-on-vectors)
 
 ```jldoctest
 julia> using DoubleFloats

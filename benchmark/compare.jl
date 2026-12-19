@@ -153,13 +153,8 @@ function report(io, besta, bestb, threshold, limits)
     slower = String[]
     for key in sort!(collect(shared))
         ratio = bestb[key] / besta[key]
-        # The public mixed call changes result precision across the
-        # release baseline. The explicit Double64 row gates this work.
-        report_only = key == "Double32 / arithmetic / x * Float64"
         limit = get(limits, key, threshold)
-        mark = if report_only
-            "report only (promotion changed)"
-        elseif ratio > limit
+        mark = if ratio > limit
             push!(slower, key)
             "over limit"
         elseif ratio > threshold
@@ -180,7 +175,7 @@ function report(io, besta, bestb, threshold, limits)
             " | ",
             round(ratio; digits = 2),
             " | ",
-            report_only ? "—" : limit,
+            limit,
             " | ",
             mark,
             " |",

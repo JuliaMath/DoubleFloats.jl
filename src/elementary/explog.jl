@@ -138,9 +138,6 @@ const inv_oddint = (
     unsafe_double(Float64, 0.024390243902439025, -8.46206573647223e-19),   # 1/41
 )
 
-const inv_oddint_f64 = map(x -> HI(x), inv_oddint)
-const inv_oddint_lo = map(x -> LO(x), inv_oddint)
-
 ## 3. The `exp2` / `exp` / `exp10` family
 
 ### Constants
@@ -158,9 +155,6 @@ const inv_oddint_lo = map(x -> LO(x), inv_oddint)
 
 # 2-limb base-conversion constants (heads of the MultiFloats full tables)
 @inline _log2_e(::Type{Float64}) = (+0x1.71547652B82FEp+0000, +0x1.777D0FFDA0D24p-0056)
-@inline _log2_10(::Type{Float64}) = (+0x1.A934F0979A371p+0001, +0x1.7F2495FB7FA6Dp-0053)
-@inline _log2_e(::Type{Float32}) = (Float32(+0x1.715476p+000), Float32(+0x1.4AE0C0p-026))
-@inline _log2_10(::Type{Float32}) = (Float32(+0x1.A934F0p+001), Float32(+0x1.2F346Ep-024))
 
 # 3-limb versions: a 2-limb constant times a 2-limb x truncates the base-2
 # argument y = x*log2(base) at ~|y|*2^-106, and 2^y amplifies that into
@@ -395,8 +389,8 @@ end
 
 @inline function _exp2_clamped(x::Tuple{T,T}, x3::T, op::F, input::Tuple{T,T}) where {T,F}
     x[1] < _exp2_zero(T) && return (zero(T), zero(T))
-    x[1] > _exp2_max(T) && return (T(Inf), T(Inf))
-    isnan(x[1]) && return (T(NaN), T(NaN))
+    x[1] > _exp2_max(T) && return (T(Inf), zero(T))
+    isnan(x[1]) && return (T(NaN), zero(T))
     x[1] <= _exp2_min(T) && return _exp2_low(x, x3, op, input)
     return _exp2_ordinary(x, x3)
 end
@@ -480,19 +474,22 @@ end
 
 Base.exp2(x::Double64) = _exp2_host(x)
 
-function Base.exp(x::DoubleFloat{T}) where {T<:_DF64or32}
-    iszero(x) && return one(DoubleFloat{T})
+# Double32 and Double16 have their own methods (double32.jl, widened.jl).
+function Base.exp(x::Double64)
+    iszero(x) && return one(Double64)
     input = HILO(x)
-    if T === Float64 && _exp_fine_range(input[1])
+    if _exp_fine_range(input[1])
         return unsafe_double(Float64, _exp_fine(input)...)
     end
-    T === Float64 && input[1] > _EXP_FINE_MAX && return _exp64_upper(input)
-    y1, y2, y3 = _mf_mul3(input, _log2_e3(T))
+    input[1] > _EXP_FINE_MAX && return _exp64_upper(input)
+    y1, y2, y3 = _mf_mul3(input, _log2_e3(Float64))
     p = _exp2_clamped((y1, y2), y3, exp, input)
-    return unsafe_double(T, p[1], p[2])
+    return unsafe_double(Float64, p[1], p[2])
 end
 
-function Base.exp10(x::DoubleFloat{T}) where {T<:_DF64or32}
+Base.exp10(x::Double64) = _exp10_host(x)
+
+function _exp10_host(x::DoubleFloat{T}) where {T<:_DF64or32}
     iszero(x) && return one(DoubleFloat{T})
     input = HILO(x)
     y1, y2, y3 = _mf_mul3(input, _log2_10_3(T))
@@ -506,8 +503,6 @@ end
 
 @inline _ln_2(::Type{Float64}) = (+0x1.62E42FEFA39EFp-0001, +0x1.ABC9E3B39803Fp-0056)
 @inline _log10_2(::Type{Float64}) = (+0x1.34413509F79FFp-0002, -0x1.9DC1DA994FD21p-0059)
-@inline _ln_2(::Type{Float32}) = (Float32(+0x1.62E430p-001), Float32(-0x1.05C610p-029))
-@inline _log10_2(::Type{Float32}) = (Float32(+0x1.344136p-002), Float32(-0x1.EC10C0p-027))
 
 # DoubleFloat-valued ln(2) / ln(10) and reciprocals, used by archyptrig.jl
 # (large-argument branches) and linearalgebra/matfun.jl (matrix log2/log10);
@@ -613,6 +608,7 @@ end
 # only a subnormal *leading* limb, so a low limb that went subnormal first
 # reached _uldexp intact and its exponent field wrapped.)
 @inline _log_tiny(::Type{Float64}) = 0x1p-915
+# The Float32 kernel has no caller in the package; a unit test exercises it.
 @inline _log_tiny(::Type{Float32}) = Float32(0x1p-77)
 
 @inline function _unsafe_log2(x::Tuple{T,T}) where {T<:IEEEFloat}
@@ -660,9 +656,9 @@ end
 end
 
 @inline function _log_special(x::Tuple{T,T}, y::Tuple{T,T}) where {T<:IEEEFloat}
-    y = ifelse(iszero(x[1]) & iszero(x[2]), (T(-Inf), T(-Inf)), y)
-    y = ifelse(isinf(x[1]) & !signbit(x[1]), (T(Inf), T(Inf)), y)
-    y = ifelse(isnan(x[1]), (T(NaN), T(NaN)), y)
+    y = ifelse(iszero(x[1]) & iszero(x[2]), (T(-Inf), zero(T)), y)
+    y = ifelse(isinf(x[1]) & !signbit(x[1]), (T(Inf), zero(T)), y)
+    y = ifelse(isnan(x[1]), (T(NaN), zero(T)), y)
     return y
 end
 
@@ -674,57 +670,36 @@ end
     return nothing
 end
 
-function Base.log2(x::DoubleFloat{T}) where {T<:_DF64or32}
+function Base.log2(x::Double64)
     t = HILO(x)
     _log_domain_check(t)
-    y = T === Float64 && _log_fine_range(t[1]) ? _log_fine(t, Val(true)) : _log_special(t, _unsafe_log2(t))
-    return unsafe_double(T, y[1], y[2])
+    y = _log_fine_range(t[1]) ? _log_fine(t, Val(true)) : _log_special(t, _unsafe_log2(t))
+    return unsafe_double(Float64, y[1], y[2])
 end
 
-function Base.log(x::DoubleFloat{T}) where {T<:_DF64or32}
+function Base.log(x::Double64)
     t = HILO(x)
     _log_domain_check(t)
     y =
-        T === Float64 && _log_fine_range(t[1]) ? _log_fine(t, Val(false)) :
-        _log_special(t, mul_pair_core(_unsafe_log2(t), _ln_2(T)))
-    return unsafe_double(T, y[1], y[2])
+        _log_fine_range(t[1]) ? _log_fine(t, Val(false)) :
+        _log_special(t, mul_pair_core(_unsafe_log2(t), _ln_2(Float64)))
+    return unsafe_double(Float64, y[1], y[2])
 end
 
-function Base.log10(x::DoubleFloat{T}) where {T<:_DF64or32}
+function Base.log10(x::Double64)
     t = HILO(x)
     _log_domain_check(t)
-    y = _log_special(t, mul_pair_core(_unsafe_log2(t), _log10_2(T)))
-    return unsafe_double(T, y[1], y[2])
+    y = _log_special(t, mul_pair_core(_unsafe_log2(t), _log10_2(Float64)))
+    return unsafe_double(Float64, y[1], y[2])
 end
 
-function Base.log1p(x::DoubleFloat{T}) where {T<:_DF64or32}
+function Base.log1p(x::Double64)
     u = HI(x)
     (isnan(u) | iszero(u)) && return x
-    T === Float64 && abs(u) <= 0.125 && return _log1p_near(x)
-    if -T(0.0625) < u < T(0.0625)
-        return _log1p_direct(x)
-    end
+    abs(u) <= 0.125 && return _log1p_near(x)
     # elsewhere 1 + x carries full double-word relative accuracy;
     # +Inf passes through, x == -1 gives -Inf, x < -1 throws DomainError
     return log(x + one(x))
-end
-
-@inline function _log1p_direct(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    t = _mf_div(HILO(x), add_pair_core(HILO(x), (T(2), zero(T))))
-    y = mul_pair_core(mul_pair_core(t, _log2_poly_wide(square_core(t))), _ln_2(T))
-    return unsafe_double(T, y...)
-end
-
-# expm1 series coefficients 1/j! as per-type (hi, lo) pairs
-for (T, prec, nterms) in ((Float64, 160, 12), (Float32, 80, 8))
-    coeffs = ntuple(nterms) do j
-        b = setprecision(prec) do
-            inv(factorial(BigInt(j)))
-        end
-        hi = T(b)
-        (hi, T(b - hi))
-    end
-    @eval @inline _expm1_coeffs(::Type{$T}) = $coeffs
 end
 
 ## 5. Powers
@@ -733,22 +708,46 @@ function Base.:(^)(r::DoubleFloat{T}, n::DoubleFloat{T}) where {T<:IEEEFloat}
     if isinteger(n) && abs(HI(n)) <= 0x1p20
         return r ^ unsafe_trunc(Int, HI(n))
     end
+    # A positive finite base with a finite exponent is the ordinary case.
+    (isfinite(HI(n)) & isfinite(HI(r)) & (HI(r) > 0)) || return _pow_special(r, n)
     return exp(n * log(r))
 end
 
-function Base.expm1(x::DoubleFloat{T}) where {T<:_DF64or32}
+# Powers with a zero, negative, infinite, or NaN base, or an infinite or
+# NaN exponent, by the IEEE 754 table. Comparisons are on the pair, not
+# on its high word: `Double64(1.0, 1e-17)^Inf` is infinite. A negative
+# finite base with a finite exponent that is not an integer throws, as
+# in Base.
+@noinline function _pow_special(r::D, n::D) where {D<:DoubleFloat}
+    isone(r) && return one(D)
+    (isnan(r) | isnan(n)) && return D(NaN)
+    a = abs(r)
+    if isinf(n)
+        isone(a) && return one(D)
+        return (a > 1) == (n > 0) ? D(Inf) : zero(D)
+    end
+    # Here n is finite and nonzero, and r is zero, negative, or infinite.
+    whole = isinteger(n)
+    if (r < 0) & !whole
+        throw(DomainError(HI(r), "a negative base requires an integer exponent; try complex(x)^y"))
+    end
+    negative = signbit(r) & whole & !isinteger(mul_by_half(n))
+    magnitude = if iszero(a) | isinf(a)
+        iszero(a) == (n > 0) ? zero(D) : D(Inf)
+    else
+        exp(n * log(a))
+    end
+    return negative ? -magnitude : magnitude
+end
+
+function Base.expm1(x::Double64)
     u = HI(x)
     (isnan(u) | iszero(u)) && return x
-    if T === Float64 && abs(u) <= 1.0
+    if abs(u) <= 1.0
         abs(u) <= 0x1p-104 && return x
         return _expm1_central(x, two_prod)
     end
-    if abs(u) >= T(0.5)
-        return exp(x) - one(x)
-    end
-    # scale exactly to |s| < 2^-8, run the Taylor series there, then undo the
-    # scaling with expm1(2t) = expm1(t)·(expm1(t) + 2); at most 8 doublings
-    return _expm1_series(x, max(0, Base.exponent(u) + 9))
+    return exp(x) - one(x)
 end
 
 # On the central interval the nearest integer to x*log2(e) is 0 or ±1.
@@ -777,24 +776,6 @@ end
     b = fma(h, h, 2h - a)
     return two_hilo_sum_(a, b + fma(h, 2l, 2l))
 end
-
-@inline function _expm1_series(x::DoubleFloat{T}, k::Int) where {T<:IEEEFloat}
-    tw = _pow2(T, -k)
-    s = (HI(x) * tw, LO(x) * tw)
-    c = _expm1_coeffs(T)
-    p = c[end]
-    for j in (length(c) - 1):-1:1
-        p = _expm1_horner(p, s, c[j])
-    end
-    e = mul_pair_core(s, p)
-    for _ in 1:k
-        e = _expm1_double(e)
-    end
-    return unsafe_double(T, e[1], e[2])
-end
-
-@inline _expm1_horner(p, s, c) = add_pair_core(mul_pair_core(p, s), c)
-@inline _expm1_double(e::Tuple{T,T}) where {T} = mul_pair_core(e, add_pair_core(e, (T(2), zero(T))))
 
 include("fast_explog.jl")
 

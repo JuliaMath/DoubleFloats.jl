@@ -10,7 +10,7 @@ benchmarks for new operations. [Adding New Functions](addingfunctions.md)
 A [`DoubleFloat{T}`](glossary.md#glossary-underlying-type) holds two
 floats, [`hi`](glossary.md#glossary-components) and `lo`. Their exact sum
 is the represented value. A [normalized pair](glossary.md#glossary-normalized-pair)
-has the nearest underlying word as its high component.
+has the nearest underlying word as its high word.
 
 ```math
 \mathrm{value} = \mathrm{hi} + \mathrm{lo},
@@ -20,7 +20,7 @@ has the nearest underlying word as its high component.
 `hi` is the sum rounded to `T` and `lo` is the represented sum minus
 `hi`. The underlying word sets the exponent scale. Near underflow,
 spacing limits the bits a low word can
-retain. For `Double64`, the nominal precision is 106 bits and the
+retain. For `Double64`, the [nominal precision](glossary.md#glossary-precision) is 106 bits and the
 accuracy reports use `2^-104` as the relative working unit.
 [Representation and precision](characteristics.md)
 
@@ -30,7 +30,7 @@ Scalar arithmetic uses `two_sum` and `two_hilo_sum` for sums and
 `two_prod` with `fma` for products. These transformations return the
 rounded word and its residual when the inputs are finite and the
 intermediates and residuals are representable. Division and square
-root also use a Newton-like correction to recover low bits. A result
+root also use a [Newton-like correction](glossary.md#glossary-newton) to recover low bits. A result
 stored as a single DoubleFloat can still round.
 [Error-free transformations](glossary.md#glossary-error-free)
 
@@ -51,9 +51,9 @@ The [guarded](glossary.md#glossary-kernel) Double64 paths
 are described [below](#Faster-Double64-elementary-kernels). The other
 exponential paths use either the 16-entry base-2 table or a reduction
 with three squarings. Arguments safely past the zero-rounding
-threshold skip the polynomial. For `Double64`, `exp` overflows near
+threshold skip the polynomial. For `Double64`, `exp` [overflows](glossary.md#glossary-overflow) near
 709.78 and rounds to zero near −745.13. For subnormal output, both
-components determine the nearest point on the underlying grid. Directed
+words determine the nearest point on the underlying grid. Directed
 [MPFR](glossary.md#glossary-bigfloat) bounds refine a rounding decision
 near a midpoint. Ordinary `Double32 exp` uses the guarded Float64 route
 when it can represent the input exactly. Its fallback preserves the
@@ -62,7 +62,7 @@ underflow band.
 
 Outside the guarded Double64 log ranges, the 32-center table path
 rescales tiny inputs and checks both source and destination exponent
-fields before shifting the low component. `log10` also uses this
+fields before shifting the low word. `log10` also uses this
 base-2 kernel and converts its result to base ten.
 A pair can have a subnormal low word with a normal high word. When
 word spacing dominates the relative error, assess rounding against the
@@ -71,10 +71,10 @@ available grid. [Accuracy Report](accuracy_report.md)
 #### Cube root and fused multiply-add
 
 Scalar `cbrt` returns a
-`DoubleFloat`. For extreme `Double64` inputs it scales both limbs by
+`DoubleFloat`. For extreme `Double64` inputs it scales both words by
 `2^(-3k)` before Newton refinement and scales the root by `2^k`
 afterward. This keeps intermediate products in range and retains the
-input's low-limb contribution at working precision. Near [cancellation](glossary.md#glossary-cancellation),
+input's low-word contribution at working precision. Near [cancellation](glossary.md#glossary-cancellation),
 `fma` and `muladd` for three `Double64` operands refine the result
 with an [allocation-free](glossary.md#glossary-allocation) expansion. Its tuple capacity grows one slot
 at a time as product and addend terms are inserted.
@@ -104,7 +104,7 @@ and restore the sign.
 |:---------|:----------------------------|:------------|
 | `asinh` | `log1p(a + a²/(1+√(1+a²)))` | `log(a) + ln2` for large magnitudes |
 | `acosh` | `log1p(u + √(u(2+u)))`, with `u = x - 1` exact near 1 | `log(x) + ln2` for large arguments |
-| `atanh` | `½·log1p(2a/(1-a))` for heads through `½` in magnitude | `½·(log1p(a) - log1p(-a))` beyond that split on the real domain |
+| `atanh` | `½·log1p(2a/(1-a))` for [heads](glossary.md#glossary-head) through `½` in magnitude | `½·(log1p(a) - log1p(-a))` beyond that split on the real domain |
 
 `asinh` and `acosh` switch to the logarithmic form at a head magnitude
 of `4 / eps(T)`, where `T` is the word type. To retain small offsets
@@ -124,21 +124,21 @@ Its 113-bit significand exceeds `Double64` working precision.
 ### Faster Double64 elementary kernels
 
 The kernels below use a short reduced interval or a bounded direct
-approximation. The extra speed comes from fewer double-word operations
+approximation. The extra speed comes from fewer pair operations
 and less [reconstruction](glossary.md#glossary-range-reduction). Near a root, pole, or [format limit](glossary.md#glossary-exponent), the
 accuracy of the reduced argument or the available output spacing
 determines which path is appropriate.
 
 #### Exponentials and logarithms
 
-**`exp` and `exp2`** use two-component values of [`2^(j/128)`](glossary.md#glossary-scalar-reduction-indices).
+**`exp` and `exp2`** use two-word values of [`2^(j/128)`](glossary.md#glossary-scalar-reduction-indices).
 For `exp`, a high-word estimate selects the integer index. A three-part
 `ln(2)/128` then reduces the original argument in natural units,
-including its low component. The first product is exact in the
+including its low word. The first product is exact in the
 admitted range because its constant head is shortened. `exp2` uses
 an exact [dyadic center](glossary.md#glossary-dyadic) and a polynomial in base-2 units instead.
 Both evaluate a degree-nine polynomial and reconstruct with one
-double-word multiplication and one exact power-of-two scale.
+pair multiplication and one exact power-of-two scale.
 The fast input-head ranges are `[-670, 709.78]` for `exp` and
 `[-966, 1023]` for `exp2`. Near overflow, `exp` compares both input
 words with the overflow threshold and applies the same fine reduction
@@ -157,7 +157,7 @@ For `n = 0`, the result is simply `q`.
 anchors in the requested base for heads between `2^-500` and `2^500`.
 They evaluate an [odd series](glossary.md#glossary-series) on [`t = (m-c)/(m+c)`](glossary.md#glossary-log-reduced-variables). Normalizing the
 numerator before the reciprocal refinement is essential when its high
-component is small. Using the upper [binade](glossary.md#glossary-binade)'s anchors relative to the
+word is small. Using the upper [binade](glossary.md#glossary-binade)'s anchors relative to the
 next power of two keeps the exponent contribution and residual from
 nearly cancelling. In the near-one interval, the numerator `x - 1`
 is formed directly. A second residual correction accounts for the
@@ -167,7 +167,7 @@ correction.
 **`log1p`** shares the [compensated quotient](glossary.md#glossary-compensated) with numerator `x` and
 denominator `2 + x` for Double64 heads with magnitude through 0.125.
 The outer part of this interval retains more terms and more
-double-word coefficients. Forming `x` or `x - 1` directly
+pair coefficients. Forming `x` or `x - 1` directly
 also lets the natural logarithm return the first-order term when it is
 too small to halve without losing representable bits.
 
@@ -177,13 +177,13 @@ too small to halve without losing representable bits.
 17 dyadic anchors at `j/16` on the unit interval. The tangent
 subtraction formula leaves a reduced argument of magnitude about
 `1/32`. Nine odd correction terms replace the former square-root
-half-angle step. The highest-degree terms use one component and the
+half-angle step. The highest-degree terms use one word and the
 remaining terms retain two. Tiny inputs return directly, preserving
 the sign and avoiding underflow from an intermediate halving.
 
 **`sinh`, `cosh`, `tanh`, and `tan`** use direct bounded
 approximations. `sinh` and `cosh` evaluate odd and even Taylor series
-for magnitudes through one, with one-component coefficients only in
+for magnitudes through one, with one-word coefficients only in
 the highest terms. The tangent functions use the same rational
 correction derived from the [continued fraction](glossary.md#glossary-continued-fraction) for `tanh(x)/x`.
 They change the sign of the squared argument to select circular
@@ -192,17 +192,17 @@ protects relative accuracy at zero. The rational ranges extend to
 one for `tanh` and one-half for `tan`. Outside that interval,
 `tan` keeps its circular reduction where the reduced sine and cosine
 are safely away from zero. The wider path uses Float128 when it
-can store both input components exactly. Otherwise a local MPFR
-calculation includes the low component in the [argument reduction](glossary.md#glossary-range-reduction).
+can store both input words exactly. Otherwise a local MPFR
+calculation includes the low word in the [argument reduction](glossary.md#glossary-range-reduction).
 
 ### Inspect a route
 
-`DoubleFloats.route(f, x)` returns the declared scalar route selected for
+`DoubleFloats.route(f, x)` returns the declared scalar [route](glossary.md#glossary-route) selected for
 an input. For several scalar arguments, the query accepts arguments of
 the same type. `DoubleFloats.guarantee(f, T)` summarizes the declared
 scalar chain. An absent declaration returns `nothing`.
 
-A combined guarantee uses the weakest tier and the largest bound when
+A combined guarantee uses the weakest [tier](glossary.md#glossary-tier) and the largest bound when
 the approximate routes share an error metric. The measured intervals
 and preconditions describe the scope of that evidence.
 
@@ -232,14 +232,42 @@ head from the Float64 sum to check that this recovers the low word
 exactly. The output is split into a rounded Float32 head and its
 residual, rounded to Float32.
 
-| Scalar operations | Admitted heads |
+| Scalar operations | Admitted high words |
 |:---|:---|
 | `exp` | −64 to 80 |
 | `exp2` | −96 to 112 |
-| `log`, `log2` | 0.125 to 0.875 or 1.125 to 8 |
-| `tan`, `expm1` | Magnitudes from `2^-40` to 0.5 |
-| `log1p` | Magnitudes from `2^-40` to 0.0625 |
-| `atan`, `sinh`, `cosh`, `tanh` | Magnitudes from `2^-40` to 1 |
+| `exp10` | −5 to 5 |
+| `expm1` | Magnitudes from `2^-40` to 20 |
+| `log`, `log2` | 0.125 to 0.875 or 1.125 to `10^6` |
+| `log10` | 0.0625 to `10^6` |
+| `log1p` | −0.5 to 50, magnitude at least `2^-40` |
+| `sin`, `cos` | Magnitudes from `2^-10` to 4 |
+| `tan` | Magnitudes from `2^-40` to 4 |
+| `cot`, `csc` | Magnitudes from `2^-10` to 4 |
+| `sec` | −4 to 4 |
+| `sinpi` | Magnitudes from `2^-40` to 2.999, apart from 0.999 to 1.001 and 1.999 to 2.001 |
+| `cospi` | −3 to 3 |
+| `asin` | Magnitudes from `2^-40` to 0.999 |
+| `acos` | −0.999 to 0.999 |
+| `atan` | Magnitudes from `2^-40` to 1000 |
+| `acot` | Magnitudes from `2^-40` to 20 |
+| `acsc` | Magnitudes from 1.01 to 20 |
+| `sinh`, `cosh` | Magnitudes from `2^-40` to 20 |
+| `tanh` | Magnitudes from `2^-40` to 12 |
+| `coth` | Magnitudes from `2^-10` to 12 |
+| `csch` | Magnitudes from `2^-10` to 20 |
+| `sech` | −20 to 20 |
+| `asinh` | Magnitudes from `2^-40` to 1000 |
+| `acosh` | 1.01 to 1000 |
+| `atanh` | Magnitudes from `2^-40` to 0.999 |
+
+Each range leaves out the arguments whose result can be a negative zero,
+infinite, NaN, or beyond the `Float32` range, and was measured on 200,000
+arguments: the largest error is between 0.123 and 0.140 unit. The
+measurements are in `docs/reports/double32-float64.md`, written by
+`test/tools/qualify32.jl`, which reads the same table the code is
+generated from. `asec`, `asech`, `acsch`, and `acoth` do not take this
+route: `asech` measured 0.44 unit and `acoth` 0.150.
 
 A sparse low word can determine the whole answer near a root. For
 example, converting `Double32(1.0f0, Float32(2^-60))` to Float64
@@ -247,7 +275,7 @@ rounds it to one. The logarithm uses the two-word path for that
 input. Exponential underflow and overflow use dedicated format-limit
 paths. Exact zero arguments to the odd functions and `log1p` keep their
 stored sign. The [native Double32 batches](#Native-Double32-batches)
-use the same head ranges and work directly on both Float32 words.
+work directly on both Float32 words, on narrower ranges of their own.
 
 ## Vector evaluation
 
@@ -258,20 +286,20 @@ The [User Guide](userguide.md#Elementwise-operations-on-vectors) describes
 The driver checks storage and element types once per call. The batch kernels
 reuse the scalar coefficients and error-free transforms without reassociation
 or [`@fastmath`](glossary.md#glossary-fastmath). They operate on the ordinary interleaved arrays of high and
-low limbs.
+low words.
 
-For a native route, the driver checks both limbs in blocks of up to
+For a native route, the driver checks both words in blocks of up to
 32 or 64 elements, depending on the operation. The intervals below
 bound the high word. The low word must be
-finite and at most half the high word's binade ulp in magnitude. The
-bounds leave room for the low limb and nested intermediate operations.
+finite and at most half the high word's binade [ulp](glossary.md#glossary-ulp) in magnitude. The
+bounds leave room for the low word and nested intermediate operations.
 Vectors shorter than 64 elements take the scalar path.
 
 | Input type and operations | Native ranges and result |
 |:---|:---|
 | [`Double32`](glossary.md#glossary-doublefloat) `atan`, `tan`, `sinh`, `tanh`, `log2`, `log1p` | See [Native Double32 batches](#Native-Double32-batches) for the head ranges and arithmetic. |
 | `Double64` `exp2` | Heads on −966 to −0.001 or 0.001 to 1023. |
-| `Double64` `exp`, `exp10` | `exp` on −670 to −0.001 or 0.001 to 709.78. `exp10` uses three-limb base conversion on absolute heads from 0.001 to 300. |
+| `Double64` `exp`, `exp10` | `exp` on −670 to −0.001 or 0.001 to 709.78. `exp10` uses three-word base conversion on absolute heads from 0.001 to 300. |
 | `Double64` `log2`, `log`, `log10` | Direct regime strictly between 15/16 and 17/16. Outside that interval, `log2` and `log` use the 128-center table for heads from `2^-500` to `2^500`. `log10` uses the 32-center table from `2^-915` through the largest finite head. |
 | `Double64` `log1p`, `expm1` | `log1p` on 0.005–0.05. `expm1` uses an offset kernel with fixed integer reduction on `[2^-5, 2^-4)`, direct offset reconstruction on `[0.5, 1]`, and exponential subtraction on `(1, 670]`. These ranges refer to absolute heads. |
 | `Double64` power | Scalar `Int` exponent `5` with bases on 0.5–1.5, or vector `Double64` exponents on 0.2–0.9 with bases on 1.1–1.5. |
@@ -289,8 +317,8 @@ Vectors shorter than 64 elements take the scalar path.
 
 Mixed blocks normally use the scalar loop, which preserves exception
 order. The circular kernels prefer the small-angle route and then
-try the wider circular reduction. The wider route reuses the three-limb
-π reductions and resolves the table sector using both input limbs.
+try the wider circular reduction. The wider route reuses the three-word
+π reductions and resolves the table sector using both input words.
 For `exp2`, ordinary `expm1`, `sin`, `cos`, `tan`, and wider `cis`, a [block](glossary.md#glossary-batch)
 with at most one eighth of its lanes excluded can evaluate safe
 substitute inputs with [SIMD](glossary.md#glossary-simd) and then
@@ -311,9 +339,13 @@ the supported integer-power calls use a 65,536-element threshold.
 
 ### Native Double32 batches
 
-The six native batch kernels use the same head ranges as their scalar
-counterparts. They operate directly on both Float32 words, including
-sparse low words that would be rounded away in a Float64 sum. `atan`
+The six native batch kernels operate directly on both Float32 words,
+including sparse low words that would be rounded away in a Float64 sum.
+Each was derived for a range of the high word: magnitudes from `2^-40`
+to 0.5 for `tan`, to 1 for `atan`, `sinh`, and `tanh`, to 0.0625 for
+`log1p`, and 0.125 to 0.875 or 1.125 to 8 for `log2`. A block with a
+high word outside the range is evaluated by the scalar method, so there
+the batch and the scalar call return the same words. `atan`
 reduces around the nearest dyadic center `j/16` and evaluates a short
 odd polynomial. `sinh` uses a tapered odd Taylor series. `tan` and
 `tanh` share a shortened continued fraction, with the sign of the
@@ -378,7 +410,7 @@ uses generic Julia [factorizations](glossary.md#glossary-factorization). Load bo
 See [Linear Algebra](linearalgebra.md#Functions-of-whole-matrices) for
 function domains and a worked example. The dedicated implementations in
 `src/linalg/matfun.jl` can handle [defective inputs](glossary.md#glossary-jordan). Structure checks apply
-to the stored matrix. For a skipped entry, both limbs of each component
+to the stored matrix. For a skipped entry, both words of each component
 must be zero.
 
 #### Polynomial evaluation and triangular structure
@@ -393,10 +425,10 @@ must be zero.
   `ComplexDF64` triangles from size 64 and with input one-norm at most
   8, the polynomial and reconstruction products skip structurally zero
   entries. The products retain ascending accumulation order and check
-  both limbs before using the [packed arithmetic](glossary.md#glossary-packed). Lower triangles are
+  both words before using the [packed arithmetic](glossary.md#glossary-packed). Lower triangles are
   handled by transpose. `tan` and `tanh` also use triangular right
   division when the computed denominator is triangular and its
-  distance from identity in the one-norm is at most 0.5.
+  distance from [identity](glossary.md#glossary-identity-matrix) in the one-norm is at most 0.5.
 
 #### Square roots, logarithms, and powers
 

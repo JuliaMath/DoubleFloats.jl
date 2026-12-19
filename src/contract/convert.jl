@@ -44,7 +44,14 @@ end
 
 function (::Type{I})(x::DoubleFloat) where {I<:Union{Int128,UInt128}}
     _isintegral(x) || _inexact(I, x)
-    n = BigInt(HI(x)) + BigInt(LO(x))
+    hi, lo = HILO(x)
+    if abs(hi) < 0x1p126
+        # Both words are integers below 2^126, exact in Int128, as is their sum.
+        n128 = Int128(hi) + Int128(lo)
+        (I === UInt128 && n128 < 0) && _inexact(I, x)
+        return n128 % I
+    end
+    n = BigInt(hi) + BigInt(lo)
     typemin(I) <= n <= typemax(I) || _inexact(I, x)
     return I(n)
 end
@@ -174,18 +181,7 @@ function Base.BigFloat(x::DoubleFloat; precision::Union{Integer,Nothing} = nothi
     return precision >= required ? b : BigFloat(b; precision = precision)
 end
 
-Base.convert(::Type{Double64}, x::Double64) = x
-Base.convert(::Type{Double32}, x::Double32) = x
-Base.convert(::Type{Double16}, x::Double16) = x
-
-Base.convert(::Type{ComplexDF64}, x::ComplexDF64) = x
-Base.convert(::Type{ComplexDF32}, x::ComplexDF32) = x
-Base.convert(::Type{ComplexDF16}, x::ComplexDF16) = x
-
-
-
-
-Base.convert(::Type{Complex{Double64}}, x::T) where {T<:AbstractIrrational} = Complex(Double64(x))
-Base.convert(::Type{Complex{Double32}}, x::T) where {T<:AbstractIrrational} = Complex(Double32(x))
-Base.convert(::Type{Complex{Double16}}, x::T) where {T<:AbstractIrrational} = Complex(Double16(x))
+Base.convert(::Type{Complex{Double64}}, x::AbstractIrrational) = Complex(Double64(x))
+Base.convert(::Type{Complex{Double32}}, x::AbstractIrrational) = Complex(Double32(x))
+Base.convert(::Type{Complex{Double16}}, x::AbstractIrrational) = Complex(Double16(x))
 

@@ -14,437 +14,172 @@ _complex_kernel(::typeof(sqrt), x::ComplexDF64) = ComplexDF64ComplexF128(sqrt, x
 
 # development from functions.wolfram.com
 
-#=
-Julia(evalc(Re(sqrt(r+i*sqrt(-1)))), optimize = true);
-t1 = i ^ 2
-t2 = r ^ 2
-t4 = sqrt(t1 + t2)
-t7 = sqrt(2) * sqrt(t4 + r) / 2
-Julia(evalc(Im(sqrt(r+i*sqrt(-1)))), optimize = true);
-Warning, type signature [complex] for function sqrt is not recognized
-Warning, the function names {csgn} are not recognized in the target language
-t3 = csgn(-1im * r + i)
-t4 = i ^ 2
-t5 = r ^ 2
-t7 = sqrt(t4 + t5)
-t11 = sqrt(2) * sqrt(t7 - r) * t3 / 2
-=#
-#=
-function sqrt(x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    rea, ima = reim(x)
-    fourthroot = sqrt(hypot(rea, ima))
-    halfatan = atan(ima, rea) * 0.5
-    rea = fourthroot * cos(halfatan)
-    ima = fourthroot * sin(halfatan)
-    return Complex{DoubleFloat{T}}(rea, ima)
-end
-=#
-
-#=
-Julia(evalc(Re(exp(r+i*sqrt(-1)))), optimize = true);
-t1 = exp(r)
-t2 = cos(i)
-t3 = t2 * t1
-Julia(evalc(Im(exp(r+i*sqrt(-1)))), optimize = true);
-t1 = exp(r)
-t2 = sin(i)
-t3 = t2 * t1
-=#
 function _complex_kernel(::typeof(exp), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        signbit(HI(real(x))) ? zero(Complex{DoubleFloat{T}}) : Complex{DoubleFloat{T}}(T(Inf), zero(T))
-    else
-        rea, ima = reim(x)
-        erea = exp(rea)
-        realpart = erea * cos(ima)
-        imagpart = erea * sin(ima)
-        return Complex{DoubleFloat{T}}(realpart, imagpart)
-    end
+    rea, ima = reim(x)
+    erea = exp(rea)
+    s, c = sincos(ima)
+    realpart = erea * c
+    imagpart = erea * s
+    return Complex{DoubleFloat{T}}(realpart, imagpart)
 end
 
-#=
+# The squares of the parts neither overflow nor lose bits to underflow
+# when the larger part has a magnitude in this band.
+@inline function _log_modulus_safe(m::T) where {T<:IEEEFloat}
+    q = exponent(floatmax(T)) ÷ 3
+    return (ldexp(one(T), -q) <= m) & (m <= ldexp(one(T), q))
+end
 
-Julia(evalc(Re(log(r+i*sqrt(-1)))), optimize = true);
-t1 = i ^ 2
-t2 = r ^ 2
-t4 = log(t1 + t2)
-t5 = t4 / 2
-Julia(evalc(Im(log(r+i*sqrt(-1)))), optimize = true);
-t1 = atan2(i, r)
-=#
+# log(abs(z)) after scaling both parts by a power of two.
+@noinline function _log_modulus_scaled(rea::DoubleFloat{T}, ima::DoubleFloat{T}, m::T) where {T<:IEEEFloat}
+    e = exponent(m)
+    half = log(square(ldexp(rea, -e)) + square(ldexp(ima, -e))) * T(0.5)
+    return half + e * log(DoubleFloat{T}(2))
+end
+
 function _complex_kernel(::typeof(log), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-real(x), T(pi)) : Complex{DoubleFloat{T}}(real(x), zero(T))
-    else
-        rea, ima = reim(x)
+    rea, ima = reim(x)
+    m = max(abs(HI(rea)), abs(HI(ima)))
+    if _log_modulus_safe(m) | iszero(m)
         realpart = log(square(rea) + square(ima)) * T(0.5)
-        imagpart = atan(ima, rea)
-        return Complex{DoubleFloat{T}}(realpart, imagpart)
+    else
+        realpart = _log_modulus_scaled(rea, ima, m)
     end
+    imagpart = atan(ima, rea)
+    return Complex{DoubleFloat{T}}(realpart, imagpart)
 end
 
-#=
-Julia(evalc(Re(sin(r+i*sqrt(-1)))), optimize = true);
-t1 = sin(r)
-t2 = cosh(i)
-t3 = t2 * t1
-Julia(evalc(Im(sin(r+i*sqrt(-1)))), optimize = true);
-t1 = cos(r)
-t2 = sinh(i)
-t3 = t2 * t1
-=#
 function _complex_kernel(::typeof(sin), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    rea, ima = reim(x)
-    rea, ima = sin(rea) * cosh(ima), cos(rea) * sinh(ima)
+    s, c = sincos(real(x))
+    sh, ch = _sinhcosh(imag(x))
+    rea, ima = s * ch, c * sh
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(cos(r+i*sqrt(-1)))), optimize = true);
-t1 = cos(r)
-t2 = cosh(i)
-t3 = t2 * t1
-Julia(evalc(Im(cos(r+i*sqrt(-1)))), optimize = true);
-t1 = sin(r)
-t2 = sinh(i)
-t4 = -t2 * t1
-=#
 function _complex_kernel(::typeof(cos), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    rea, ima = reim(x)
-    rea, ima = cos(rea) * cosh(ima), -sin(rea) * sinh(ima)
+    s, c = sincos(real(x))
+    sh, ch = _sinhcosh(imag(x))
+    rea, ima = c * ch, -s * sh
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(tan(r+i*sqrt(-1)))), optimize = true);
-t1 = sin(r)
-t2 = cos(r)
-t4 = t2 ^ 2
-t5 = sinh(i)                        # real(x), t5=0
-t6 = t5 ^ 2                         # real(x), t6=0
-t9 = 0.1e1 / (t4 + t6) * t2 * t1    # real(x), 1 / t4 * t2 * t1 = t2*t1/t4
-Julia(evalc(Im(tan(r+i*sqrt(-1)))), optimize = true);
-t1 = sinh(i)
-t2 = cosh(i)
-t4 = cos(r)
-t5 = t4 ^ 2
-t6 = t1 ^ 2
-t9 = 0.1e1 / (t5 + t6) * t2 * t1
-=#
 # The sum of squares keeps the denominator accurate near a real pole.
 function _tangent_near_pole(x::ComplexDF64)
     s, c = sincos(real(x))
-    sh, ch = sinh(imag(x)), cosh(imag(x))
+    sh, ch = _sinhcosh(imag(x))
     denominator = square(c) + square(sh)
     return ComplexDF64((s * c) / denominator, (sh * ch) / denominator)
 end
 
 function _complex_kernel(::typeof(tan), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    rea, ima = 2*real(x), 2*imag(x)
-    den = cos(rea) + cosh(ima)
-    if T === Float32 && abs(HI(den)) < 0.125f0 && isfinite(x)
+    s, c = sincos(2*real(x))
+    sh, ch = _sinhcosh(2*imag(x))
+    den = c + ch
+    if T === Float32 && abs(HI(den)) < 0.125f0
         return ComplexDF32(_tangent_near_pole(ComplexDF64(x)))
     end
-    rea = sin(rea) / den
-    ima = sinh(ima) / den
+    rea = s / den
+    ima = sh / den
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(csc(r+i*sqrt(-1)))), optimize = true);
-t1 = sin(r)
-t2 = cosh(i)
-t4 = t1 ^ 2
-t5 = sinh(i)
-t6 = t5 ^ 2
-t9 = 0.1e1 / (t4 + t6) * t2 * t1
-Julia(evalc(Im(csc(r+i*sqrt(-1)))), optimize = true);
-t1 = cos(r)
-t2 = sinh(i)
-t4 = sin(r)
-t5 = t4 ^ 2
-t6 = t2 ^ 2
-t10 = -0.1e1 / (t5 + t6) * t2 * t1
-=#
 function _complex_kernel(::typeof(csc), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = reim(x)
     den = cos(2*rea) - cosh(2*ima)
-    rea, ima = 2*(sin(rea)*cosh(ima)), 2*(cos(rea)*sinh(ima))
+    s, c = sincos(rea)
+    sh, ch = _sinhcosh(ima)
+    rea, ima = 2*(s*ch), 2*(c*sh)
     rea = -rea / den
     ima = ima / den
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(sec(r+i*sqrt(-1)))), optimize = true);
-t1 = cos(r)
-t2 = cosh(i)
-t4 = t1 ^ 2
-t5 = sinh(i)
-t6 = t5 ^ 2
-t9 = 0.1e1 / (t4 + t6) * t2 * t1
-Julia(evalc(Im(sec(r+i*sqrt(-1)))), optimize = true);
-t1 = sin(r)
-t2 = sinh(i)
-t4 = cos(r)
-t5 = t4 ^ 2
-t6 = t2 ^ 2
-t9 = 0.1e1 / (t5 + t6) * t2 * t1
-=#
 function _complex_kernel(::typeof(sec), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
     rea, ima = reim(x)
     den = cos(2*rea) + cosh(2*ima)
-    rea, ima = 2*(cos(rea)*cosh(ima)), 2*(sin(rea)*sinh(ima))
+    s, c = sincos(rea)
+    sh, ch = _sinhcosh(ima)
+    rea, ima = 2*(c*ch), 2*(s*sh)
     rea = rea / den
     ima = ima / den
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(cot(r+i*sqrt(-1)))), optimize = true);
-t1 = sin(r)
-t2 = cos(r)
-t4 = t1 ^ 2
-t5 = sinh(i)
-t6 = t5 ^ 2
-t9 = 0.1e1 / (t4 + t6) * t2 * t1
-Julia(evalc(Im(cot(r+i*sqrt(-1)))), optimize = true);
-t1 = sinh(i)
-t2 = cosh(i)
-t4 = sin(r)
-t5 = t4 ^ 2
-t6 = t1 ^ 2
-t10 = -0.1e1 / (t5 + t6) * t2 * t1
-=#
 function _complex_kernel(::typeof(cot), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    rea, ima = 2*real(x), 2*imag(x)
-    den = cos(rea) - cosh(ima)
-    rea = -sin(rea) / den
-    ima = sinh(ima) / den
+    s, c = sincos(2*real(x))
+    sh, ch = _sinhcosh(2*imag(x))
+    den = c - ch
+    rea = -s / den
+    ima = sh / den
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(sinh(r+i*sqrt(-1)))), optimize = true);
-t1 = sinh(r)
-t2 = cos(i)
-t3 = t2 * t1
-Julia(evalc(Im(sinh(r+i*sqrt(-1)))), optimize = true);
-t1 = cosh(r)
-t2 = sin(i)
-t3 = t2 * t1
-=#
 function _complex_kernel(::typeof(sinh), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return x
-    end
-    rea, ima = reim(x)
-    rea, ima = sinh(rea) * cos(ima), cosh(rea) * sin(ima)
+    sh, ch = _sinhcosh(real(x))
+    s, c = sincos(imag(x))
+    rea, ima = sh * c, ch * s
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(cosh(r+i*sqrt(-1)))), optimize = true);
-t1 = cosh(r)
-t2 = cos(i)
-t3 = t2 * t1
-Julia(evalc(Im(cosh(r+i*sqrt(-1)))), optimize = true);
-t1 = sinh(r)
-t2 = sin(i)
-t3 = t2 * t1
-=#
 function _complex_kernel(::typeof(cosh), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(DoubleFloat{T}(abs(real(x))), DoubleFloat{T}(-zero(T))) :
-               x
-    end
-    rea, ima = reim(x)
-    rea, ima = cosh(rea) * cos(ima), sinh(rea) * sin(ima)
+    sh, ch = _sinhcosh(real(x))
+    s, c = sincos(imag(x))
+    rea, ima = ch * c, sh * s
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(tanh(r+i*sqrt(-1)))), optimize = true);
-t1 = sinh(r)
-t2 = cosh(r)
-t4 = t1 ^ 2
-t5 = cos(i)
-t6 = t5 ^ 2
-t9 = 0.1e1 / (t4 + t6) * t2 * t1
-Julia(evalc(Im(tanh(r+i*sqrt(-1)))), optimize = true);
-t1 = sin(i)
-t2 = cos(i)
-t4 = sinh(r)
-t5 = t4 ^ 2
-t6 = t2 ^ 2
-t9 = 0.1e1 / (t5 + t6) * t2 * t1
-=#
 function _complex_kernel(::typeof(tanh), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-one(T), zero(T)) :
-               Complex{DoubleFloat{T}}(one(T), zero(T))
-    end
-    rea, ima = 2*real(x), 2*imag(x)
-    den = cosh(rea) + cos(ima)
-    if T === Float32 && abs(HI(den)) < 0.125f0 && isfinite(x)
+    sh, ch = _sinhcosh(2*real(x))
+    s, c = sincos(2*imag(x))
+    den = ch + c
+    if T === Float32 && abs(HI(den)) < 0.125f0
         wide = _tangent_near_pole(ComplexDF64(-imag(x), real(x)))
         return ComplexDF32(imag(wide), -real(wide))
     end
-    rea = sinh(rea) / den
-    ima = sin(ima) / den
+    rea = sh / den
+    ima = s / den
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(csch(r+i*sqrt(-1)))), optimize = true);
-t1 = sinh(r)
-t2 = cos(i)
-t4 = t1 ^ 2
-t5 = sin(i)
-t6 = t5 ^ 2
-t9 = 0.1e1 / (t4 + t6) * t2 * t1
-Julia(evalc(Im(csch(r+i*sqrt(-1)))), optimize = true);
-t1 = cosh(r)
-t2 = sin(i)
-t4 = sinh(r)
-t5 = t4 ^ 2
-t6 = t2 ^ 2
-=#
 function _complex_kernel(::typeof(csch), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(T), -zero(T)) :
-               Complex{DoubleFloat{T}}(zero(T), zero(T))
-    end
     rea, ima = reim(x)
     den = cos(2*ima) - cosh(2*rea)
-    rea, ima = 2*(sinh(rea)*cos(ima)), 2*(cosh(rea)*sin(ima))
+    sh, ch = _sinhcosh(rea)
+    s, c = sincos(ima)
+    rea, ima = 2*(sh*c), 2*(ch*s)
     rea = -rea / den
     ima = ima / den
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(sech(r+i*sqrt(-1)))), optimize = true);
-t1 = cos(i)
-t2 = cosh(r)
-t4 = sinh(r)
-t5 = t4 ^ 2
-t6 = t1 ^ 2
-t9 = 0.1e1 / (t5 + t6) * t2 * t1
-Julia(evalc(Im(sech(r+i*sqrt(-1)))), optimize = true);
-t1 = sin(i)
-t2 = sinh(r)
-t4 = t2 ^ 2
-t5 = cos(i)
-t6 = t5 ^ 2
-t10 = -0.1e1 / (t4 + t6) * t2 * t1
-=#
 function _complex_kernel(::typeof(sech), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return zero(Complex{DoubleFloat{T}})
-    end
     rea, ima = reim(x)
     den = cos(2*ima) + cosh(2*rea)
-    rea, ima = 2*(cos(ima)*cosh(rea)), 2*(sin(ima)*sinh(rea))
+    sh, ch = _sinhcosh(rea)
+    s, c = sincos(ima)
+    rea, ima = 2*(c*ch), 2*(s*sh)
     rea = rea / den
     ima = -ima / den
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(coth(r+i*sqrt(-1)))), optimize = true);
-t1 = sinh(r)
-t2 = cosh(r)
-t4 = t1 ^ 2
-t5 = sin(i)
-t6 = t5 ^ 2
-t9 = 0.1e1 / (t4 + t6) * t2 * t1
-Julia(evalc(Im(coth(r+i*sqrt(-1)))), optimize = true);
-t1 = sin(i)
-t2 = cos(i)
-t4 = sinh(r)
-t5 = t4 ^ 2
-t6 = t1 ^ 2
-t10 = -0.1e1 / (t5 + t6) * t2 * t1
-=#
 function _complex_kernel(::typeof(coth), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-one(T), -zero(T)) :
-               Complex{DoubleFloat{T}}(one(T), zero(T))
-    end
-    rea, ima = 2*real(x), 2*imag(x)
-    den = cos(ima) - cosh(rea)
-    rea = -sinh(rea) / den
-    ima = sin(ima) / den
+    sh, ch = _sinhcosh(2*real(x))
+    s, c = sincos(2*imag(x))
+    den = c - ch
+    rea = -sh / den
+    ima = s / den
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(arcsin(r+i*sqrt(-1)))), optimize = true);
-t2 = (r + 1) ^ 2
-t3 = i ^ 2
-t5 = sqrt(t2 + t3)
-t7 = (r - 1) ^ 2
-t9 = sqrt(t7 + t3)
-t11 = asin(-t5 / 2 + t9 / 2)
-t12 = -t11
-Julia(evalc(Im(arcsin(r+i*sqrt(-1)))), optimize = true);
-Warning, type signature [complex] for function sqrt is not recognized
-Warning, the function names {csgn} are not recognized in the target language
-t3 = csgn(-1im * r + i)
-t5 = (r + 1) ^ 2
-t6 = i ^ 2
-t8 = sqrt(t5 + t6)
-t11 = (r - 1) ^ 2
-t13 = sqrt(t11 + t6)
-t18 = sqrt((t8 + t13) ^ 2 / 4 - 1)
-t20 = log(t8 / 2 + t13 / 2 + t18)
-t21 = t20 * t3
-=#
-function _complex_kernel(::typeof(asin), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(DoubleFloat{T}(T(-halfpi)), -real(x)) :
-               Complex{DoubleFloat{T}}(DoubleFloat{T}(T(halfpi)), real(x))
-    end
-    rea, ima = reim(x)
-    xp1sq = square(rea + 1)
-    xm1sq = square(rea - 1)
-    ysq = square(ima)
-    xp1py = sqrt(xp1sq + ysq)
-    xm1py = sqrt(xm1sq + ysq)
-    rea = asin((xp1py - xm1py) * T(0.5))
-    x = (xm1py + xp1py) * T(0.5)
-    ima = sign(ima) * log(x + sqrt(square(x) - 1))
-    return Complex{DoubleFloat{T}}(rea, ima)
+# The wide route takes every finite, nonzero argument of these six, so
+# this kernel sees only zeros, whose results are zeros, infinities, NaN,
+# or multiples of pi/4.
+for f in (:asin, :acsc, :asec, :asinh, :atanh, :acsch)
+    @eval _complex_kernel(::typeof($f), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat} = _complex_special($f, x)
 end
 
-#=
-Julia(evalc(Re(arccos(r+i*sqrt(-1)))), optimize = true);
-t2 = (r + 1) ^ 2
-t3 = i ^ 2
-t5 = sqrt(t2 + t3)
-t7 = (r - 1) ^ 2
-t9 = sqrt(t7 + t3)
-t11 = acos(-t5 / 2 + t9 / 2)
-t12 = pi - t11
-Julia(evalc(Im(arccos(r+i*sqrt(-1)))), optimize = true);
-Warning, type signature [complex] for function sqrt is not recognized
-Warning, the function names {csgn} are not recognized in the target language
-t3 = csgn(-1im * r + i)
-t5 = (r + 1) ^ 2
-t6 = i ^ 2
-t8 = sqrt(t5 + t6)
-t11 = (r - 1) ^ 2
-t13 = sqrt(t11 + t6)
-t18 = sqrt((t8 + t13) ^ 2 / 4 - 1)
-t20 = log(t8 / 2 + t13 / 2 + t18)
-t22 = -t20 * t3
-=#
 function _complex_kernel(::typeof(acos), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(DoubleFloat{T}(T(onepi)), real(x)) :
-               Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), -real(x))
-    end
     rea, ima = reim(x)
     xp1sq = square(rea + 1)
     xm1sq = square(rea - 1)
@@ -457,212 +192,39 @@ function _complex_kernel(::typeof(acos), x::Complex{DoubleFloat{T}}) where {T<:I
     return Complex{DoubleFloat{T}}(rea, ima)
 end
 
-#=
-Julia(evalc(Re(arctan(r+i*sqrt(-1)))), optimize = true);
-t2 = atan2(r, 1 - i)
-t4 = atan2(-r, i + 1)
-t6 = t2 / 2 - t4 / 2
-Julia(evalc(Im(arctan(r+i*sqrt(-1)))), optimize = true);
-t1 = r ^ 2
-t3 = (i + 1) ^ 2
-t6 = (i - 1) ^ 2
-t10 = log(1 / (t1 + t6) * (t1 + t3))
-t11 = t10 / 4
-=#
+# log(((a + 1)^2 + t2) / ((a - 1)^2 + t2)) / 4 for a >= 0. The ratio is
+# 1 + 4a / ((a - 1)^2 + t2), so one log1p replaces a difference of two
+# logarithms that cancels for small a.
+@inline _quarter_log_ratio(a::DoubleFloat{T}, t2::DoubleFloat{T}) where {T<:IEEEFloat} =
+    log1p(4 * a / (square(a - 1) + t2)) * T(0.25)
+
 function _complex_kernel(::typeof(atan), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(DoubleFloat{T}(T(-halfpi)), zero(DoubleFloat{T})) :
-               Complex{DoubleFloat{T}}(DoubleFloat{T}(T(halfpi)), zero(DoubleFloat{T}))
-    end
     rea, ima = reim(x)
     ima2 = square(ima)
     rea2 = square(rea)
-    realpart = T(0.5)*(atan(2*rea/(1-rea2-ima2)) + (pi1o2(DoubleFloat{T})*(sign(rea2+ima2-1)+1)) * sign(rea))
-    imagpart = (log(square(ima + 1) + rea2) - log(rea2 + square(1 - ima))) * T(0.25)
+    den = 1 - rea2 - ima2
+    if iszero(den)
+        # On the unit circle the quotient below is 0/0 or infinite.
+        realpart = iszero(rea) ? rea : copysign(pi1o4(DoubleFloat{T}), rea)
+    else
+        realpart = T(0.5)*(atan(2*rea/den) + (pi1o2(DoubleFloat{T})*(sign(rea2+ima2-1)+1)) * sign(rea))
+    end
+    imagpart = copysign(_quarter_log_ratio(abs(ima), rea2), ima)
     return Complex{DoubleFloat{T}}(realpart, imagpart)
 end
 
-#=
-Julia(evalc(Re(arccsc(r+i*sqrt(-1)))), optimize = true);
-t1 = i ^ 2
-t2 = r ^ 2
-t3 = t1 + t2
-t5 = 0.1e1 / t3 * r
-t7 = (t5 + 1) ^ 2
-t8 = t3 ^ 2
-t10 = 0.1e1 / t8 * t1
-t12 = sqrt(t7 + t10)
-t14 = (t5 - 1) ^ 2
-t16 = sqrt(t14 + t10)
-t18 = asin(-t12 / 2 + t16 / 2)
-t19 = -t18
-Julia(evalc(Im(arccsc(r+i*sqrt(-1)))), optimize = true);
-Warning, type signature [complex] for function sqrt is not recognized
-Warning, the function names {csgn} are not recognized in the target language
-t2 = csgn(1im * r + i)
-t3 = i ^ 2
-t4 = r ^ 2
-t5 = t3 + t4
-t7 = 0.1e1 / t5 * r
-t9 = (t7 + 1) ^ 2
-t10 = t5 ^ 2
-t12 = 0.1e1 / t10 * t3
-t14 = sqrt(t9 + t12)
-t17 = (t7 - 1) ^ 2
-t19 = sqrt(t17 + t12)
-t24 = sqrt((t14 + t19) ^ 2 / 4 - 1)
-t26 = log(t14 / 2 + t19 / 2 + t24)
-t28 = -t26 * t2
-=#
-function _complex_kernel(::typeof(acsc), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(DoubleFloat{T}), -zero(DoubleFloat{T})) :
-               Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), zero(DoubleFloat{T}))
-    end
-    return asin(inv(x))
-end
-
-#=
-Julia(evalc(Re(arcsec(r+i*sqrt(-1)))), optimize = true);
-t1 = i ^ 2
-t2 = r ^ 2
-t3 = t1 + t2
-t5 = 0.1e1 / t3 * r
-t7 = (t5 + 1) ^ 2
-t8 = t3 ^ 2
-t10 = 0.1e1 / t8 * t1
-t12 = sqrt(t7 + t10)
-t14 = (t5 - 1) ^ 2
-t16 = sqrt(t14 + t10)
-t18 = acos(-t12 / 2 + t16 / 2)
-t19 = pi - t18
-Julia(evalc(Im(arcsec(r+i*sqrt(-1)))), optimize = true);
-Warning, type signature [complex] for function sqrt is not recognized
-Warning, the function names {csgn} are not recognized in the target language
-t2 = csgn(1im * r + i)
-t3 = i ^ 2
-t4 = r ^ 2
-t5 = t3 + t4
-t7 = 0.1e1 / t5 * r
-t9 = (t7 + 1) ^ 2
-t10 = t5 ^ 2
-t12 = 0.1e1 / t10 * t3
-t14 = sqrt(t9 + t12)
-t17 = (t7 - 1) ^ 2
-t19 = sqrt(t17 + t12)
-t24 = sqrt((t14 + t19) ^ 2 / 4 - 1)
-t26 = log(t14 / 2 + t19 / 2 + t24)
-t27 = t26 * t2
-=#
-function _complex_kernel(::typeof(asec), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(DoubleFloat{T}(halfpi), zero(DoubleFloat{T})) :
-               Complex{DoubleFloat{T}}(DoubleFloat{T}(halfpi), -zero(DoubleFloat{T}))
-    end
-    return acos(inv(x))
-end
-
-#=
-Julia(evalc(Re(arccot(r+i*sqrt(-1)))), optimize = true);
-t2 = atan2(r, 1 - i)
-t4 = atan2(-r, i + 1)
-t6 = pi / 2 - t2 / 2 + t4 / 2
-Julia(evalc(Im(arccot(r+i*sqrt(-1)))), optimize = true);
-t1 = r ^ 2
-t3 = (i + 1) ^ 2
-t6 = (i - 1) ^ 2
-t10 = log(1 / (t1 + t6) * (t1 + t3))
-t12 = -t10 / 4
-=#
 function _complex_kernel(::typeof(acot), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(DoubleFloat{T}), -zero(DoubleFloat{T})) :
-               Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), zero(DoubleFloat{T}))
-    end
+    iszero(x) && return _complex_special(acot, x)     # Base's value at zero
     rea, ima = reim(x)
     ima2 = square(ima)
     rea2 = square(rea)
     den = rea2 + ima2
-    realpart = (atanxy((1 + (ima/den)), (rea/den)) - atanxy((1 - (ima/den)), -(rea/den))) * 0.5
-    imagpart = (log((square(ima - 1) + rea2)/den) - log((square(ima + 1) + rea2)/den)) * 0.25
+    realpart = (atanxy((1 + (ima/den)), (rea/den)) - atanxy((1 - (ima/den)), -(rea/den))) * T(0.5)
+    imagpart = -copysign(_quarter_log_ratio(abs(ima), rea2), ima)   # acot(z) is atan(1/z)
     return Complex{DoubleFloat{T}}(realpart, imagpart)
 end
 
-#=
-Julia(evalc(Re(arcsinh(r+i*sqrt(-1)))), optimize = true);
-Warning, type signature [complex] for function sqrt is not recognized
-Warning, the function names {csgn} are not recognized in the target language
-t2 = csgn(r + 1im * i)
-t3 = r ^ 2
-t5 = (i + 1) ^ 2
-t7 = sqrt(t3 + t5)
-t10 = (i - 1) ^ 2
-t12 = sqrt(t3 + t10)
-t17 = sqrt((t7 + t12) ^ 2 / 4 - 1)
-t19 = log(t7 / 2 + t12 / 2 + t17)
-t20 = t19 * t2
-Julia(evalc(Im(arcsinh(r+i*sqrt(-1)))), optimize = true);
-t1 = r ^ 2
-t3 = (i + 1) ^ 2
-t5 = sqrt(t1 + t3)
-t7 = (i - 1) ^ 2
-t9 = sqrt(t1 + t7)
-t11 = asin(-t5 / 2 + t9 / 2)
-t12 = -t11
-=#
-
-function _complex_kernel(::typeof(asinh), x::Complex{DoubleFloat{T}}) where {T}
-    if isinf(x)
-        return x
-    end
-    r, i = real(x), imag(x)
-    signbit(r) && return - asinh(-x)
-    r2 = r*r
-    ip1sqr = (i + 1)^2
-    sqrta = sqrt(r2 + ip1sqr)
-    im1sqr = (i - 1)^2
-    sqrtb = sqrt(r2 + im1sqr)
-    t1 = sqrt((sqrta + sqrtb)^2 / 4 - 1)
-    t2 = log(sqrta / 2 + sqrtb / 2 + t1)
-    r = t2 * csgn(real(r + 1im * i), imag(r+1im * i))
-    t3 = asin(-sqrta / 2 + sqrtb / 2)
-    i = - t3
-    return Complex{DoubleFloat{T}}(r, i)
-end
-
-#=
-
-Julia(evalc(Re(arccosh(r+i*sqrt(-1)))), optimize = true);
-Warning, type signature [complex] for function sqrt is not recognized
-Warning, the function names {csgn} are not recognized in the target language
-t1 = -1im * r
-t3 = csgn(t1 + 1im + i)
-t5 = csgn(t1 + i)
-t8 = (r + 1) ^ 2
-t9 = i ^ 2
-t11 = sqrt(t8 + t9)
-t14 = (r - 1) ^ 2
-t16 = sqrt(t14 + t9)
-t21 = sqrt((t11 + t16) ^ 2 / 4 - 1)
-t23 = log(t11 / 2 + t16 / 2 + t21)
-t24 = t23 * t5 * t3
-Julia(evalc(Im(arccosh(r+i*sqrt(-1)))), optimize = true);
-Warning, type signature [complex] for function sqrt is not recognized
-Warning, the function names {csgn} are not recognized in the target language
-t3 = csgn(-1im * r + 1im + i)
-t5 = (r + 1) ^ 2
-t6 = i ^ 2
-t8 = sqrt(t5 + t6)
-t10 = (r - 1) ^ 2
-t12 = sqrt(t10 + t6)
-t14 = acos(-t8 / 2 + t12 / 2)
-t16 = (pi - t14) * t3
-=#
 function _complex_kernel(::typeof(acosh), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-real(x), DoubleFloat{T}(T(onepi))) :
-               Complex{DoubleFloat{T}}(real(x), zero(DoubleFloat{T}))
-    end
     rea, ima = reim(x)
     t2 = (rea - 1) ^ 2
     t3 = ima ^ 2
@@ -676,167 +238,39 @@ function _complex_kernel(::typeof(acosh), x::Complex{DoubleFloat{T}}) where {T<:
     return Complex{DoubleFloat{T}}(t17, t19)
 end
 
-#=
-Julia(evalc(Re(arctanh(r+i*sqrt(-1)))), optimize = true);
-t2 = (r + 1) ^ 2
-t3 = i ^ 2
-t6 = (r - 1) ^ 2
-t10 = log(1 / (t6 + t3) * (t2 + t3))
-t11 = t10 / 4
-Julia(evalc(Im(arctanh(r+i*sqrt(-1)))), optimize = true);
-t2 = atan2(i, r + 1)
-t4 = atan2(-i, 1 - r)
-t6 = t2 / 2 - t4 / 2
-=#
-
-function _complex_kernel(::typeof(atanh), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(DoubleFloat{T}), DoubleFloat{T}(T(halfpi))) :
-               Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), DoubleFloat{T}(T(halfpi)))
-    end
-    rea, ima = reim(x)
-    ima2 = square(ima)
-    rea2 = square(rea)
-    realpart = (log(square(rea + 1) + ima2) - log(square(rea) - 2*rea + ima2 + 1)) * 0.25
-    imagpart = 0.5*(atan(2*ima/(1-rea2-ima2)) + (pi1o2(DoubleFloat{T})*(sign(rea2+ima2-1)+1)) * sign(ima))
-    return Complex{DoubleFloat{T}}(realpart, imagpart)
-end
-
-#=
-
-Julia(evalc(Re(arccsch(r+i*sqrt(-1)))), optimize = true);
-Warning, type signature [complex] for function sqrt is not recognized
-Warning, the function names {csgn} are not recognized in the target language
-t2 = csgn(1im * i - r)
-t3 = r ^ 2
-t4 = i ^ 2
-t5 = t4 + t3
-t6 = t5 ^ 2
-t8 = 0.1e1 / t6 * t3
-t10 = 0.1e1 / t5 * i
-t12 = (-t10 + 1) ^ 2
-t14 = sqrt(t8 + t12)
-t17 = (-t10 - 1) ^ 2
-t19 = sqrt(t8 + t17)
-t24 = sqrt((t14 + t19) ^ 2 / 4 - 1)
-t26 = log(t14 / 2 + t19 / 2 + t24)
-t28 = -t26 * t2
-Julia(evalc(Im(arccsch(r+i*sqrt(-1)))), optimize = true);
-t1 = r ^ 2
-t2 = i ^ 2
-t3 = t2 + t1
-t4 = t3 ^ 2
-t6 = 0.1e1 / t4 * t1
-t8 = 0.1e1 / t3 * i
-t10 = (-t8 + 1) ^ 2
-t12 = sqrt(t10 + t6)
-t14 = (-t8 - 1) ^ 2
-t16 = sqrt(t6 + t14)
-t18 = asin(-t12 / 2 + t16 / 2)
-t19 = -t18
-=#
-function _complex_kernel(::typeof(acsch), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(DoubleFloat{T}), -zero(DoubleFloat{T})) :
-               Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), zero(DoubleFloat{T}))
-    end
-    rea, ima = reim(x)
-    t1 = square(ima)
-    t2 = square(rea)
-    t3 = t1 + t2
-    t4 = inv(t3)
-    t6 = square(t2)
-    t8 = square(t1 - 1)
-    t13 = square(t3)
-    t14 = inv(t13)
-    t16 = t14 * (t6 + t8 + 2 * (t1 + 1) * t2)
-    t16 = sqrt(sqrt(t16))
-    t23 = atanxy(1 + t14 * (-t1 + t2), -2 * t14 * ima * rea)
-    t24 = t23 / 2
-    t25 = cos(t24)
-    t28 = square(t4 * rea + t25 * t16)
-    t30 = sin(t24)
-    t33 = square(t4 * ima - t30 * t16)
-    t35 = log(t28 + t33)/2
-    t37 = t16 * t3
-    t44 = atanxy((t25 * t37 + rea) * t4, (t30 * t37 - ima) * t4)
-    return Complex{DoubleFloat{T}}(t35, t44)
-end
-
-#=
-
-Julia(evalc(Re(arcsech(r+i*sqrt(-1)))), optimize = true);
-Warning, type signature [complex] for function sqrt is not recognized
-Warning, the function names {csgn} are not recognized in the target language
-t1 = i ^ 2
-t2 = r ^ 2
-t5 = csgn(1im * t1 + 1im * t2 + -1im * r - i)
-t7 = csgn(1im * r + i)
-t9 = t1 + t2
-t11 = 0.1e1 / t9 * r
-t13 = (t11 + 1) ^ 2
-t14 = t9 ^ 2
-t16 = 0.1e1 / t14 * t1
-t18 = sqrt(t13 + t16)
-t21 = (t11 - 1) ^ 2
-t23 = sqrt(t21 + t16)
-t28 = sqrt((t18 + t23) ^ 2 / 4 - 1)
-t30 = log(t18 / 2 + t23 / 2 + t28)
-t32 = -t30 * t7 * t5
-Julia(evalc(Im(arcsech(r+i*sqrt(-1)))), optimize = true);
-Warning, type signature [complex] for function sqrt is not recognized
-Warning, the function names {csgn} are not recognized in the target language
-t1 = i ^ 2
-t2 = r ^ 2
-t5 = csgn(1im * t1 + 1im * t2 + -1im * r - i)
-t6 = t1 + t2
-t8 = 0.1e1 / t6 * r
-t10 = (t8 + 1) ^ 2
-t11 = t6 ^ 2
-t13 = 0.1e1 / t11 * t1
-t15 = sqrt(t10 + t13)
-t17 = (t8 - 1) ^ 2
-t19 = sqrt(t17 + t13)
-t21 = acos(-t15 / 2 + t19 / 2)
-t23 = (pi - t21) * t5
-=#
 function _complex_kernel(::typeof(asech), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), DoubleFloat{T}(T(halfpi))) :
-               Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), -DoubleFloat{T}(T(halfpi)))
-    end
     return log((sqrt(1-square(x))+1)/x)
 end
 
-#=
-Julia(evalc(Re(arccoth(r+i*sqrt(-1)))), optimize = true);
-t2 = (r + 1) ^ 2
-t3 = i ^ 2
-t6 = (r - 1) ^ 2
-t10 = log(1 / (t6 + t3) * (t2 + t3))
-t11 = t10 / 4
-Julia(evalc(Im(arccoth(r+i*sqrt(-1)))), optimize = true);
-t2 = atan2(i, r + 1)
-t4 = atan2(i, r - 1)
-t6 = t2 / 2 - t4 / 2
-=#
 function _complex_kernel(::typeof(acoth), x::Complex{DoubleFloat{T}}) where {T<:IEEEFloat}
-    if isinf(x)
-        return signbit(HI(real(x))) ? Complex{DoubleFloat{T}}(-zero(DoubleFloat{T}), -zero(DoubleFloat{T})) :
-               Complex{DoubleFloat{T}}(zero(DoubleFloat{T}), zero(DoubleFloat{T}))
-    end
+    iszero(x) && return _complex_special(acoth, x)     # Base's value at zero
     rea, ima = reim(x)
     rea2 = square(rea)
     ima2 = square(ima)
     den = rea2 + ima2
-    num = den + 1
-    num1 = num + 2*rea
-    num2 = num - 2*rea
-    realpart = (log(num1/den) - log(num2/den)) * 0.25
+    realpart = copysign(_quarter_log_ratio(abs(rea), ima2), rea)
     num1 = rea / den
     num2 = ima / den
-    imagpart = (atanxy(num1 + 1, -num2) - atanxy(1 - num1, num2)) * 0.5
+    imagpart = (atanxy(num1 + 1, -num2) - atanxy(1 - num1, num2)) * T(0.5)
     return Complex{DoubleFloat{T}}(realpart, imagpart)
+end
+
+# The result for an argument with an infinite or NaN part. Its parts are
+# infinities, NaNs, zeros, small integers, or multiples of pi/4, so the
+# machine-precision function on the high words gives the class and sign
+# of each part, and the multiples of pi/4 are replaced by their pair
+# constants.
+@noinline function _complex_special(f::F, z::Complex{DoubleFloat{T}}) where {F,T<:IEEEFloat}
+    w = f(Complex{T}(HI(real(z)), HI(imag(z))))
+    return Complex{DoubleFloat{T}}(_special_part(DoubleFloat{T}, real(w)), _special_part(DoubleFloat{T}, imag(w)))
+end
+
+@inline function _special_part(::Type{DoubleFloat{T}}, w::T) where {T<:IEEEFloat}
+    (!isfinite(w) || isinteger(w)) && return DoubleFloat{T}(w)
+    k = round(w / T(0.7853981633974483))
+    quarter = pi1o4(DoubleFloat{T})
+    abs(k) == 3 && return copysign(pi1o1(DoubleFloat{T}) - quarter, w)
+    return k * quarter
 end
 
 struct _ComplexScalar{F}
@@ -933,7 +367,10 @@ for f in (
 )
     @eval begin
         @inline routes(::typeof($f), ::Type{Complex{T}}) where {T<:DoubleFloat} = _complex_routes($f, T)
-        @inline Base.$f(x::Complex{T}) where {T<:DoubleFloat} = evaluate(routes($f, Complex{T}), x)
+        @inline function Base.$f(x::Complex{T}) where {T<:DoubleFloat}
+            isfinite(HI(real(x))) & isfinite(HI(imag(x))) || return _complex_special($f, x)
+            return evaluate(routes($f, Complex{T}), x)
+        end
     end
 end
 

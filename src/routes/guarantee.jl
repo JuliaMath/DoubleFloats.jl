@@ -1,3 +1,19 @@
+"""
+    DoubleFloats.Guarantee
+
+The accuracy statement returned by [`DoubleFloats.guarantee`](@ref) for
+a chain of routes or for one route.
+
+| Field | Meaning |
+|:--|:--|
+| `tier` | Weakest tier of the chain: `exact`, `bounded`, or `sampled` |
+| `metric` | Shared error metric, or `nothing` when the routes differ |
+| `bound` | Largest bound in that metric, or `nothing` |
+| `measured` | Measured interval of each route, in route order |
+| `samples` | Total sample count, or `nothing` when a route declares none |
+| `source` | Documents that hold the evidence |
+| `preconditions` | Every precondition of the chain |
+"""
 struct Guarantee
     tier::Tier
     metric::Union{Metric,Nothing}
@@ -34,10 +50,13 @@ end
 
 """
     guarantee(f, T)
+    guarantee(f, T, T)
     guarantee(f, T, r::Route)
 
 Return the guarantee of the scalar chain, or of a declared scalar or batch
-route `r`. Return `nothing` when the requested contract is absent.
+route `r`. Return `nothing` when the requested contract is absent. Name the
+type twice for the chain of a function of two arguments that also has a
+chain for one, such as `atan` for `GPUDouble32`.
 
 A chain reports its weakest tier and largest bound in a shared metric.
 Exact routes can use any metric. If the approximate routes use different
@@ -52,8 +71,14 @@ julia> DoubleFloats.guarantee(acoth, Double64).bound
 """
 guarantee(f, T::Type) = _route_guarantee(routes(f, T))
 
+function guarantee(f, T::Type, U::Type)
+    byarity = routes(f, T, U)
+    return _route_guarantee(isempty(byarity) && T === U ? routes(f, T) : byarity)
+end
+
 function guarantee(f, T::Type, r::Route)
     same_route(candidate) = candidate === r
-    declared = any(same_route, routes(f, T)) || any(same_route, routes(f, T, Batch()))
+    declared = any(same_route, routes(f, T)) || any(same_route, routes(f, T, T)) ||
+        any(same_route, routes(f, T, Batch()))
     return declared ? _route_guarantee((r,)) : nothing
 end

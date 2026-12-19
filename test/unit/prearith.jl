@@ -61,3 +61,20 @@ end
 @testset "#176" begin
     @test round(Double16(pi), RoundToZero) == 3
 end
+
+@testset "stepping and units are symmetric in sign" begin
+    g = SplitMix64(2026)
+    for T in (Double64, Double32, Double16)
+        F = typeof(HI(one(T)))
+        values = T[T(F(ldexp(1.0, k))) for k in -10:10]
+        for _ in 1:20_000
+            h = F(ldexp(1 + unitfloat!(g), round(Int, 20 * unitfloat!(g)) - 10))
+            push!(values, unitfloat!(g) < 0.5 ? T(h) : T(h) + T(F(unitfloat!(g) - 0.5) * eps(h)))
+        end
+        @test all(x -> HILO(nextfloat(-x)) === HILO(-prevfloat(x)), values)
+        @test all(x -> HILO(prevfloat(-x)) === HILO(-nextfloat(x)), values)
+        @test all(x -> HILO(eps(-x)) === HILO(eps(x)) && HILO(ulp(-x)) === HILO(ulp(x)), values)
+        @test all(x -> prevfloat(x) < x < nextfloat(x), values)
+        @test ulp(-one(F)) === eps(one(F)) && ulp(F) === eps(F)
+    end
+end

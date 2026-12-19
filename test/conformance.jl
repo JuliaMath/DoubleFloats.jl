@@ -14,6 +14,7 @@ include("conformance/support.jl")
     include("conformance/gpu32_explog.jl")
     include("conformance/remainders.jl")
     include("conformance/text.jl")
+    include("conformance/canonical.jl")
 end
 
 if CONFORMANCE_RECORD

@@ -13,20 +13,24 @@ const maxhyp_fp64max = 710.4758600739439
 @inline _sinh_asymptotic(x) = copysign(_cosh_asymptotic(x), x)
 @inline _cosh_asymptotic(x) = mul_by_half(exp(abs(x)))
 
+# The routes before this one leave 1 < |x| < 37.5, so w = exp(|x|) and its
+# reciprocal are ordinary numbers and the unguarded operations apply.
 @inline function _sinh_ordinary(x)
     w = exp(abs(x))
-    return copysign(mul_by_half(w - inv(w)), x)
+    return copysign(mul_by_half(_batch_sub(w, _batch_inv(w))), x)
 end
 
 @inline function _cosh_ordinary(x)
     w = exp(abs(x))
-    return mul_by_half(w + inv(w))
+    return mul_by_half(_batch_add(w, _batch_inv(w)))
 end
 
+# Here 0 <= w < exp(-2), so 1 - w and 1 + w lie in (0.86, 1.14) whether
+# or not w has underflowed, and their quotient is ordinary.
 @inline function _tanh_ordinary(x)
     isnan(x) && return x
     w = exp(-mul_by_two(abs(x)))
-    return copysign((1.0 - w) / (1.0 + w), x)
+    return copysign(_batch_div(_batch_sub(1.0, w), _batch_add(1.0, w)), x)
 end
 
 @inline _csch_overflow(x) = copysign(zero(x), x)
@@ -34,7 +38,17 @@ end
 @inline _coth_overflow(x) = copysign(one(x), x)
 @inline _csch_ordinary(x) = inv(sinh(x))
 @inline _sech_ordinary(x) = inv(cosh(x))
-@inline _coth_ordinary(x) = cosh(x) / sinh(x)
+# Above one in magnitude, (1 + w) / (1 - w) with w = exp(-2|x|) < exp(-2):
+# both terms are ordinary and the quotient loses nothing. At or below one
+# 1 - w cancels (thousands of units near zero), so the reciprocal of tanh,
+# which has its own central kernel, is used there.
+@inline function _coth_ordinary(x)
+    if abs(HI(x)) > 1.0
+        w = exp(-mul_by_two(abs(x)))
+        return copysign(_batch_div(_batch_add(1.0, w), _batch_sub(1.0, w)), x)
+    end
+    return inv(tanh(x))
+end
 
 @inline function _hyperbolic_route(name, admits, kernel, band, measured = band; precondition = "Normalized input")
     return Route(name, admits, kernel, band, measured, sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
@@ -77,6 +91,18 @@ end
 @inline routes(::typeof(sech), ::Type{Double64}) = _reciprocal_hyperbolic_routes(_sech_overflow, _sech_ordinary)
 @inline routes(::typeof(coth), ::Type{Double64}) = _reciprocal_hyperbolic_routes(_coth_overflow, _coth_ordinary)
 
+# (sinh(x), cosh(x)), each equal to the separate function. Where both
+# take the exponential-and-reciprocal route they share one exponential.
+@inline _sinhcosh(x::DoubleFloat) = sinh(x), cosh(x)
+@inline function _sinhcosh(x::Double64)
+    if 1.0 < abs(HI(x)) < 37.5
+        w = exp(abs(x))
+        wi = _batch_inv(w)
+        return copysign(mul_by_half(_batch_sub(w, wi)), x), mul_by_half(_batch_add(w, wi))
+    end
+    return sinh(x), cosh(x)
+end
+
 Base.sinh(x::Double64) = evaluate(routes(sinh, Double64), x)
 Base.cosh(x::Double64) = evaluate(routes(cosh, Double64), x)
 Base.tanh(x::Double64) = evaluate(routes(tanh, Double64), x)
@@ -101,9 +127,10 @@ end
 end
 @inline _batch_csch(x) = _batch_inv(_batch_sinh(x))
 @inline _batch_sech(x) = _batch_inv(_batch_cosh(x))
+# The scalar form above one, on the positive band of _batch_hyp_range.
 @inline function _batch_coth(x)
-    s, c = _batch_sinhcosh(x)
-    return _batch_div(c, s)
+    w = _batch_exp(_batch_neg(mul_by_two(x)))
+    return _batch_div(_batch_add(1.0, w), _batch_sub(1.0, w))
 end
 
 for (scalar, kernel) in ((csch, _batch_csch), (sech, _batch_sech), (coth, _batch_coth))

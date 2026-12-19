@@ -77,6 +77,7 @@ const LEGACY_QUALIFIED_NAMES = (
     :geigen!,
     :geigvals!,
     :get_extension,
+    :TTY,
     :tail,
 )
 # The extensions share the core matrix and Float128 conversion kernels.
@@ -146,4 +147,11 @@ end
         VERSION < v"1.11" ? (NONPUBLIC_QUALIFIED_NAMES..., LEGACY_QUALIFIED_NAMES...) : NONPUBLIC_QUALIFIED_NAMES
     @test check_all_qualified_accesses_are_public(DoubleFloats; ignore = qualified) === nothing
     @test check_all_explicit_imports_are_public(DoubleFloats; ignore = NONPUBLIC_IMPORTS) === nothing
+end
+
+@testset "CITATION.cff names the released version" begin
+    root = pkgdir(DoubleFloats)
+    project = match(r"(?m)^version\s*=\s*\"([^\"]+)\"", read(joinpath(root, "Project.toml"), String)).captures[1]
+    citation = match(r"(?m)^version:\s*(\S+)", read(joinpath(root, "CITATION.cff"), String)).captures[1]
+    @test citation == project
 end

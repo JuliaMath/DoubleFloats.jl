@@ -117,6 +117,54 @@ end
     @test Double64(Int32(1)) === Double64(1.0)
     @test Double32(Int32(1)) === Double32(1.0)
     @test Double16(Int32(1)) === Double16(1.0)
+end
+
+@testset "GPUDouble32 host rules (ruling D3)" begin
+    x = GPUDouble32(1.5f0)
+    # convert is exact or throws, as for Double32; the constructor and the
+    # rounding functions saturate and never throw.
+    @test convert(Int, GPUDouble32(2f0)) === 2
+    @test convert(Int32, GPUDouble32(-7)) === Int32(-7)
+    @test convert(Int64, GPUDouble32(Int64(2)^40 + 1)) === Int64(2)^40 + 1
+    @test_throws InexactError convert(Int, x)
+    @test_throws InexactError convert(Int8, GPUDouble32(300f0))
+    @test_throws InexactError convert(UInt8, GPUDouble32(-1f0))
+    @test_throws InexactError convert(Int, GPUDouble32(Inf32))
+    @test_throws InexactError convert(Int, GPUDouble32(NaN32))
+    @test_throws InexactError (v = Int[0]; v[1] = x)
+    @test Int(x) === 1 && trunc(Int, x) === 1 && round(Int, x) === 2
+    @test Int8(GPUDouble32(300f0)) === Int8(127)
+    # Every float converts to the carrier through Double32, and back.
+    third = GPUDouble32(Double32(1) / 3)
+    for v in (0.1, Float16(0.1), big"0.1", Float128(1) / 10, Double64(1) / 10, Double16(1) / 10)
+        @test GPUDouble32(v) === GPUDouble32(Double32(v))
+        @test convert(GPUDouble32, v) === GPUDouble32(v)
+        @test typeof(v)(third) == typeof(v)(Double32(third))
+        @test convert(typeof(v), third) == typeof(v)(third)
+    end
+    # A Float64 operand is rounded to the carrier, on either side.
+    for op in (+, -, *, /)
+        @test op(third, 0.1) === op(third, GPUDouble32(0.1))
+        @test op(0.1, third) === op(GPUDouble32(0.1), third)
+    end
+    for v in (big"0.1", Float128(1) / 10)
+        @test third + v === third + GPUDouble32(v) && v * third === GPUDouble32(v) * third
+    end
+    # Comparison is exact, so that it agrees with `hash`.
+    @test (third < 0.5) && (0.5 > third) && GPUDouble32(0.5) == 0.5
+    for v in (0.1, big"0.1", Float128(1) / 10)
+        @test GPUDouble32(v) != v && (GPUDouble32(v) < v) == (Double32(v) < v)
+    end
+    @test [third, 0.5] isa Vector{GPUDouble32}
+    for (S, R) in ((Float16, GPUDouble32), (Float32, GPUDouble32), (Float64, GPUDouble32),
+                   (Double16, GPUDouble32), (Double32, GPUDouble32), (Double64, Double64),
+                   (Float128, GPUDouble32), (BigFloat, GPUDouble32))
+        @test promote_type(GPUDouble32, S) === R && promote_type(S, GPUDouble32) === R
+        @test typeof(third + S(1)) === R && typeof(S(1) + third) === R
+    end
+    # No method of `promote`: one would invalidate its compiled callers.
+    @test which(promote, Tuple{GPUDouble32,Float64}).module === Base
+    @test x + 1 === GPUDouble32(2.5f0) && x * 2f0 === GPUDouble32(3f0)
 
     @test Double64(Int16(1)) === Double64(1.0)
     @test Double32(Int16(1)) === Double32(1.0)
@@ -141,4 +189,42 @@ end
     @test HI(tup) == tup[1]
     @test LO(tup) == tup[2]
     @test HILO(tup) == tup
+end
+
+@testset "a complex Float128 with an imaginary part is not a real pair" begin
+    for T in (Double64, Double32, Double16)
+        @test T(Quadmath.ComplexF128(1.5, 0)) === T(1.5)
+        @test_throws InexactError T(Quadmath.ComplexF128(1, 2))
+    end
+end
+
+@testset "clamp is Base's" begin
+    for T in (Double64, Double32, Double16)
+        F = typeof(HI(one(T)))
+        x = T(0.3)
+        @test (@inferred clamp(x, F(0), F(1))) === x
+        @test (@inferred clamp(F(0.5), T(0), T(1))) === T(F(0.5))
+        @test (@inferred clamp(T(5), 1, 2)) === T(2)
+        @test (@inferred clamp(T(-5), T(1), T(2))) === T(1)
+        @test isnan(clamp(T(NaN), T(0), T(1))) && isnan(clamp(T(NaN), F(0), F(1))) && isnan(clamp(T(NaN), 0, 1))
+        @test eltype(clamp.(T[0.25, 3, -2], F(0), F(1))) === T
+        @test clamp.(T[0.25, 3, -2], F(0), F(1)) == T[0.25, 1, 0]
+    end
+end
+
+@testset "rand draws p bits for each word from the integer stream" begin
+    for (T, U, shift) in ((Double64, UInt64, 11), (Double32, UInt32, 8), (Double16, UInt16, 5))
+        F = typeof(HI(one(T)))
+        p = precision(F)
+        a, b = Xoshiro(2024), Xoshiro(2024)
+        wrong = 0
+        for _ in 1:4096
+            x = rand(a, T)
+            exact = big(rand(b, U) >>> shift) / big(2)^p + big(rand(b, U) >>> shift) / big(2)^(2p)
+            wrong += !(big(x) == exact && iscanonical(x) && 0 <= x < 1)
+        end
+        @test wrong == 0
+        @test rand(Xoshiro(1), T, 5) isa Vector{T}
+        @test rand(Xoshiro(1), Complex{T}) isa Complex{T}
+    end
 end

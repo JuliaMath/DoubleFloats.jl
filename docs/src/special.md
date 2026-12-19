@@ -1,7 +1,8 @@
 # Special Functions
 
 These functions accept real `Double64`, `Double32`, and `Double16`
-arguments. Load `DoubleFloats` for `agm` and `agm1`. Load
+arguments and return the type of their argument. Load `DoubleFloats`
+for `agm` and `agm1`. Load
 SpecialFunctions 2 as well for the elliptic, Bessel, gamma, and error
 functions.
 
@@ -24,8 +25,9 @@ for sampled functions and domains.
 Use same-type positive inputs for the usual arithmetic-geometric mean.
 The iteration stops when the gap ceases to shrink. `ellipk(m)` uses
 the parameter [`m`](glossary.md#glossary-elliptic-integral). If your formula is expressed in terms of the [modulus](glossary.md#glossary-elliptic-integral)
-[`k`](glossary.md#glossary-elliptic-integral), pass `k^2`. The implemented real domain is `0 ≤ m ≤ 1`, with
-an infinite result at `m = 1`.
+[`k`](glossary.md#glossary-elliptic-integral), pass `k^2`. The implemented real domain is [`0 ≤ m ≤ 1`](glossary.md#glossary-relations), with
+an infinite result at `m = 1`. For a `Double32` or `Double16` parameter the
+integral is evaluated in `Double64` and rounded to the type of `m`.
 
 ```@example elliptic_integral
 using DoubleFloats, SpecialFunctions

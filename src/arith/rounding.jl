@@ -9,6 +9,16 @@ Base.ceil(x::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double(T, ceil_g(HI(x
 
 Base.trunc(x::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double(T, trunc_g(HI(x), LO(x))...)
 
+# Over an array the word functions are used as they are: they have no
+# branch, so the loop vectorizes, and they are defined on every input.
+@inline _batch_everywhere(x) = true
+for (f, wordform) in ((:floor, :floor_w), (:ceil, :ceil_w), (:trunc, :trunc_w))
+    kernel = Symbol(:_batch_, f)
+    @eval @inline $kernel(x::DoubleFloat{F}) where {F<:IEEEFloat} = unsafe_double(F, $wordform(HILO(x)...)...)
+    @eval routes(::typeof($f), ::Type{T}, ::_BatchCall{T,Nothing}) where {T<:DoubleFloat} =
+        _BatchKernel(_batch_everywhere, $kernel)
+end
+
 Base.round(x::DoubleFloat, ::RoundingMode{:Up}) = ceil(x)
 Base.round(x::DoubleFloat, ::RoundingMode{:Down}) = floor(x)
 Base.round(x::DoubleFloat, ::RoundingMode{:ToZero}) = trunc(x)

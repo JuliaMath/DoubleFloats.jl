@@ -3,7 +3,7 @@
 #
 #     julia --project=ENV test/golden/generate.jl [OUTPUT]
 #
-# The baseline in `corpus.toml` was recorded from the head of `release-1.13`.
+# The header of the file names the version it was recorded from.
 
 using DoubleFloats
 using TOML
@@ -15,6 +15,7 @@ function writecorpus(path, corpus)
     open(path, "w") do io
         println(io, "# Checksums of output bits, one per block of ", GOLDEN_BLOCK, " inputs.")
         println(io, "# Written by test/golden/generate.jl. Do not edit by hand.")
+        println(io, "# Recorded from DoubleFloats ", pkgversion(DoubleFloats), ".")
         for key in sort!(collect(keys(corpus)))
             println(io, repr(key), " = [", join(repr.(corpus[key]), ", "), "]")
         end

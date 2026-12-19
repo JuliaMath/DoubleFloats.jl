@@ -1,11 +1,7 @@
-const twopi = unsafe_double(Float64, 6.283185307179586, 2.4492935982947064e-16)
 const onepi = unsafe_double(Float64, 3.141592653589793, 1.2246467991473532e-16)
 const halfpi = unsafe_double(Float64, 1.5707963267948966, 6.123233995736766e-17)
 const qrtrpi = unsafe_double(Float64, 0.7853981633974483, 3.061616997868383e-17)
-const sixteenthpi = unsafe_double(Float64, 0.19634954084936207, 7.654042494670958e-18)
 const _trig_taylor_cutoff = 0.09817477042468103
-const thirtysecondpi = unsafe_double(Float64, _trig_taylor_cutoff, 3.827021247335479e-18)
-const threesixteenthpi = unsafe_double(Float64, 0.5890486225480862, 2.296212748401287e-17)
 
 atanxy(x::T, y::T) where {T<:Real} = atan(y, x)
 
@@ -85,32 +81,6 @@ end
    cos(a+b) = cos(a)*cos(b) - sin(a)*sin(b)
 =#
 
-@inline function sin_circle(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    idx = index_npio32(x)
-    pipart = npio32[idx]
-    rest = x - pipart
-    sin_part = sin_npio32[idx]
-    cos_part = cos_npio32[idx]
-    sin_rest, cos_rest = sincos_taylor(rest)
-    result1 = sin_part * cos_rest
-    result2 = cos_part * sin_rest
-    result = result1 + result2
-    return result
-end
-
-@inline function cos_circle(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    idx = index_npio32(x)
-    pipart = npio32[idx]
-    rest = x - pipart
-    sin_part = sin_npio32[idx]
-    cos_part = cos_npio32[idx]
-    sin_rest, cos_rest = sincos_taylor(rest)
-    result1 = cos_part * cos_rest
-    result2 = sin_part * sin_rest
-    result = result1 - result2
-    return result
-end
-
 @inline function sincos_circle(x::DoubleFloat{T}) where {T<:IEEEFloat}
     idx = index_npio32(x)
     pipart = npio32[idx]
@@ -137,71 +107,6 @@ end
     return s, c
 end
 
-@inline function tan_circle(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    idx = index_npio32(x)
-    pipart = npio32[idx]
-    rest = x - pipart
-    sin_part = sin_npio32[idx]
-    cos_part = cos_npio32[idx]
-    sin_rest, cos_rest = sincos_taylor(rest)
-    sin_result1 = sin_part * cos_rest
-    sin_result2 = cos_part * sin_rest
-    sin_result = sin_result1 + sin_result2
-    cos_result1 = cos_part * cos_rest
-    cos_result2 = sin_part * sin_rest
-    cos_result = cos_result1 - cos_result2
-    return sin_result / cos_result
-end
-
-@inline function sin_kernel(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    signbit(x) && return -sin(abs(x))
-    iszero(x) && return zero(typeof(x))
-    !isfinite(x) && return _special_value(typeof(x), NaN)
-    if x >= twopi
-        x = mod2pi(x)
-    end
-    if x >= onepi
-        z = -sin_circle(x_minus_onepi(x))
-    elseif T === Float64 && x >= onepi - thirtysecondpi
-        # Near π, retain the third component of π during reduction.  The
-        # circle reconstruction otherwise subtracts nearly equal terms.
-        z = -sin_taylor(x_minus_onepi(x))
-    elseif x >= halfpi
-        z = cos_circle(x_minus_halfpi(x))
-    elseif x <= thirtysecondpi
-        z = sin_taylor(x)
-    else
-        z = sin_circle(x)
-    end
-    return z
-end
-
-@inline function cos_kernel(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    signbit(x) && return cos(abs(x))
-    iszero(x) && return one(typeof(x))
-    !isfinite(x) && return _special_value(typeof(x), NaN)
-    if x >= twopi
-        x = mod2pi(x)
-    end
-    if x >= onepi
-        z = -cos_circle(x_minus_onepi(x))
-    elseif T === Float64 && halfpi - thirtysecondpi <= x <= halfpi + thirtysecondpi
-        # cos(π/2 + r) = -sin(r); use the triple-double π/2 reduction on
-        # both sides of the root to avoid cancellation in cos_circle.
-        # NB: the window must be bounded above; sin_taylor is only accurate
-        # for |r| <= π/32, and everything in (π/2 + π/32, π) belongs to the
-        # sin_circle branch below
-        z = -sin_taylor(x_minus_halfpi(x))
-    elseif x >= halfpi
-        z = -sin_circle(x_minus_halfpi(x))
-    elseif x <= thirtysecondpi
-        z = cos_taylor(x)
-    else
-        z = cos_circle(x)
-    end
-    return z
-end
-
 @inline _trig_quadrant_value(h) = h * 0.6366197723675814 + 0.5
 
 # sin and cos of w for |w| <= π/4 + eps
@@ -221,7 +126,7 @@ end
 # cos.  (Folding twice -- x-π then -π/2 -- would round the intermediate
 # to two words and destroy the small remainder.)
 @inline function sincos_kernel(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    !isfinite(x) && return _special_value(typeof(x), NaN), _special_value(typeof(x), NaN)
+    !isfinite(x) && return typeof(x)(NaN), typeof(x)(NaN)
     q = unsafe_trunc(Int, _trig_quadrant_value(HI(x)))   # round(x/(π/2))
     if q == 0
         return sincos_quadrant(x)
@@ -264,7 +169,7 @@ end
 # sin (wantsine) or cos of x for 0 <= x < 6.28125, as `sincos_kernel`
 # computes it but without the other function's circle reconstruction.
 @inline function _sincos_part(x::DoubleFloat{T}, v::Val{wantsine}) where {T<:IEEEFloat,wantsine}
-    !isfinite(x) && return _special_value(typeof(x), NaN)
+    !isfinite(x) && return typeof(x)(NaN)
     q = unsafe_trunc(Int, _trig_quadrant_value(HI(x)))
     if q == 0
         return _quadrant_part(x, v)
@@ -276,18 +181,6 @@ end
         return wantsine ? -_quadrant_part(x_minus_threehalfpi(x), Val(false)) : _quadrant_part(x_minus_threehalfpi(x), Val(true))
     end
     return _quadrant_part(x_minus_twopi(x), v)
-end
-
-function Base.cos(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnan(x) && return x
-    _trig_domain(x, "cos(x) is defined only for finite x")
-    return _inside_circle(x) ? cos_kernel(x) : DoubleFloat{T}(cos(Float128(x)))
-end
-
-function Base.sin(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnan(x) && return x
-    _trig_domain(x, "sin(x) is defined only for finite x")
-    return _inside_circle(x) ? sin_kernel(x) : DoubleFloat{T}(sin(Float128(x)))
 end
 
 for (op, symbol) in ((sin, :mpfr_sin), (cos, :mpfr_cos), (tan, :mpfr_tan))
@@ -398,14 +291,6 @@ end
     (t = _batch_div(s, c); signbit(x) ? -t : t)
 
 @inline _tan_circular(x) = _tan_circular_ratio(x, sincos_kernel(abs(x))...)
-@inline _cot_pole_admits(x) = isfinite(x) && _cot_pole_admits(x, tan(x))
-
-@inline function _cot_pole_admits(x, t)
-    cutoff = eps(one(x))
-    # The coarse modulus alone can report a pole for a large argument.
-    return abs(t) <= cutoff && abs(mod1pi(x)) <= cutoff
-end
-@inline _cot_pole(x::T) where {T} = T(Inf)
 @inline function _cot_reciprocal(x)
     isnan(x) && return x
     _trig_domain(x, "cot(x) is defined only for finite x")
@@ -415,7 +300,7 @@ end
 @inline function _host_elementary_route(name, admits, kernel, valid, measured;
         precondition = "Normalized finite argument")
     return Route(name, admits, kernel, valid, measured, sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-        precondition, "planning/checkpoint.md")
+        precondition, "docs/reports/routes.md")
 end
 
 @inline function _sincos_routes(taylor, circular, wide)
@@ -441,9 +326,10 @@ end
         (-_TRIG_CIRCULAR_LIMIT, _TRIG_CIRCULAR_LIMIT), (-_TRIG_CIRCULAR_LIMIT, _TRIG_CIRCULAR_LIMIT)),
     _host_elementary_route("Float128 or MPFR tangent", Returns(true), _tan_wide_checked, (-Inf, Inf), (-64.0, 64.0)),
 )
+# As in Base, the cotangent is the reciprocal of the tangent everywhere. No
+# pair is a nonzero multiple of pi, so the only infinite results are at
+# the zeros, with the sign of the zero.
 @inline routes(::typeof(cot), ::Type{Double64}) = (
-    Route("pole convention", _cot_pole_admits, _cot_pole, (-Inf, Inf), (0.0, 0.0),
-        exact, forward, 0.0, false, "Existing cotangent pole convention", "planning/checkpoint.md"),
     _host_elementary_route("reciprocal of tangent", Returns(true), _cot_reciprocal, (-Inf, Inf), (-64.0, 64.0)),
 )
 
@@ -462,25 +348,13 @@ function Base.tan(x::Double64)
     return _tan_wide_checked(x)
 end
 
-# Reuse the tangent when the pole test needs it.
-function Base.cot(x::Double64)
-    isnan(x) && return x
-    _trig_domain(x, "cot(x) is defined only for finite x")
-    t = tan(x)
-    return _cot_pole_admits(x, t) ? _cot_pole(x) : inv(t)
-end
+Base.cot(x::Double64) = _cot_reciprocal(x)
 
-function Base.cot(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnan(x) && return x
-    isinf(x) && throw(DomainError(x, "cot(x) is defined only for finite x"))
-    abs(mod1pi(x)) <= eps(one(DoubleFloat{T})) && return DoubleFloat{T}(Inf)
-    return inv(tan(x))
-end
-
+# One evaluation gives both parts. A NaN argument gives NaN in both.
 function Base.cis(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    isnan(x) && return x
     isinf(x) && throw(DomainError(x, "cis(x) is defined only for finite x"))
-    return cos(x) + im*sin(x)
+    s, c = sincos(x)
+    return complex(c, s)
 end
 
 # The small-angle bands reach the Taylor pair directly. Cosine stays

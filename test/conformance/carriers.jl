@@ -6,7 +6,8 @@
     @test DoubleFloats.floatmin_full(T) === T(Float32(0x1p-102))
     @test DoubleFloats.floatmin_full(T, :flush) === T(Float32(0x1p-78))
     @test promote_type(T, Float32, Int32, Bool) === T
-    @test promote_type(T, Float64) !== T
+    @test promote_type(T, Float64) === T && promote_type(T, Double32) === T
+    @test promote_type(T, Double64) === Double64
     @test HILO(T(1f0, 0.75f0)) === (1.75f0, 0f0)
     @test HILO(T(-0f0)) === (-0f0, 0f0)
     @test HILO(T(Inf32, 1f0)) === (Inf32, 0f0)

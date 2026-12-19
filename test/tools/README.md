@@ -19,6 +19,7 @@ be used while its ignored `Manifest.toml` is stale.
 | `conformance.jl` | The conformance suite alone; prints each property that fails, and each listed in `broken.txt` that now holds | 17 s |
 | `corpusdiff.jl` | Generates the golden corpus to a temporary file and lists the subjects that differ from the committed one, by type. `--write` then replaces the committed corpus | 15 s |
 | `classify.jl FILE` | Reads the output of `test/golden/diff.jl` and counts the differing inputs by kind: sign of zero, stored form of a non-finite value, NaN to a value, class change, finite value | |
+| `qualify32.jl F LO HI` | For `F(x::Double32)` with the high word in a range: the share of arguments exact in a `Float64`, the error of the present route and of the `Float64` route against `BigFloat`, and any result the route must not produce. `--report` does this for every adopted range and writes `docs/reports/double32-float64.md` | 2 s; 40 s |
 | `tripwire.jl` | Finds where a `Double32` or `Double16` meets a wider machine float in arithmetic, by defining methods that record the calling line and running the corpus | 30 s |
 
 To see the inputs behind a corpus difference:

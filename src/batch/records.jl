@@ -8,7 +8,7 @@ _batch_kernels(k::Tuple) = k
 function _describe_batch(plan, names, valid, measured)
     return map(names, _batch_kernels(plan)) do name, kernel
         Route(name, kernel, valid, measured, sampled, forward, _ELEMENTARY_FORWARD_LIMIT,
-            false, "Normalized finite operands in the admitted band", "planning/checkpoint.md")
+            false, "Normalized finite operands in the admitted band", "docs/reports/routes.md")
     end
 end
 
@@ -36,7 +36,7 @@ for (f, result, names, valid) in (
     (tanh, Double64, ("central hyperbolic tangent", "decaying exponential"), (-5.0, 5.0)),
     (csch, Double64, ("reciprocal of hyperbolic sine",), (1.1, 5.0)),
     (sech, Double64, ("reciprocal of hyperbolic cosine",), (1.1, 5.0)),
-    (coth, Double64, ("ratio of hyperbolic cosine to sine",), (1.1, 5.0)),
+    (coth, Double64, ("decaying exponential",), (1.1, 5.0)),
 )
     measured = (max(valid[1], -8.0), min(valid[2], 8.0))
     @eval routes(::typeof($f), ::Type{Double64}, ::Batch) =

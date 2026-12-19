@@ -10,7 +10,7 @@
 # the high word has a fraction the low word is too small to carry the value
 # across an integer; it can only break a tie of the high word.
 
-@inline _isint(h::F) where {F<:IEEEFloat} = trunc(h) == h
+@inline _isint(h::IEEEFloat) = trunc(h) == h
 # An integer at or above 2^p is even.
 @inline _iseven(h::F) where {F<:IEEEFloat} = (abs(h) >= maxintfloat(F)) | (trunc(h * F(0.5)) == h * F(0.5))
 
@@ -28,31 +28,46 @@ end
     return ifelse(int, intcase[1], ifelse(fin, fraccase, h)), ifelse(int, intcase[2], zero(F))
 end
 
+# The rounded high word decides. Where rounding changes it, it is the
+# result. Where it does not, the high word is an integer or is not finite,
+# and the result is the high word plus the rounded low word: an exact sum,
+# since the low word is the smaller, taken with the three-operation form.
+#
+# The result has the sign of the high word, whatever the direction, so the
+# sign is copied: a zero sum keeps the sign of a zero high word, and
+# `ceil` of a value between -1 and 0 is `-0.0`, as for the word type. The
+# error of the sum is never larger than the addend; a comparison that
+# fails marks a sum that overflowed, next to the largest word, or a high
+# word that is not finite, and the low word is then zero. Adding zero
+# makes a negative zero error, from a rounded low word of `-0.0`, positive.
+@inline function _directed_w(op::O, h::F, r::F) where {O,F<:IEEEFloat}
+    fh = op(h)
+    r = ifelse(fh == h, r, zero(F))
+    s = fh + r
+    e = (r - (s - fh)) + zero(F)
+    return copysign(s, h), ifelse(abs(e) <= abs(r), e, zero(F))
+end
+
 """
     floor_w(hi, lo) -> (hi, lo)
 
 The greatest integer not above the value of the pair, as a pair. Exact.
 """
-@inline floor_w(h::F, l::F) where {F<:IEEEFloat} = _select_int(h, _int_plus(h, floor(l)), floor(h))
+@inline floor_w(h::F, l::F) where {F<:IEEEFloat} = _directed_w(floor, h, floor(l))
 
 """
     ceil_w(hi, lo) -> (hi, lo)
 
 The least integer not below the value of the pair, as a pair. Exact.
 """
-@inline ceil_w(h::F, l::F) where {F<:IEEEFloat} = _select_int(h, _int_plus(h, ceil(l)), ceil(h))
+@inline ceil_w(h::F, l::F) where {F<:IEEEFloat} = _directed_w(ceil, h, ceil(l))
 
 """
     trunc_w(hi, lo) -> (hi, lo)
 
 The value of the pair with its fraction removed, as a pair. Exact.
 """
-@inline function trunc_w(h::F, l::F) where {F<:IEEEFloat}
-    f = floor_w(h, l)
-    c = ceil_w(h, l)
-    neg = signbit(h)
-    return ifelse(neg, c[1], f[1]), ifelse(neg, c[2], f[2])
-end
+@inline trunc_w(h::F, l::F) where {F<:IEEEFloat} = _directed_w(trunc, h, ifelse(signbit(h), ceil(l), floor(l)))
 
 # What a tie becomes. `up` says whether the tie lies above the integer it is
 # measured from; `even` whether that integer is even; `neg` whether the
@@ -89,14 +104,20 @@ Exact.
 @inline round_up_w(h::F, l::F) where {F<:IEEEFloat} = _round_w(_tie_up, h, l)
 
 # Guarded forms, for the host. A high word with a fraction is the common
-# case and needs one rounding of that word; everything else goes to the
-# word function above. Same words either way. After a division, where the
-# compiler cannot vectorize, `floor` in the select-only form took 7 ns and
-# takes 1 ns in this one.
-@inline _fractional(h::F) where {F<:IEEEFloat} = isfinite(h) & (trunc(h) != h)
-@inline floor_g(h::F, l::F) where {F<:IEEEFloat} = _fractional(h) ? (floor(h), zero(F)) : floor_w(h, l)
-@inline ceil_g(h::F, l::F) where {F<:IEEEFloat} = _fractional(h) ? (ceil(h), zero(F)) : ceil_w(h, l)
-@inline trunc_g(h::F, l::F) where {F<:IEEEFloat} = _fractional(h) ? (trunc(h), zero(F)) : trunc_w(h, l)
+# case and is settled by one rounding of that word and a predicted branch;
+# the rest is the word function above. Same words either way. The branch
+# is the faster where one result feeds the next, as after a division; the
+# word function is the faster in a loop over an array, which it lets the
+# compiler vectorize.
+@inline _fractional(h::IEEEFloat) = isfinite(h) & (trunc(h) != h)
+@inline function _directed_g(op::O, wordform::W, h::F, l::F) where {O,W,F<:IEEEFloat}
+    fh = op(h)
+    fh == h || return fh, zero(F)
+    return wordform(h, l)
+end
+@inline floor_g(h::F, l::F) where {F<:IEEEFloat} = _directed_g(floor, floor_w, h, l)
+@inline ceil_g(h::F, l::F) where {F<:IEEEFloat} = _directed_g(ceil, ceil_w, h, l)
+@inline trunc_g(h::F, l::F) where {F<:IEEEFloat} = _directed_g(trunc, trunc_w, h, l)
 # Not a tie of the high word: its fraction is not one half.
 @inline round_g(h::F, l::F) where {F<:IEEEFloat} =
     _fractional(h) & (abs(h - trunc(h)) != F(0.5)) ? (round(h), zero(F)) : round_w(h, l)
@@ -141,7 +162,7 @@ Exact.
 # in front of a product, a quotient and a reciprocal. In front of a sum of a
 # pair and a word they made no difference and in front of a square root they
 # lost, so those keep the floating-point tests.
-@inline _magbits(x::F) where {F<:IEEEFloat} = reinterpret(Unsigned, abs(x))
+@inline _magbits(x::IEEEFloat) = reinterpret(Unsigned, abs(x))
 
 # 0 < |z| < Inf, which is what `_ordinary` selects: zero has magnitude bits
 # 0 and wraps below the range, and infinity and every NaN have bits at or

@@ -1,18 +1,10 @@
-@inline function clean0s(hi::T, md::T, lo::T) where {T}
+@inline function clean0s(hi::T, md::T, lo::T) where {T<:AbstractFloat}
     if !iszero(hi)
         hi, md, lo
     elseif iszero(md)
         lo, md, hi
     else
         md, lo, hi
-    end
-end
-
-@inline function clean0s(hi::T, lo::T) where {T}
-    if !iszero(hi)
-        hi, lo
-    else
-        lo, hi
     end
 end
 
@@ -63,22 +55,9 @@ end
     return sub333(a[1], a[2], a[3], b[1], b[2], b[3])
 end
 
-function sub232(ahi::T, amd::T, bhi::T, bmd::T, blo::T) where {T<:AbstractFloat}
-    zhi, t1 = two_diff(ahi, bhi)
-    t2, t3 = two_diff(amd, bmd)
-    t7, t4 = two_sum(t1, t2)
-    t5 = t3 + t4
-    zmd = t5 - blo
-    zmd += t7
-    zhi, zmd = clean0s(zhi, zmd)
-    return zhi, zmd
-end
-
-@inline function sub232(a::Tuple{T,T}, b::Tuple{T,T,T}) where {T<:AbstractFloat}
-    return sub232(a[1], a[2], b[1], b[2], b[3])
-end
-
-function mul323(a::Tuple{T,T,T}, b::Tuple{T,T}) where {T<:AbstractFloat}
+# The partial products of three words by two, summed into four words that
+# overlap: the two leading words, then two that the callers fold in.
+@inline function _mul32_terms(a::Tuple{T,T,T}, b::Tuple{T,T}) where {T<:AbstractFloat}
     ahi, amd, alo = a
     bhi, blo = b
     p0, q0 = two_prod(ahi, bhi)
@@ -102,8 +81,12 @@ function mul323(a::Tuple{T,T,T}, b::Tuple{T,T}) where {T<:AbstractFloat}
 
     # O(eps^3) order terms
     s1 += alo*blo + q0 + q4 + q5
-    #p0,p1,s0 = renormAs3(p0, p1, s0, s1+s2)
     s1 += s2
+    return p0, p1, s0, s1
+end
+
+function mul323(a::Tuple{T,T,T}, b::Tuple{T,T}) where {T<:AbstractFloat}
+    p0, p1, s0, s1 = _mul32_terms(a, b)
     s0, s1 = two_hilo_sum(s0, s1)
     p1, s0 = two_hilo_sum(p1, s0)
     p0, p1 = two_hilo_sum(p0, p1)
@@ -116,31 +99,7 @@ mul323(a::Tuple{Float32,Float32,Float32}, b::Tuple{Float64,Float64}) =
     mul323((Float64(a[1]), Float64(a[2]), Float64(a[3])), b)
 
 function mul322(a::Tuple{T,T,T}, b::Tuple{T,T}) where {T<:AbstractFloat}
-    ahi, amd, alo = a
-    bhi, blo = b
-    p0, q0 = two_prod(ahi, bhi)
-    p1, q1 = two_prod(ahi, blo)
-    p2, q2 = two_prod(amd, bhi)
-    p4, q4 = two_prod(amd, blo)
-    p5, q5 = two_prod(alo, bhi)
-
-    # Start Accumulation
-    p1, p2, q0 = three_sum(p1, p2, q0)
-
-    # Six-Three Sum  of p2, q1, q2, p3, p4, p5
-    p2, q1, q2 = three_sum(p2, q1, q2)
-    p3, p4 = two_sum(p4, p5)
-    # compute (s0, s1, s2) = (p2, q1, q2) + (p3, p4, p5)
-    s0, t0 = two_sum(p2, p3)
-    s1, t1 = two_sum(q1, p4)
-    s2 = q2
-    s1, t0 = two_sum(s1, t0)
-    s2 += (t0 + t1)
-
-    # O(eps^3) order terms
-    s1 += alo*blo + q0 + q4 + q5
-    #p0,p1,s0 = renormAs3(p0, p1, s0, s1+s2)
-    s1 += s2
+    p0, p1, s0, s1 = _mul32_terms(a, b)
     s0 += s1
     p1 += s0
     p0, p1 = two_hilo_sum(p0, p1)

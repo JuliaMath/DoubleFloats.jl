@@ -92,6 +92,14 @@ end
         property("construct/from an Irrational is the nearest pair/" * name) do
             all(c -> sameword(T(c), nearestpair(T, Rational{BigInt}(BigFloat(c; precision = 1024)))), (pi, MathConstants.e, MathConstants.golden))
         end
+        property("construct/from another AbstractIrrational is the nearest pair/" * name) do
+            c = SquareRootOfTwo()
+            r = nearestpair(T, Rational{BigInt}(sqrt(BigFloat(2; precision = 1024))))
+            sameword(T(c), r) &&
+                sameword(convert(T, c), r) &&
+                sameword(real(Complex{T}(c)), r) &&
+                sameword(T(1) * c, r)
+        end
         property("construct/from a wide integer is the nearest pair/" * name) do
             ns = (big(2)^200 + 1, -(big(3)^70), Int128(2)^100 + 12345, typemax(Int64), typemin(Int64), typemax(UInt64), Int64(2)^62 + 1)
             F === Float16 || all(n -> sameword(T(n), nearestpair(T, Rational{BigInt}(n))), ns)

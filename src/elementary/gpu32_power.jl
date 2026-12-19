@@ -26,13 +26,32 @@ end
     return _add_word3((q, q2, 0f0), r[1] / b[1])
 end
 
-@inline function _power_poly(x, coefficients::NTuple{N,NTuple{3,Float32}}) where {N}
-    p = coefficients[N]
-    for i in (N-1):-1:1
-        p = _power_add(@inbounds(coefficients[i]), _power_mul(p, x))
+# Horner evaluation with the precision each coefficient needs. A term of
+# index i is multiplied by x^(i-1) in the result, so the highest terms
+# need one word, the middle ones two, and only the lowest D all three.
+# S is the last index evaluated in two words.
+@inline function _power_poly_tapered(x, c::NTuple{N,NTuple{3,Float32}}, ::Val{D}, ::Val{S}) where {N,D,S}
+    x1 = x[1]
+    x2 = (x[1], x[2])
+    s = c[N][1]
+    for i in (N-1):-1:(S+1)
+        s = muladd(s, x1, @inbounds(c[i])[1])
     end
-    return p
+    p = _horner_step_dd((c[S][1], c[S][2]), s, x2)
+    for i in (S-1):-1:(D+1)
+        p = _horner_step_dd((@inbounds(c[i])[1], @inbounds(c[i])[2]), p, x2)
+    end
+    q = (p[1], p[2], 0f0)
+    for i in D:-1:1
+        q = _power_add(@inbounds(c[i]), _power_mul(q, x))
+    end
+    return q
 end
+
+# The logarithm series in t^2 < 0.03: one word from x^11, two from x^6.
+# The exponential series in |r ln 2| < 0.022: one word at x^9, two from x^5.
+@inline _power_poly(x, c::NTuple{15,NTuple{3,Float32}}) = _power_poly_tapered(x, c, Val(6), Val(11))
+@inline _power_poly(x, c::NTuple{10,NTuple{3,Float32}}) = _power_poly_tapered(x, c, Val(5), Val(9))
 
 @inline _power_bits(x) = reinterpret(UInt32, x) & 0x7fffffff
 
@@ -230,11 +249,8 @@ end
 
 @inline _gpu32_power(x, y) = pack(GPUDouble32, _power_words(words(x)..., words(y)...))
 
-routes(::typeof(^), ::Type{GPUDouble32}) = (
-    Route("scaled three-word logarithm and exponential", Returns(true), _gpu32_power,
-        (-Inf, Inf), (-64.0, 64.0), bounded, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-        "Normalized operands and round to nearest", "docs/reports/device-power.md"),
-)
-routes(::typeof(^), ::Type{GPUDouble32}, ::Type{GPUDouble32}) = routes(^, GPUDouble32)
+routes(::typeof(^), ::Type{GPUDouble32}) =
+    _gpu32_route("scaled three-word logarithm and exponential", _gpu32_power, (-64.0, 64.0);
+        tier = bounded, source = "docs/reports/device-power.md")
 
 @inline Base.:(^)(x::GPUDouble32, y::GPUDouble32) = evaluate(routes(^, GPUDouble32), x, y)

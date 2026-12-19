@@ -1,4 +1,3 @@
-const _GPU32_HALF = GPUDouble32(0.5f0)
 const _GPU32_TWO = GPUDouble32(2f0)
 const _GPU32_LN2_VALUE = pack(GPUDouble32, (_GPU32_LN2[1], _GPU32_LN2[2]))
 
@@ -15,29 +14,40 @@ end
     return pack(GPUDouble32, _gpu32_exp_finite_words(h, l, Val(1), Int32(-1)))
 end
 
+# Below 18 in magnitude, t = expm1(|x|) is an ordinary pair: at least
+# 2^-24 in sinh and tanh, which return a smaller argument unchanged, and
+# at most exp(36). Sums, products, and quotients of ordinary pairs take the
+# word kernels, without the tests of the GPUDouble32 operators for zeros,
+# infinities, and NaN. Halving multiplies both words by 1/2 exactly.
+@inline _gpu32_half(p) = (0.5f0 * p[1], 0.5f0 * p[2])
+@inline _gpu32_one_plus(t) = add_pair_core((1f0, 0f0), t)
+
 @inline function _gpu32_sinh(x)
     h = HI(x)
     (!isfinite(h) || abs(h) < Float32(0x1p-24)) && return x
     a = abs(x)
     abs(h) >= 18f0 && return copysign(_gpu32_halfexp(a), x)
-    t = expm1(a)
-    return copysign(ldexp(t + t / (_GPU32_ONE + t), Int32(-1)), x)
+    t = _gpu32_expm1_words(words(a)...)
+    q = div_pair_core(t, _gpu32_one_plus(t))
+    return copysign(pack(GPUDouble32, _gpu32_half(add_pair_core(t, q))), x)
 end
 
 @inline function _gpu32_cosh(x)
     isnan(x) && return x
     a = abs(x)
     HI(a) >= 18f0 && return _gpu32_halfexp(a)
-    t = expm1(a)
-    return _GPU32_ONE + ldexp(t * (t / (_GPU32_ONE + t)), Int32(-1))
+    t = _gpu32_expm1_words(words(a)...)
+    q = div_pair_core(t, _gpu32_one_plus(t))
+    return pack(GPUDouble32, _gpu32_one_plus(_gpu32_half(mul_pair_sym_core(t, q))))
 end
 
 @inline function _gpu32_tanh(x)
     h = HI(x)
     (isnan(h) || abs(h) < Float32(0x1p-24)) && return x
     abs(h) >= 18f0 && return copysign(_GPU32_ONE, x)
-    t = expm1(ldexp(abs(x), Int32(1)))
-    return copysign(t / (_GPU32_TWO + t), x)
+    a = abs(x)
+    t = _gpu32_expm1_words(2f0 * HI(a), 2f0 * LO(a))
+    return copysign(pack(GPUDouble32, div_pair_core(t, add_pair_core((2f0, 0f0), t))), x)
 end
 
 @inline function _gpu32_asinh(x)
@@ -105,14 +115,10 @@ end
 for (name, kernel) in ((:sinh, _gpu32_sinh), (:cosh, _gpu32_cosh), (:tanh, _gpu32_tanh),
                        (:asinh, _gpu32_asinh), (:acosh, _gpu32_acosh), (:atanh, _gpu32_atanh),
                        (:acsch, _gpu32_acsch), (:asech, _gpu32_asech), (:acoth, _gpu32_acoth))
-    f = getfield(Base, name)
     @eval begin
-        routes(::typeof($f), ::Type{GPUDouble32}) = (
-            Route("Float32 hyperbolic kernel", Returns(true), $kernel, (-Inf, Inf), (-18.0, 18.0),
-                sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-                "Normalized operands and round to nearest", "planning/checkpoint.md"),
-        )
-        @inline Base.$name(x::GPUDouble32) = evaluate(routes($f, GPUDouble32), x)
+        routes(::typeof($name), ::Type{GPUDouble32}) =
+            _gpu32_route("Float32 hyperbolic kernel", $kernel, (-18.0, 18.0))
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($name, GPUDouble32), x)
     end
 end
 
@@ -158,13 +164,9 @@ for (name, kernel) in ((:csch, _gpu32_csch), (:sech, _gpu32_sech), (:coth, _gpu3
                        (:csc, x -> _gpu32_elementary_reciprocal(sin(x))),
                        (:sec, x -> _gpu32_elementary_reciprocal(cos(x))),
                        (:cot, x -> _gpu32_elementary_reciprocal(tan(x))))
-    f = getfield(Base, name)
     @eval begin
-        routes(::typeof($f), ::Type{GPUDouble32}) = (
-            Route("Float32 reciprocal kernel", Returns(true), $kernel, (-Inf, Inf), (-18.0, 18.0),
-                sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-                "Normalized operands and round to nearest", "planning/checkpoint.md"),
-        )
-        @inline Base.$name(x::GPUDouble32) = evaluate(routes($f, GPUDouble32), x)
+        routes(::typeof($name), ::Type{GPUDouble32}) =
+            _gpu32_route("Float32 reciprocal kernel", $kernel, (-18.0, 18.0))
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($name, GPUDouble32), x)
     end
 end

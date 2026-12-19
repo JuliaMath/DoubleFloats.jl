@@ -22,20 +22,28 @@ routes(::typeof(inv), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) = _Batch
 
 # --- two words in, DoubleFloat out -----------------------------------------
 
-@inline function add_fpfp_db(x::T, y::T) where {T<:IEEEFloat}
-    return DoubleFloat{T}(add_fpfp_dd(x, y)...)
-end
+# A two-term sum or difference is a normalized pair as it stands.
+@inline add_fpfp_db(x::T, y::T) where {T<:IEEEFloat} = unsafe_double(T, add_fpfp_dd(x, y)...)
+@inline sub_fpfp_db(x::T, y::T) where {T<:IEEEFloat} = unsafe_double(T, sub_fpfp_dd(x, y)...)
 
-@inline function sub_fpfp_db(x::T, y::T) where {T<:IEEEFloat}
-    return DoubleFloat{T}(sub_fpfp_dd(x, y)...)
-end
+# The error term of a product or quotient is exact, and the pair
+# normalized, unless the result is near underflow; the normalizing
+# constructor serves those results and the ones that are not finite.
+@inline _exact_error(h::T) where {T<:IEEEFloat} = (abs(h) >= _small(T)) & (abs(h) < T(Inf))
+
+@noinline _mul_fpfp_rare(x::T, y::T) where {T<:IEEEFloat} = DoubleFloat{T}(mul_fpfp_dd(x, y)...)
+@noinline _dvi_fpfp_rare(x::T, y::T) where {T<:IEEEFloat} = DoubleFloat{T}(dvi_fpfp_dd(x, y)...)
 
 @inline function mul_fpfp_db(x::T, y::T) where {T<:IEEEFloat}
-    return DoubleFloat{T}(mul_fpfp_dd(x, y)...)
+    hi = x * y
+    _exact_error(hi) || return _mul_fpfp_rare(x, y)
+    return unsafe_double(T, hi, fma(x, y, -hi))
 end
 
 @inline function dvi_fpfp_db(x::T, y::T) where {T<:IEEEFloat}
-    return DoubleFloat{T}(dvi_fpfp_dd(x, y)...)
+    hi = x / y
+    _exact_error(hi) & _exact_error(x) || return _dvi_fpfp_rare(x, y)
+    return unsafe_double(T, hi, fma(-hi, y, x) / y)
 end
 
 # --- one word and one pair ---------------------------------------------------
@@ -85,18 +93,6 @@ end
 
 # --- two DoubleFloats in ---------------------------------------------------
 
-Base.:(+)(x::DoubleFloat{T}, y::Tuple{T,T}) where {T<:IEEEFloat} = x + unsafe_double(T, y[1], y[2])
-Base.:(+)(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double(T, x[1], x[2]) + y
-
-Base.:(-)(x::DoubleFloat{T}, y::Tuple{T,T}) where {T<:IEEEFloat} = x - unsafe_double(T, y[1], y[2])
-Base.:(-)(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double(T, x[1], x[2]) - y
-
-Base.:(*)(x::DoubleFloat{T}, y::Tuple{T,T}) where {T<:IEEEFloat} = x * unsafe_double(T, y[1], y[2])
-Base.:(*)(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double(T, x[1], x[2]) * y
-
-Base.:(/)(x::DoubleFloat{T}, y::Tuple{T,T}) where {T<:IEEEFloat} = x / unsafe_double(T, y[1], y[2])
-Base.:(/)(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double(T, x[1], x[2]) / y
-
 # The four operations on two pairs are the total word functions of
 # totals.jl, in their guarded form.
 @inline add_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
@@ -107,26 +103,6 @@ Base.:(/)(x::Tuple{T,T}, y::DoubleFloat{T}) where {T<:IEEEFloat} = unsafe_double
     unsafe_double(T, mul_g(x.hi, x.lo, y.hi, y.lo)...)
 @inline dvi_dbdb_db(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} =
     unsafe_double(T, div_g(x.hi, x.lo, y.hi, y.lo)...)
-
-@inline function add_dbdb_db_nonfinite(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = HI(x) + HI(y)
-    return unsafe_double(T, z, z)
-end
-
-@inline function sub_dbdb_db_nonfinite(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = HI(x) - HI(y)
-    return unsafe_double(T, z, z)
-end
-
-@inline function mul_dbdb_db_nonfinite(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = HI(x) * HI(y)
-    return unsafe_double(T, z, z)
-end
-
-@inline function dvi_dbdb_db_nonfinite(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat}
-    z = HI(x) / HI(y)
-    return unsafe_double(T, z, z)
-end
 
 # --- Base operators --------------------------------------------------------
 
@@ -288,12 +264,6 @@ true
 """
 ⊘(x::T, y::T) where {T<:IEEEFloat} = div2(x, y)
 
-# --- cube root of a word, as a pair ------------------------------------
-
-function two_cbrt(a::T) where {T<:FloatWithFMA}
-    return HILO(unsafe_double(T, a, zero(T))^(one(T)/3))
-end
-
 # A Float64 holds the exact value of any finite half pair.
 @inline _half_value(x::Double16) = Float64(HI(x)) + Float64(LO(x))
 @inline _half_arith_range(x::Double16) = Float16(0.0625) <= abs(HI(x)) <= Float16(8)
@@ -306,6 +276,8 @@ end
     end
     return _half_add_fallback(x, y)
 end
+# Negation is exact, so subtraction takes the route addition has.
+@inline Base.:-(x::Double16, y::Double16) = x + (-y)
 @inline function Base.:*(x::Double16, y::Double16)
     if _half_arith_range(x) & _half_arith_range(y)
         return Double16(_half_value(x) * _half_value(y))

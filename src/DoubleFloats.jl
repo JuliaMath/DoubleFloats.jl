@@ -55,6 +55,8 @@ export DoubleFloat,
 @static if VERSION >= v"1.11.0-DEV.0"
     @eval $(Expr(
         :public,
+        :Guarantee,
+        :Route,
         :devicecheck,
         :floatmin_full,
         :guarantee,
@@ -142,12 +144,10 @@ include("routes/evaluate.jl")
 include("routes/guarantee.jl")
 
 # 4. Arithmetic
-include("arith/nonfinite.jl")
 include("arith/kernels.jl")
 include("arith/batchops.jl")
 include("arith/totals.jl")
 include("arith/operators.jl")
-include("arith/mixed.jl")
 include("arith/fma.jl")
 include("arith/rounding.jl")
 include("arith/divrem_words.jl")
@@ -162,7 +162,6 @@ include("contract/compare.jl")
 include("contract/decompose.jl")
 include("contract/divrem.jl")
 include("contract/hash.jl")
-include("contract/clamp.jl")
 include("contract/ranges.jl")
 include("contract/quadmath.jl")
 

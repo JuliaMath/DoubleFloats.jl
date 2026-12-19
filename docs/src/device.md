@@ -1,7 +1,7 @@
 # Computing on devices
 
 `Double32` and `GPUDouble32` both store two `Float32` words in eight bytes.
-Use `GPUDouble32` for the device operations listed under [Support](#Support)
+Use the [carrier](glossary.md#glossary-carrier) `GPUDouble32` for the device operations listed under [Support](#Support)
 when one `Float32` word is insufficient. Its methods use `Float32`
 arithmetic and fixed-width integers, and also run on the CPU for
 comparison with `HILO`.
@@ -14,9 +14,11 @@ operation.
 ## Existing Double32 calls on CUDA
 
 Loading DoubleFloats with CUDA.jl 5 or 6 enables CUDA kernel methods for
-`acosh(::Double32)`, `asech(::Double32)`, and `atan(::Complex{Double32})`.
-Existing calls keep their argument and result types. The kernels compute
-with `GPUDouble32` internally.
+`acosh(::Double32)`, `asech(::Double32)`, `atan(::Complex{Double32})`,
+`inv(::Double32)`, and `hypot(::Double32, ::Double32)`, and for the exact
+quotient and remainder functions described below. Existing calls keep
+their argument and result types. The kernels compute with `GPUDouble32`
+internally. Complex `abs` uses the `hypot` method.
 
 ```julia
 using CUDA, DoubleFloats
@@ -77,6 +79,38 @@ For values that stay in two-word arithmetic across kernels, use a
 `CuArray{GPUDouble32}` to preserve both words between calls. Arithmetic
 with a `GPUDouble32` already promotes `Float32` operands such as `2f0`.
 
+## Mixing with other types
+
+| Operand | With a `GPUDouble32` |
+|:--|:--|
+| `Float32`, `Float16`, `Bool`, fixed-width integer | Promoted exactly to `GPUDouble32` |
+| `Float64`, `Float128`, `BigFloat` | Rounded to `GPUDouble32` |
+| `Double32`, `Double16` | `GPUDouble32` |
+| `Double64` | `Double64` |
+
+An operand of another type, on either side, is converted as
+`GPUDouble32(x)` converts it: to the nearest `Double32`, then to the
+carrier. `GPUDouble32(x)` accepts a `Float16`, `Float64`, `Float128`,
+`BigFloat`, `Double16`, or `Double64`, and each of those types constructs
+from a `GPUDouble32` as it does from the `Double32` of equal value.
+`convert` follows the constructors. Comparison with a `Float64`, a
+`Float128`, or a `BigFloat` uses the exact values and converts nothing.
+
+Conversion from a `Float64` uses `Float64` arithmetic. In a device kernel
+it needs a device that has it; where `Float64` is unavailable, write the
+constant as `0.5f0` or `gpu32"0.1"`, or convert on the host.
+
+Conversion to a fixed-width integer has two forms.
+
+| Call | Non-integer, NaN, or out of range | Where |
+|:--|:--|:--|
+| `Int32(x)`, `trunc(Int32, x)`, `floor`, `ceil`, `round` | Rounds as named, saturates, NaN gives zero | Host and device |
+| `convert(Int32, x)` | `InexactError`, as for `Double32` | Host only |
+
+`convert` is what storing into an integer array calls, so on the host a
+value that is not an integer is not stored silently truncated. A device
+kernel uses the first form, which does not throw.
+
 ## Literals and angles
 
 Use `0.5f0` for a single-word constant. Use `gpu32"0.1"` when the decimal
@@ -99,13 +133,9 @@ julia> HILO(sinpi(2f0 * turns))
 ## Precision floors
 
 The nominal precision is 48 bits. Forward-error bounds use a working
-unit of `2^-46`. The precision floor is the smallest positive power of
-two at which the pair retains full precision in the given underflow mode.
-
-| Underflow mode | Full-precision floor | Query |
-|:--|:--|:--|
-| Gradual underflow | `2^-102` | `DoubleFloats.floatmin_full(GPUDouble32, :gradual)` |
-| Flush subnormals to zero | `2^-78` | `DoubleFloats.floatmin_full(GPUDouble32, :flush)` |
+unit of `2^-46`. `GPUDouble32` has the full-precision floors of
+`Double32` in each underflow mode.
+[Precision near underflow](characteristics.md#Precision-near-underflow)
 
 Load `KernelAbstractions` and call `DoubleFloats.devicecheck(backend)` to
 test for flushing of subnormal operands or results. Use the flush floor
@@ -125,7 +155,7 @@ true
 ## Support
 
 For operations with several routes, the table shows the weakest
-guarantee tier and the largest bound in the shared metric.
+guarantee [tier](glossary.md#glossary-tier) and the largest bound in the shared metric.
 Use `DoubleFloats.guarantee(f, GPUDouble32)` to see measured ranges and
 preconditions.
 

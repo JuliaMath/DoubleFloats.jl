@@ -1,9 +1,9 @@
 # julia --project=ENV test/tools/tripwire.jl
 #
 # Where does a Double32 or a Double16 meet a wider machine float in + - * /?
-# Since promotion never narrows, such a meeting widens the computation to
-# Double64 and back: slower, and different in the last bit. In code generic
-# over the word type it is nearly always a Float64 literal.
+# Such a meeting converts the float to the pair on every call. In code
+# generic over the word type it is nearly always a Float64 literal, which
+# is better written in the word type.
 #
 # Methods for those operand types are defined here, each recording the
 # line of the package that called it, and every corpus subject for the two
@@ -27,8 +27,8 @@ function note()
 end
 for op in (:+, :-, :*, :/)
     for (P, W) in ((Float32, Float64), (Float16, Float64), (Float16, Float32))
-        @eval Base.$op(x::DoubleFloat{$P}, y::$W) = (note(); $op(DoubleFloat{promote_type($P, $W)}(x), DoubleFloat{promote_type($P, $W)}(y)))
-        @eval Base.$op(x::$W, y::DoubleFloat{$P}) = (note(); $op(DoubleFloat{promote_type($P, $W)}(x), DoubleFloat{promote_type($P, $W)}(y)))
+        @eval Base.$op(x::DoubleFloat{$P}, y::$W) = (note(); $op(x, DoubleFloat{$P}(y)))
+        @eval Base.$op(x::$W, y::DoubleFloat{$P}) = (note(); $op(DoubleFloat{$P}(x), y))
     end
 end
 for s in subjects()

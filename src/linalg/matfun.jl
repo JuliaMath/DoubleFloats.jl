@@ -50,20 +50,25 @@ function _ps_polyval(c::NTuple{N,Double64}, X::AbstractMatrix{E}, mul::F = *) wh
         P[i] = mul(P[i - 1], X)
     end
     J = K ÷ q
-    blockpoly(j) = begin
-        M = Matrix{E}(RT(c[j * q + 1]) * I, n, n)
+    # Block j of the polynomial, written into M.
+    blockpoly!(M, j) = begin
+        fill!(M, zero(E))
+        for i in 1:n
+            M[i, i] = RT(c[j * q + 1])
+        end
         for r in 1:(q - 1)
             j*q + r <= K || break
-            M += RT(c[j * q + r + 1]) * P[r]
+            M .+= RT(c[j * q + r + 1]) .* P[r]
         end
         M
     end
-    S = blockpoly(J)
-    for j in (J - 1):-1:1
-        S = mul(S, P[q]) + blockpoly(j)
+    S = blockpoly!(Matrix{E}(undef, n, n), J)
+    M = Matrix{E}(undef, n, n)
+    # The last step, j = 0, covers degrees 1:q-1 plus the constant term.
+    for j in (J - 1):-1:0
+        S = mul(S, P[q])
+        S .+= blockpoly!(M, j)
     end
-    # final block j = 0 covers degrees 1:q-1 plus the constant term
-    S = mul(S, P[q]) + blockpoly(0)
     return S
 end
 
@@ -343,7 +348,7 @@ _demote16mat(R::Matrix{Double64}) = Double16.(R)
 _demote16mat(R::Matrix{Complex{Double64}}) = Complex{Double16}.(R)
 
 function Base.sqrt(m::Matrix{_DFR{T}}) where {T<:IEEEFloat}
-    issquare(m) || throw(ErrorException("matrix must be square"))
+    LinearAlgebra.checksquare(m)
     T === Float16 && return _demote16mat(sqrt(Matrix{Double64}(m)))
     D = _mat_diagonal(sqrt, m, true)
     D === nothing || return D
@@ -368,7 +373,7 @@ function Base.sqrt(m::Matrix{_DFR{T}}) where {T<:IEEEFloat}
 end
 
 function Base.sqrt(m::Matrix{_DFC{T}}) where {T<:IEEEFloat}
-    issquare(m) || throw(ErrorException("matrix must be square"))
+    LinearAlgebra.checksquare(m)
     T === Float16 && return _demote16mat(sqrt(Matrix{Complex{Double64}}(m)))
     istriu(m) && return _sqrt_uppertri(m)
     istril(m) && return Matrix(transpose(_sqrt_uppertri(Matrix(transpose(m)))))
@@ -419,7 +424,7 @@ function _log_uppertri_checked(Tm::Matrix{E}) where {E<:Number}
 end
 
 function Base.log(m::Matrix{_DFR{T}}) where {T<:IEEEFloat}
-    issquare(m) || throw(ErrorException("matrix must be square"))
+    LinearAlgebra.checksquare(m)
     T === Float16 && return _demote16mat(log(Matrix{Double64}(m)))
     D = _mat_diagonal(log, m, true)
     D === nothing || return D
@@ -441,7 +446,7 @@ function Base.log(m::Matrix{_DFR{T}}) where {T<:IEEEFloat}
 end
 
 function Base.log(m::Matrix{_DFC{T}}) where {T<:IEEEFloat}
-    issquare(m) || throw(ErrorException("matrix must be square"))
+    LinearAlgebra.checksquare(m)
     T === Float16 && return _demote16mat(log(Matrix{Complex{Double64}}(m)))
     istriu(m) && return _log_uppertri_checked(m)
     istril(m) && return Matrix(transpose(_log_uppertri_checked(Matrix(transpose(m)))))
@@ -522,7 +527,19 @@ Base.csch(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(sinh(m))
 Base.sech(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(cosh(m))
 Base.coth(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = inv(tanh(m))
 
-Base.expm1(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = exp(m) - I
+# 1/(k+1)! for k in 0:25, the coefficients of (exp(x) - 1)/x. At a norm
+# of 1/2 the first omitted term is below 2^-114.
+const _matexpm1_coeffs = ntuple(k -> _invfact(k), 26)
+
+# exp(m) - I cancels every bit of a small m, so below a norm of 1/2 the
+# series for (exp(m) - I)/m is evaluated and multiplied by m.
+function Base.expm1(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat}
+    LinearAlgebra.checksquare(m)
+    if !isempty(m) && opnorm(m, 1) < 0.5
+        return m * _ps_polyval(_matexpm1_coeffs, m)
+    end
+    return exp(m) - I
+end
 Base.log1p(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = log(m + I)
 Base.log2(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = log(m) .* invlogtwo(DoubleFloat{T})
 Base.log10(m::Matrix{<:_DFRC{T}}) where {T<:IEEEFloat} = log(m) .* invlogten(DoubleFloat{T})

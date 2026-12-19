@@ -3,8 +3,10 @@ Base.print(io::IO, x::DoubleFloat) = _print_decimal(io, _shortest(x))
 function _print_complex(io::IO, x::Complex{<:DoubleFloat}, display_part)
     re, im = reim(x)
     display_part(io, re)
-    print(io, signbit(im) ? " - " : " + ")
-    display_part(io, abs(im))
+    negative = signbit(im) && !isnan(im)
+    print(io, negative ? " - " : " + ")
+    display_part(io, negative ? -im : im)
+    isfinite(im) || print(io, '*')      # Inf*im and NaN*im, as Base writes them
     return print(io, "im")
 end
 

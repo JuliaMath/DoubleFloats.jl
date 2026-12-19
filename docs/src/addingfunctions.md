@@ -9,7 +9,7 @@ depends on, including input corrections near [roots](glossary.md#glossary-sensit
 
 ### Choose the computation strategy
 
-1. **Native [double-double arithmetic](glossary.md#glossary-doublefloat).** Use [range reduction](glossary.md#glossary-range-reduction) and a
+1. **Native [pair arithmetic](glossary.md#glossary-doublefloat).** Use [range reduction](glossary.md#glossary-range-reduction) and a
    [polynomial](glossary.md#glossary-series), series, or [recurrence](glossary.md#glossary-recurrence) with coefficients precise enough
    for the [error budget](glossary.md#glossary-error-budget). Keep small offsets in their own variables when
    they govern relative accuracy.
@@ -19,20 +19,20 @@ depends on, including input corrections near [roots](glossary.md#glossary-sensit
 3. **Use a guarded wider scalar function.** The Double32 elementary
    paths use Float64 in bounded regions when converting both words
    preserves the exact input. Check that the result can be split back
-   into a useful head and low word. Keep a path that retains the
+   into a useful high word and low word. Keep a path that retains the
    original representation for sensitive inputs and format limits.
 4. **Convert through [`Float128`](glossary.md#glossary-float128).** The gamma and error functions use
    this strategy. Its [113-bit significand](glossary.md#glossary-significand) can round away a small
-   correction when converting a pair with widely separated components.
+   correction when converting a pair with widely separated words.
    Test the errors from input conversion, function evaluation, and
    conversion back to the result type.
 
 ### Wire the method
 
-- Implementation files live under `src/elementary/` (or
-  `src/special/`), included from `src/DoubleFloats.jl`.
-- Qualify `Base` methods or import the function in the module that
-  defines the method. Define SpecialFunctions methods in
+- Implementation files live under `src/elementary/`, included from
+  `src/DoubleFloats.jl`.
+- Qualify `Base` methods where they are defined (`Base.name(...)`).
+  There is no `import` list. Define SpecialFunctions methods in
   `ext/DoubleFloatsSpecialFunctionsExt/`. For a qualified package API,
   add the name to the version-gated `Expr(:public, ...)` in
   `src/DoubleFloats.jl` so Julia 1.10 can parse the file. Use `export`
@@ -68,7 +68,7 @@ Keep small corrections explicit near roots and branch boundaries.
 ### Bound series and choose coefficients
 
 - Generate coefficients at higher precision and store them as
-  [`hi`/`lo` pairs](glossary.md#glossary-components) when they need double-word precision. See
+  [`hi`/`lo` pairs](glossary.md#glossary-components) when they need pair precision. See
   `_expm1_coeffs` in `explog.jl` for generated pairs. The [tapered](glossary.md#glossary-minimax)
   exponential kernels use scalar coefficients in higher-order terms
   where their contribution to the total error is small.
@@ -86,7 +86,7 @@ Keep small corrections explicit near roots and branch boundaries.
 
 ### Handle termination and special values
 
-- Handle NaN, infinities, signed zeros, and exact endpoints before the
+- Handle [NaN](glossary.md#glossary-nan), [infinities](glossary.md#glossary-infinity), [signed zeros](glossary.md#glossary-signed-zero), and exact endpoints before the
   general path. For host real operations, match Base's domain errors.
   Check the device contract when writing a device kernel.
   [Device support](device.md#Support)
@@ -102,7 +102,7 @@ Keep small corrections explicit near roots and branch boundaries.
 
 ### Test against a higher-precision reference
 
-Compare with a `BigFloat` reference at 256 bits or more and choose a
+Compare with a `BigFloat` [reference](glossary.md#glossary-reported-error) at 256 bits or more and choose a
 bound for the operation and input range. This example measures relative
 error for a nonzero reference in Double64 working units (`2^-104`).
 Use absolute error for a zero reference.
@@ -163,10 +163,10 @@ routes(::typeof(inv), ::Type{Double64}, ::_BatchCall{Double64,Nothing}) =
     _BatchKernel(_batch_inv_range, _batch_inv)
 ```
 
-Check both components of each input. The bounded-input helpers check
-the high component against a chosen interval and bound the low
-component by half the spacing in the corresponding exponent band.
-Leave room for the low component at branch boundaries, and verify
+Check both words of each input. The bounded-input helpers check
+the high word against a chosen interval and bound the low
+word by half the spacing in the corresponding exponent band.
+Leave room for the low word at branch boundaries, and verify
 that intermediates stay in range and divisors stay away from zero.
 Reuse the scalar coefficients and [error-free transforms](glossary.md#glossary-error-free) where possible.
 Keep the per-element evaluator [type-stable](glossary.md#glossary-dispatch) and free of allocations,
@@ -192,7 +192,7 @@ without error. Ordinary block fallback is the starting point.
 ### Check results and measure the whole call
 
 This example exercises both an eligible block and scalar fallback in
-the same call. It compares stored components so small discrepancies and
+the same call. It compares stored words so small discrepancies and
 signed zeros remain visible.
 
 ```@example adding_vector
@@ -209,7 +209,7 @@ println("Checked reciprocal batch, including scalar fallback")
 ```
 
 - Extend `test/unit/simd_elementary.jl`. Test eligible inputs, mixed blocks,
-  boundary points with both signs of the low component, and lengths
+  boundary points with both signs of the low word, and lengths
   around the 64-element minimum for the native route. Check the
   operation's special values, branches, output conversions, and
   exception order. Use the scalar result as the behavioral reference
@@ -217,7 +217,7 @@ println("Checked reciprocal batch, including scalar fallback")
 - Measure warmed calls with reused destinations. The benchmark driver
   in `benchmark/studies/bench_simd_elementary.jl` can compare against preallocated
   broadcast and check allocation and mixed-input costs. Use
-  `SIMD_LLVM` to dump the native loop's LLVM and check for vector
+  `SIMD_LLVM` to dump the native loop's [LLVM](glossary.md#glossary-compiler-target) and check for vector
   arithmetic. A SIMD annotation alone cannot establish that the
   compiler vectorized the loop.
 - Evaluate [threading](glossary.md#glossary-threading) separately. `_batch_thread_min` uses concrete

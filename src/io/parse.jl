@@ -82,6 +82,15 @@ macro gpu32_str(val::AbstractString)
     return GPUDouble32(parse(Double32, val))
 end
 
+# A complex value prints a non-finite imaginary part as Inf*im or NaN*im,
+# as Base does. Base's parser does not read that form, so the star is
+# removed before it sees the text.
+_complex_text(s::AbstractString) = replace(s, "*im" => "im")
+Base.parse(::Type{Complex{DoubleFloat{F}}}, s::AbstractString) where {F<:IEEEFloat} =
+    invoke(parse, Tuple{Type{<:Complex},AbstractString}, Complex{DoubleFloat{F}}, _complex_text(s))
+Base.tryparse(::Type{Complex{DoubleFloat{F}}}, s::AbstractString) where {F<:IEEEFloat} =
+    invoke(tryparse, Tuple{Type{Complex{S}},AbstractString} where {S<:Real}, Complex{DoubleFloat{F}}, _complex_text(s))
+
 Base.parse(::Type{GPUDouble32}, s::AbstractString; base::Integer = 10) = GPUDouble32(parse(Double32, s; base))
 function Base.tryparse(::Type{GPUDouble32}, s::AbstractString; base::Integer = 10)
     x = tryparse(Double32, s; base)

@@ -48,12 +48,3 @@ x_minus_twopi(x::DoubleFloat{Float64}) = x_minus_twopi(HI(x), LO(x))
 x_minus_threehalfpi(hi::Float64, lo::Float64) = _trig_subtract(hi, lo, _trig_threehalfpi, two_diff, two_sum)
 x_minus_twopi(hi::Float64, lo::Float64) = _trig_subtract(hi, lo, _trig_twopi, two_diff, two_sum)
 
-function x_minus_qrtrpi(hi::T, lo::T) where {T<:Float64}
-    zhi, t1 = two_diff(0.78539816339744830, hi)
-    t2, t3 = two_diff(3.0616169978683830e-17, lo)
-    t7, t4 = two_sum(t1, t2)
-    t5 = t3 + t4
-    u1, u2 = two_sum(t7, t5 - 7.4869245242958490e-34)
-    s1, e1 = two_sum(zhi, u1)
-    return unsafe_double(Float64, -s1, -(e1 + u2))
-end

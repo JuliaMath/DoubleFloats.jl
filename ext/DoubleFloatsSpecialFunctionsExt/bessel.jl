@@ -65,16 +65,12 @@ true
 """
 SpecialFunctions.bessely(n::Integer, x::Double64) = Double64(bessely(n, Float128(x)))
 
-SpecialFunctions.besselj0(x::Double32) = Double32Float128(besselj0, x)
-SpecialFunctions.besselj1(x::Double32) = Double32Float128(besselj1, x)
-SpecialFunctions.bessely0(x::Double32) = Double32Float128(bessely0, x)
-SpecialFunctions.bessely1(x::Double32) = Double32Float128(bessely1, x)
-SpecialFunctions.besselj(n::Integer, x::Double32) = Double32(besselj(n, Float128(x)))
-SpecialFunctions.bessely(n::Integer, x::Double32) = Double32(bessely(n, Float128(x)))
-
-SpecialFunctions.besselj0(x::Double16) = Double16Float128(besselj0, x)
-SpecialFunctions.besselj1(x::Double16) = Double16Float128(besselj1, x)
-SpecialFunctions.bessely0(x::Double16) = Double16Float128(bessely0, x)
-SpecialFunctions.bessely1(x::Double16) = Double16Float128(bessely1, x)
-SpecialFunctions.besselj(n::Integer, x::Double16) = Double16(besselj(n, Float128(x)))
-SpecialFunctions.bessely(n::Integer, x::Double16) = Double16(bessely(n, Float128(x)))
+# The narrower pairs take the same route through Float128.
+for (D, widened) in ((Double32, Double32Float128), (Double16, Double16Float128))
+    for f in (:besselj0, :besselj1, :bessely0, :bessely1)
+        @eval SpecialFunctions.$f(x::$D) = $widened($f, x)
+    end
+    for f in (:besselj, :bessely)
+        @eval SpecialFunctions.$f(n::Integer, x::$D) = $D($f(n, Float128(x)))
+    end
+end

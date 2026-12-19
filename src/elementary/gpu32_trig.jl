@@ -99,6 +99,13 @@ end
     return h, e, t
 end
 
+# Kept by decision (reassessment ruling D8), not by measurement. On the
+# host this path took 103 ns against 51 ns for the Payne-Hanek path it
+# guards (2026-12-09), so on the host it is the slower of the two. Its
+# cost on a device was not measured: a device kernel pays differently for
+# the fifteen-word integer sum of the other path. Until that is measured
+# the reduction, its certificate generator in gen/constants32.jl, and the
+# tables it generates stay as they are.
 @inline function _gpu32_cody_waite(h, l)
     k = round(h * _GPU32_INV_PI2_HEAD)
     p = (h, 0f0, 0f0)
@@ -113,16 +120,6 @@ end
 @inline function _gpu32_reduce(h, l)
     abs(h) < 0.75f0 && return Int32(0), (h, l), Int32(0)
     return _gpu32_cw_admits(h, l) ? _gpu32_cody_waite(h, l) : _gpu32_payne_hanek(h, l)
-end
-
-const _GPU32_SIN_SERIES, _GPU32_COS_SERIES = setprecision(BigFloat, 256) do
-    function coefficient(n, sign)
-        b = sign / BigFloat(factorial(big(n)))
-        h = Float32(b)
-        return h, Float32(b - h)
-    end
-    ntuple(j -> coefficient(2j - 1, (-1)^(j - 1)), 9),
-        ntuple(j -> coefficient(2j - 2, (-1)^(j - 1)), 10)
 end
 
 @inline function _gpu32_scale_trig(p, e)
@@ -149,7 +146,7 @@ end
     e < -25 && return _gpu32_scale_trig(r, e), (1f0, 0f0)
     t = _exp2_scale(r, e)
     z = square_core(t)
-    return mul_pair_core(t, _gpu32_series(z, _GPU32_SIN_SERIES)), _gpu32_series(z, _GPU32_COS_SERIES)
+    return mul_pair_core(t, _gpu32_series(z, _GPU32_SIN_COEFFS)), _gpu32_series(z, _GPU32_COS_COEFFS)
 end
 
 @inline function _gpu32_sincos_words(h, l)
@@ -187,22 +184,58 @@ end
     return pack(GPUDouble32, s), pack(GPUDouble32, c)
 end
 
-@inline _gpu32_sin(x) = first(_gpu32_sincos(x))
-@inline _gpu32_cos(x) = last(_gpu32_sincos(x))
-@inline _gpu32_tan(x) = pack(GPUDouble32, _gpu32_tan_words(words(x)...))
+# The sine series has one coefficient fewer than the cosine series. A zero
+# in the last place leaves its Horner sum unchanged.
+const _GPU32_SIN_PADDED = (_GPU32_SIN_COEFFS..., (0f0, 0f0))
 
-for (f, kernel) in ((sin, _gpu32_sin), (cos, _gpu32_cos), (sincos, _gpu32_sincos), (tan, _gpu32_tan))
-    @eval routes(::typeof($f), ::Type{GPUDouble32}) = (
-        Route("Float32 circular kernel", Returns(true), $kernel, (-Inf, Inf), (-2048.0, 2048.0),
-            sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-            "Normalized operands and round to nearest", "planning/checkpoint.md"),
-    )
+# The sine of an argument in quadrant q: the sine series of the reduced
+# argument in an even quadrant, the cosine series in an odd one, negated in
+# the upper two. One series is evaluated, its coefficients selected by the
+# parity, where `sincos` evaluates both. The cosine is the sine one
+# quadrant on.
+@inline function _gpu32_reduced_sin(q, r, e)
+    odd = isodd(q)
+    v = if e < -25
+        s = _gpu32_scale_trig(r, e)
+        ifelse(odd, 1f0, s[1]), ifelse(odd, 0f0, s[2])
+    else
+        t = _exp2_scale(r, e)
+        z = square_core(t)
+        coefficients = map(_GPU32_SIN_PADDED, _GPU32_COS_COEFFS) do a, b
+            ifelse(odd, b[1], a[1]), ifelse(odd, b[2], a[2])
+        end
+        p = _gpu32_series(z, coefficients)
+        m = mul_pair_core(t, p)
+        ifelse(odd, p[1], m[1]), ifelse(odd, p[2], m[2])
+    end
+    negative = (q & Int32(2)) != 0
+    return ifelse(negative, -v[1], v[1]), ifelse(negative, -v[2], v[2])
 end
 
-@inline Base.sin(x::GPUDouble32) = evaluate(routes(sin, GPUDouble32), x)
-@inline Base.cos(x::GPUDouble32) = evaluate(routes(cos, GPUDouble32), x)
-@inline Base.sincos(x::GPUDouble32) = evaluate(routes(sincos, GPUDouble32), x)
-@inline Base.tan(x::GPUDouble32) = evaluate(routes(tan, GPUDouble32), x)
+@inline function _gpu32_sin(x)
+    h, l = words(x)
+    !isfinite(h) && return pack(GPUDouble32, (NaN32, 0f0))
+    abs(h) <= Float32(0x1p-24) && return pack(GPUDouble32, (h, l))
+    q, r, e = _gpu32_reduce(h, l)
+    return pack(GPUDouble32, _gpu32_reduced_sin(q, r, e))
+end
+
+@inline function _gpu32_cos(x)
+    h, l = words(x)
+    !isfinite(h) && return pack(GPUDouble32, (NaN32, 0f0))
+    abs(h) <= Float32(0x1p-24) && return pack(GPUDouble32, (1f0, 0f0))
+    q, r, e = _gpu32_reduce(h, l)
+    return pack(GPUDouble32, _gpu32_reduced_sin((q + Int32(1)) & Int32(3), r, e))
+end
+@inline _gpu32_tan(x) = pack(GPUDouble32, _gpu32_tan_words(words(x)...))
+
+for (name, kernel) in ((:sin, _gpu32_sin), (:cos, _gpu32_cos), (:sincos, _gpu32_sincos), (:tan, _gpu32_tan))
+    @eval begin
+        routes(::typeof($name), ::Type{GPUDouble32}) =
+            _gpu32_route("Float32 circular kernel", $kernel, (-2048.0, 2048.0))
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($name, GPUDouble32), x)
+    end
+end
 
 @inline function _gpu32_mod_two(x)
     abs(x) < 2f0 && return x
@@ -287,16 +320,11 @@ end
 @inline _gpu32_sinpi(x) = first(_gpu32_sincospi(x))
 @inline _gpu32_cospi(x) = last(_gpu32_sincospi(x))
 
-for (f, kernel) in ((sinpi, _gpu32_sinpi), (cospi, _gpu32_cospi),
-                    (sincospi, _gpu32_sincospi), (tanpi, _gpu32_tanpi))
-    @eval routes(::typeof($f), ::Type{GPUDouble32}) = (
-        Route("Float32 half-integer reduction", Returns(true), $kernel, (-Inf, Inf), (-64.0, 64.0),
-            sampled, forward, _ELEMENTARY_FORWARD_LIMIT, false,
-            "Normalized operands and round to nearest", "planning/checkpoint.md"),
-    )
+for (name, kernel) in ((:sinpi, _gpu32_sinpi), (:cospi, _gpu32_cospi),
+                       (:sincospi, _gpu32_sincospi), (:tanpi, _gpu32_tanpi))
+    @eval begin
+        routes(::typeof($name), ::Type{GPUDouble32}) =
+            _gpu32_route("Float32 half-integer reduction", $kernel, (-64.0, 64.0))
+        @inline Base.$name(x::GPUDouble32) = evaluate(routes($name, GPUDouble32), x)
+    end
 end
-
-@inline Base.sinpi(x::GPUDouble32) = evaluate(routes(sinpi, GPUDouble32), x)
-@inline Base.cospi(x::GPUDouble32) = evaluate(routes(cospi, GPUDouble32), x)
-@inline Base.sincospi(x::GPUDouble32) = evaluate(routes(sincospi, GPUDouble32), x)
-@inline Base.tanpi(x::GPUDouble32) = evaluate(routes(tanpi, GPUDouble32), x)

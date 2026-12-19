@@ -29,9 +29,7 @@ midway between two values of `F`; the low word then decides.
     # Where `r` is a normal number, `hi` is a midpoint of `F` exactly when
     # the bits of its significand that `F` drops are a one followed by
     # zeros. That is one integer test, and it fails for nearly every input.
-    dropped = reinterpret(Unsigned, hi) & _dropped_bits(F, W)
-    ordinary = (dropped != _half_dropped(F, W)) & (abs(r) >= floatmin(F)) & isfinite(r)
-    (ordinary | iszero(hi)) && return r
+    (_rounds_alone(F, hi, r) | iszero(hi)) && return r
     return _round_to_edge(F, hi, lo, r)
 end
 # Whether rounding `hi` alone is certainly right: `F(hi)` is normal and `hi`
@@ -195,8 +193,13 @@ end
 
 # 4p + 64 bits: twice the precision of the pair, and a margin against a
 # value that lies close to the midpoint of two pairs.
-DoubleFloat{F}(x::AbstractIrrational) where {F<:IEEEFloat} =
+DoubleFloat{F}(x::Irrational) where {F<:IEEEFloat} =
     DoubleFloat{F}(BigFloat(x; precision = 4 * precision(F) + 64))
+
+# Another AbstractIrrational need only convert to BigFloat at the precision
+# in effect, so the precision is set around the conversion, as Base does.
+DoubleFloat{F}(x::AbstractIrrational) where {F<:IEEEFloat} =
+    DoubleFloat{F}(setprecision(() -> BigFloat(x)::BigFloat, BigFloat, 4 * precision(F) + 64))
 
 # Any other real number, through its own conversion and subtraction.
 function DoubleFloat{F}(x::Real) where {F<:IEEEFloat}
@@ -245,8 +248,7 @@ end
 # does not round to the same Float32 word on its own, or a sum that overflows.
 @inline function _narrow_pair_fast(h::Float64, l::Float64)
     r = Float32(h)
-    dropped = reinterpret(UInt64, h) & 0x000000001fffffff
-    ok = (dropped != 0x0000000010000000) & (abs(r) >= floatmin(Float32)) & isfinite(r)
+    ok = _rounds_alone(Float32, h, r)
     a = (h - Float64(r)) + l
     lo = Float32(a)
     ok &= _rounds_alone(Float32, a, lo) | iszero(a)

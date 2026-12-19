@@ -57,7 +57,7 @@ function Base.sincospi(x::DoubleFloat)
 end
 
 function Base.cispi(x::DoubleFloat)
-    isnan(x) && return x
+    isnan(x) && return complex(x, x)
     _trig_domain(x, "cis(x) is defined only for finite x")
     s, c = _trigpi_pair(x)
     return complex(c, s)

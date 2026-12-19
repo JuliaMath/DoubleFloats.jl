@@ -87,7 +87,7 @@ from 276.563 to 1.096 units. Many of the large errors were already
 present in the baseline. The implementation also admits a rounded-zero
 denominator for finite inputs. In the wider path it computes the
 denominator as `cos(real(z))^2 + sinh(imag(z))^2` to avoid cancellation.
-Complex `tanh` uses the same wider calculation after rotating its input. [Complex kernels](../src/elementary/complex.jl)
+Complex `tanh` uses the same wider calculation after rotating its input. [Complex kernels](../../src/elementary/complex.jl)
 
 Keep the current corpus while correcting these routes. Use
 `test/golden/diff.jl` to review the final differing inputs. Test
@@ -102,9 +102,9 @@ still reports the original prototype timings.
 ## 1. Widening to Float64 and BigFloat
 
 **Float64 widening for Double32.** In
-[`convert.jl`](../src/contract/convert.jl), the vector loop inherits a
+[`convert.jl`](../../src/contract/convert.jl), the vector loop inherits a
 Float32 subnormal check on each word. In
-[`constructors.jl`](../src/core/constructors.jl), decode a subnormal
+[`constructors.jl`](../../src/core/constructors.jl), decode a subnormal
 word as its mantissa bits times the constant `0x1p-149`, with the sign
 inserted in the Float64 result. Select that value for exponent-zero
 words and the hardware conversion for the others. This avoids a
@@ -145,7 +145,7 @@ This preserves the result precision as well as the value.
 
 ## 2. Round-trip decimal formatting
 
-[`digits.jl`](../src/io/digits.jl) formats and reparses several
+[`digits.jl`](../../src/io/digits.jl) formats and reparses several
 candidate strings for ordinary nonzero low words. From the word
 exponents and low-word spacing, select one decimal length slightly
 above the estimated round-trip requirement. Format once, parse once,
@@ -166,7 +166,7 @@ rounding. It scales the interval with integer powers of ten, then
 removes trailing decimal places while the interval still contains a
 candidate. The existing renderer handles fixed and scientific
 notation. Values outside the fixed-width integer range use the
-general formatter. [Integer formatter](../src/io/ryu.jl)
+general formatter. [Integer formatter](../../src/io/ryu.jl)
 
 ## 3. Comparisons, sorting, and abs
 
@@ -185,7 +185,7 @@ specialization to the supported contiguous vector and default order,
 and leave custom orders, partial sorts, and arbitrary arrays on Base's
 paths.
 
-**Mixed less-than.** In [`compare.jl`](../src/contract/compare.jl),
+**Mixed less-than.** In [`compare.jl`](../../src/contract/compare.jl),
 keep the exact residual comparison `lo < y - hi` in the wider word
 type. Select the ordinary result or the direct high-word comparison for
 nonfinite heads with `ifelse` to let the loop vectorize. The
@@ -209,7 +209,7 @@ benchmark inputs. Measure sorting separately before changing its
 comparator. A packed UInt64 key for Double32 and a separate admission
 scan both cost more than the current comparison pass.
 
-**Abs.** In [`reflection.jl`](../src/core/reflection.jl), compute a
+**Abs.** In [`reflection.jl`](../../src/core/reflection.jl), compute a
 sign mask from the high word. Clear or toggle signs through an XOR,
 with the mask removed for a NaN high word and for a zero or NaN low
 word. Integer masks distinguish stored subnormals from zero in flush
@@ -247,7 +247,7 @@ widening and ordered normalization recovered the sampled mixed
 addition without restoring 1.12.0's narrower result type.
 
 **Double16 and Double32 FMA.** In
-[`fma.jl`](../src/arith/fma.jl), the common positive path can run the
+[`fma.jl`](../../src/arith/fma.jl), the common positive path can run the
 existing `_fma_pair` schedule with unchecked error-free transforms if
 the head product is normal, the product and addend leave exponent
 headroom, and their signs rule out leading cancellation. Form the
@@ -278,7 +278,7 @@ the current scaled hypotenuse.
 ## 5. Guarded CPU broadcasts and reciprocal
 
 The direct benchmark is an in-place broadcast into a dense vector.
-Current scalar methods in [`totals.jl`](../src/arith/totals.jl)
+Current scalar methods in [`totals.jl`](../../src/arith/totals.jl)
 check range, specials, or signed zero per element. For a supported,
 alias-safe broadcast form, check an entire block with simple SIMD
 predicates, then write the block with the existing checked-range
@@ -290,7 +290,7 @@ exceptional element local and support tail slices. Reuse the route
 checks and block driver already used by `simdmap!`. The Double32
 square-root route already has both pieces. Reusing that route for a
 plain broadcast would extend the existing path to the benchmark's
-entry point. [Batch driver](../src/batch/simdmap.jl) · [Double32 batch routes](../src/batch/double32.jl)
+entry point. [Batch driver](../../src/batch/simdmap.jl) · [Double32 batch routes](../../src/batch/double32.jl)
 
 - **Floor, Double32 and Double64.** For a finite head with magnitude
   below 128, compute `floor(hi)` once. Subtract one only when the
@@ -349,7 +349,7 @@ subnormal path. Check exact halfway cases and round-trip normalization
 of the stored half words.
 
 **Double32 sine, cosine, and log10.** Adapt the existing
-[`_double32_exact`](../src/elementary/double32.jl) then split pattern.
+[`_double32_exact`](../../src/elementary/double32.jl) then split pattern.
 Prove that widening keeps the entire input by recovering the low word
 after the Float64 addition. Use widening that preserves subnormal words
 when denormals-are-zero mode is active, or exclude those words from
@@ -369,7 +369,7 @@ consumers and apply the tangent guard described in the golden corpus review.
 
 **Double16 and Double32 matrix multiplication.** Widen each input
 pair exactly to Double64. Reuse the packed two-plane multiplication
-in [`matmul.jl`](../src/linalg/matmul.jl) and round each result
+in [`matmul.jl`](../../src/linalg/matmul.jl) and round each result
 once to the requested narrow pair type. A guard must establish
 finite normalized operands, exponent headroom for products and
 partial sums, and supported destination and scaling semantics.

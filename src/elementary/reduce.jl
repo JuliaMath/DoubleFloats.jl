@@ -1,92 +1,84 @@
 ## Edited by Michael Kline, MIT License
 ## This work was supported in part by the U.S. Department of Energy, Office of Science, Office of Workforce Development for Teachers and Scientists (WDTS) under the Science Undergraduate Laboratory Internships Program (SULI) program at Oak Ridge National Laboratory, administered by the Oak Ridge Institute for Science and Education.
 
-function Base.mod2pi(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    s = x < 0
-    c = s ? -1 : 1
-    y = c * x
-    y < pi2o1(DoubleFloat{T}) && return s ? pi2o1(DoubleFloat{T}) - y : y
-    y < pi4o1(DoubleFloat{T}) && return mod2pi(x - c*pi2o1(DoubleFloat{T}))
-    himdlo = mul323(inv_pi_2o1_t64, HILO(y))
-    hi, md, lo = three_sum([modf(x)[1] for x in himdlo]...)
+# Reduction by a multiple of pi.
+#
+# The fraction of |x|/period is formed with a three-word reciprocal, the
+# integer part is discarded, and the fraction is scaled by a three-word
+# period. For a negative argument the fraction is complemented (1 - f)
+# before scaling. Subtracting the scaled value from the period afterwards
+# rounds the period first and loses the digits that a small result needs.
+
+# Three words of 1/period carry about 159 bits, and each bit of the
+# argument above the unit place spends one. Beyond this bound the reduction
+# is done in BigFloat (measured 2026-12-09: under one unit below it).
+const _REDUCE_LIMIT = 0x1p40
+
+# The fraction of y/period in [0, 1), for 0 <= y below the limit.
+@inline function _period_fraction(y::Tuple, inv_period)
+    hi, md, lo = three_sum(map(w -> modf(w)[1], mul323(inv_period, y))...)
     if hi >= 1.0
-        hi = hi - 1.0
-        hi, md, lo = three_sum(hi, md, lo)
+        hi, md, lo = three_sum(hi - 1.0, md, lo)
     end
-    himdlo = mul333(pi_2o1_t64, (hi, md, lo))
-    if signbit(himdlo[1])
-        himdlo = add333(pi_2o1_t64, himdlo)
-    end
-    if s
-        himdlo = sub333(pi_2o1_t64, himdlo)
-    end
-    return unsafe_double(T, himdlo[1], himdlo[2])
+    return hi, md, lo
 end
 
-function mod1pi(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    s = signbit(x)
-    c = s ? -1 : 1
-    y = c * x
-    x < pi1o1(DoubleFloat{T}) && return s ? pi1o1(DoubleFloat{T}) - y : y
-    x < pi2o1(DoubleFloat{T}) && return mod1pi(x - c*pi1o1(DoubleFloat{T}))
-    himdlo = mul323(inv_pi_1o1_t64, HILO(y))
-    hi, md, lo = three_sum([modf(x)[1] for x in himdlo]...)
-    if hi >= 1.0
-        hi = hi - 1.0
-        hi, md, lo = three_sum(hi, md, lo)
-    end
-    himdlo = mul333(pi_1o1_t64, (hi, md, lo))
-    if signbit(himdlo[1])
-        himdlo = add333(pi_1o1_t64, himdlo)
-    end
-    if s
-        himdlo = sub333(pi_1o1_t64, himdlo)
-    end
-    return unsafe_double(T, himdlo[1], himdlo[2])
+# 1 - f for a fraction f in (0, 1), exactly to three words.
+@inline function _fraction_complement((hi, md, lo))
+    a, b = two_diff(1.0, hi)
+    c, d = two_diff(b, md)
+    return three_sum(a, c, d - lo)
 end
 
-function modhalfpi(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    s = signbit(x)
-    c = s ? -1 : 1
-    y = c * x
-    x < pi1o2(DoubleFloat{T}) && return s ? pi1o2(DoubleFloat{T}) - y : y
-    x < pi1o1(DoubleFloat{T}) && return modhalfpi(x - c*pi1o2(DoubleFloat{T}))
-    himdlo = mul323(inv_pi_1o2_t64, HILO(y))
-    hi, md, lo = three_sum([modf(x)[1] for x in himdlo]...)
-    if hi >= 1.0
-        hi = hi - 1.0
-        hi, md, lo = three_sum(hi, md, lo)
+@inline _fraction_iszero((hi, md, lo)) = iszero(hi) & iszero(md) & iszero(lo)
+
+@noinline function _mod_period_big(x::DoubleFloat{T}, period::Irrational, scale::Int, mode::RoundingMode) where {T<:IEEEFloat}
+    bits = max(256, exponent(HI(x)) + 320)
+    return setprecision(BigFloat, bits) do
+        DoubleFloat{T}(rem(BigFloat(x), scale * BigFloat(period) / 4, mode))
     end
-    himdlo = mul333(pi_1o2_t64, (hi, md, lo))
-    if signbit(himdlo[1])
-        himdlo = add333(pi_1o2_t64, himdlo)
-    end
-    if s
-        himdlo = sub333(pi_1o2_t64, himdlo)
-    end
-    return unsafe_double(T, himdlo[1], himdlo[2])
 end
 
-function modqrtrpi(x::DoubleFloat{T}) where {T<:IEEEFloat}
-    s = signbit(x)
-    c = s ? -1 : 1
-    y = c * x
-    x < pi1o4(DoubleFloat{T}) && return s ? pi1o4(DoubleFloat{T}) - y : y
-    x < pi1o2(DoubleFloat{T}) && return modqrtrpi(x - c*pi1o4(DoubleFloat{T}))
-    himdlo = mul323(inv_pi_1o4_t64, HILO(y))
-    hi, md, lo = three_sum([modf(x)[1] for x in himdlo]...)
-    if hi >= 1.0
-        hi = hi - 1.0
-        hi, md, lo = three_sum(hi, md, lo)
+# x mod period, in [0, period). `quarters` is the period in units of pi/4.
+# The period is the real number, not the pair nearest it, as in Base.
+@inline function _mod_period(x::Double64, period, quarters::Int, inv_period, period3)
+    isfinite(HI(x)) || return Double64(NaN)
+    negative = x < 0
+    y = abs(x)
+    (!negative & (y < period)) && return x
+    abs(HI(x)) >= _REDUCE_LIMIT && return _mod_period_big(x, pi, quarters, RoundDown)
+    f = _period_fraction(HILO(y), inv_period)
+    if negative
+        _fraction_iszero(f) && return zero(Double64)
+        f = _fraction_complement(f)
     end
-    himdlo = mul333(pi_1o4_t64, (hi, md, lo))
-    if signbit(himdlo[1])
-        himdlo = add333(pi_1o4_t64, himdlo)
+    r = mul333(period3, f)
+    if signbit(r[1])
+        r = add333(period3, r)
     end
-    if s
-        himdlo = sub333(pi_1o4_t64, himdlo)
+    z = unsafe_double(Float64, r[1], r[2])
+    # A tiny negative argument rounds onto the pair nearest the period.
+    return z < period ? z : prevfloat(period)
+end
+
+# Narrower pairs reduce in Double64. The rounded result can land on the
+# narrower pair nearest the period, which is then stepped below it.
+@inline function _mod_period_narrow(f::F, x::DoubleFloat{T}, period) where {F,T<:IEEEFloat}
+    z = DoubleFloat{T}(f(Double64(x)))
+    return z < period ? z : prevfloat(period)
+end
+
+for (name, period, quarters, inv3, period3) in (
+    (:(Base.mod2pi), :pi2o1, 8, :inv_pi_2o1_t64, :pi_2o1_t64),
+    (:mod1pi, :pi1o1, 4, :inv_pi_1o1_t64, :pi_1o1_t64),
+    (:modhalfpi, :pi1o2, 2, :inv_pi_1o2_t64, :pi_1o2_t64),
+    (:modqrtrpi, :pi1o4, 1, :inv_pi_1o4_t64, :pi_1o4_t64),
+)
+    @eval begin
+        $name(x::Double64) = _mod_period(x, $period(Double64), $quarters, $inv3, $period3)
+        $name(x::DoubleFloat{T}) where {T<:Union{Float32,Float16}} =
+            _mod_period_narrow($name, x, $period(DoubleFloat{T}))
     end
-    return unsafe_double(T, himdlo[1], himdlo[2])
 end
 
 function Base.rem2pi(x::DoubleFloat{T}) where {T<:IEEEFloat}
@@ -94,26 +86,27 @@ function Base.rem2pi(x::DoubleFloat{T}) where {T<:IEEEFloat}
     return HI(x) < 0 ? -m : m
 end
 
-# ========================================== ^^^^^ =========================================
-
 #=
-    rem2pi(x) =  x - 2π*round(x/(2π),r)
-    rem2pi(x, RoundDown) == mod2pi(x)
-    •    if r == RoundNearest, then the result is in the interval [-π, π]. This will
-        generally be the most accurate result.
-    •    if r == RoundToZero, then the result is in the interval [0, 2π] if x is positive,.
-        or [-2π, 0] otherwise.
-    •    if r == RoundDown, then the result is in the interval [0, 2π].
-    •    if r == RoundUp, then the result is in the interval [-2π, 0].
+    rem2pi(x, r) = x - 2π*round(x/(2π), r)
+    •    RoundNearest: the result is in [-π, π].
+    •    RoundToZero: in [0, 2π] for a positive x, [-2π, 0] otherwise.
+    •    RoundDown: in [0, 2π]; the same as mod2pi(x).
+    •    RoundUp: in [-2π, 0].
 =#
 
 function Base.rem2pi(x::DoubleFloat{Float64}, rounding::RoundingMode{:Nearest})
     abs(x) < onepi && return x
-    w1 = mul323(inv_pi_2o1_t64, HILO(x))
-    w2 = two_sum(w1[1] - round(w1[1]), w1[2], w1[3])
-    y = mul322(pi_2o1_t64, w2)
-    z = Double64(y...)
-    return z
+    isfinite(HI(x)) || return Double64(NaN)
+    abs(HI(x)) >= _REDUCE_LIMIT && return _mod_period_big(x, pi, 8, RoundNearest)
+    f = _period_fraction(HILO(abs(x)), inv_pi_2o1_t64)
+    # Past the half period the nearest multiple is the next one: f - 1.
+    past = f[1] > 0.5
+    if past
+        f = _fraction_complement(f)
+    end
+    r = mul333(pi_2o1_t64, f)
+    z = unsafe_double(Float64, two_hilo_sum(r[1], r[2])...)
+    return (x < 0) != past ? -z : z
 end
 
 Base.rem2pi(x::DoubleFloat{Float64}, rounding::RoundingMode{:Down}) = mod2pi(x)

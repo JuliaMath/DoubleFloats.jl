@@ -8,6 +8,7 @@ module GuardedKernelTests
 using DoubleFloats, Test
 using DoubleFloats: HI, LO, HILO
 const DF = DoubleFloats
+using ..ReferenceKernels
 
 const STATE = Ref(UInt64(0x9e3779b97f4a7c15))
 rnd() = (STATE[] = STATE[] * 0x5851f42d4c957f2d + 0x14057b7ef767814f; (STATE[] >> 11) * 0x1.0p-53)
@@ -73,12 +74,12 @@ end
 # kernel where its result is an ordinary number, the total form elsewhere.
 ordinary(z) = DF._ordinary(z[1])
 midrange(h::F) where {F} = (abs(h) >= DF._small(F)) & (abs(h) < DF._big(F))
-ref_add(x, w) = (z = DF.add_ddfp_dd(HILO(x), w); ordinary(z) ? z : DF.add_w(HILO(x)..., w, zero(w)))
-ref_sub(x, w) = (z = DF.sub_ddfp_dd(HILO(x), w); ordinary(z) ? z : DF.add_w(HILO(x)..., -w, zero(w)))
-ref_mul(x, w) = (z = DF.mul_ddfp_dd(HILO(x), w); ordinary(z) ? z : DF.mul_w(HILO(x)..., w, zero(w)))
-ref_div(x, w) = (z = DF.dvi_ddfp_dd(HILO(x), w); ordinary(z) & midrange(HI(x)) ? z : DF.div_w(HILO(x)..., w, zero(w)))
-ref_add(w::Base.IEEEFloat, x) = (z = DF.add_fpdd_dd(w, HILO(x)); ordinary(z) ? z : DF.add_w(w, zero(w), HILO(x)...))
-ref_sub(w::Base.IEEEFloat, x) = (z = DF.sub_fpdd_dd(w, HILO(x)); ordinary(z) ? z : DF.add_w(w, zero(w), -HI(x), -LO(x)))
+ref_add(x, w) = (z = ReferenceKernels.add_ddfp_dd(HILO(x), w); ordinary(z) ? z : DF.add_w(HILO(x)..., w, zero(w)))
+ref_sub(x, w) = (z = ReferenceKernels.sub_ddfp_dd(HILO(x), w); ordinary(z) ? z : DF.add_w(HILO(x)..., -w, zero(w)))
+ref_mul(x, w) = (z = ReferenceKernels.mul_ddfp_dd(HILO(x), w); ordinary(z) ? z : DF.mul_w(HILO(x)..., w, zero(w)))
+ref_div(x, w) = (z = ReferenceKernels.dvi_ddfp_dd(HILO(x), w); ordinary(z) & midrange(HI(x)) ? z : DF.div_w(HILO(x)..., w, zero(w)))
+ref_add(w::Base.IEEEFloat, x) = (z = ReferenceKernels.add_fpdd_dd(w, HILO(x)); ordinary(z) ? z : DF.add_w(w, zero(w), HILO(x)...))
+ref_sub(w::Base.IEEEFloat, x) = (z = ReferenceKernels.sub_fpdd_dd(w, HILO(x)); ordinary(z) ? z : DF.add_w(w, zero(w), -HI(x), -LO(x)))
 
 # The pair kernel of `hypot` without the far-magnitude exit.
 function ref_hypot(x::T, y::T) where {T}

@@ -38,6 +38,21 @@ tails are decoded by their integer significands before scaling.
   scales. This bounds the final quotient error by `2^12 u³`
   times the numerator scale. The first cancelling residual is
   evaluated against the original numerator's scale.
+- The two series are evaluated by Horner's rule with the precision
+  each coefficient needs. The term of index i is multiplied by
+  `x^(i-1)` in the sum, so its own relative error is scaled by that
+  power. For the logarithm, `x = t² < 0.03`: indices 12 to 15 use
+  one word, where a relative error of 4u on a part below
+  `x^11 / 23 < 2^-60` adds less than `2^-82`; indices 7 to 11 use
+  two words, where five steps of relative error below `2^-45` on a
+  part below `x^6 / 13 < 2^-34` add less than `2^-76`; indices 1
+  to 6 use three words. For the exponential, `x = r ln 2` with
+  `abs(x) < 0.022`: index 10 uses one word (below `2^-49` times
+  its coefficient `1/9!`, adding less than `2^-88`), indices 6 to 9
+  two words (a part below `x^5 / 5! < 2^-34`, adding less than
+  `2^-76`), and indices 1 to 5 three words. Both additions are
+  below the series tails the generator certifies and are inside
+  the budgets L and R below.
 - The log series evaluates `2t * sum((t²)^j / (2j + 1), j=0:14)`.
   The generator checks its relative tail on `abs(t) < 0.173`
   against `2^-77`. The quotient sensitivity and Horner geometric
@@ -93,3 +108,43 @@ A warmed preallocated CPU sweep took 3.2–3.4 μs per input and allocated
 zero bytes. The two-word comparison took about 90–93 ns per input
 and exceeded the error limit near the range cuts. This comparison
 measures the cost of the three-word route against a rejected baseline.
+
+## Change of 2026-12-09: tapered series
+
+The two series were evaluated with three words at every index. They
+are now tapered as the arithmetic bound describes. On the host, with
+Julia 1.12.7, the words of `x^y` are identical before and after on
+562,944 results in each underflow mode: 40,000 arguments in each of
+the seven input classes of `test/gpu32/power.jl`, the same bases
+negated with integer exponents, a grid of 27 special values with and
+without low words, and `test/gpu32/power_specials.toml`. The sweep of
+`test/gpu32/power.jl` at 100,000 samples per class passes its 241
+checks in each mode with the same largest errors, 0.120 to 0.125 unit.
+A warmed sweep takes 1.94 μs per input, from 3.17. The device run is
+the maintainer's and is not part of this record.
+
+## Measured and not adopted: a shorter product
+
+A three-word product that sums the five terms of order u² in one word,
+in place of ten three-word additions, satisfies the same `512u³` bound
+(its roundings come to at most 98u³ and its omitted terms to 33u³ of
+the operand scales) and takes the sweep to 0.55 μs per input. It
+passes the 241 checks in each mode with the same largest errors. It
+is not bit-identical: on the 562,944 results above, 30 differ with
+gradual underflow, 3 of them among the 280,000 with random positive
+bases, each in the last place of the low word, and 27 among the
+special values, where a low word of order `2^-75` of the result
+changes. A step that changes device words is a change of results, not
+a refactoring, so it waits for a decision and for a device run. The
+kernel is:
+
+    p, e = two_prod_(a[1], b[1])
+    q1, f1 = two_prod_(a[1], b[2])
+    q2, f2 = two_prod_(a[2], b[1])
+    t = fma(a[1], b[3], fma(a[2], b[2], fma(a[3], b[1], f1 + f2)))
+    s, g = two_sum_(q1, q2)
+    m, v = two_sum_(e, s)
+    h, w = two_sum_(p, m)
+    w, z = two_sum_(w, (g + v) + t)
+    h, w = two_sum_(h, w)
+    return h, w, z
