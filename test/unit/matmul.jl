@@ -97,6 +97,22 @@ end
     end
 end
 
+@testset "narrow product with an adjoint or a transpose" begin
+    rng = MersenneTwister(335)
+    words(X) = [HILO(x) for x in X]
+    for T in (Double16, Double32), n in (3, 24)
+        A = rand(rng, T, n, n) .- T(0.5)
+        B = rand(rng, T, n, n) .- T(0.5)
+        for (X, Y) in ((A', B), (A, B'), (A', B'), (transpose(A), B), (A, transpose(B)), (transpose(A), B'))
+            @test X * Y isa Matrix{T}
+            # Below the size the wider product admits, the generic loop
+            # runs as before, in the order LinearAlgebra gives it.
+            expected = n == 24 ? Matrix(X) * Matrix(Y) : invoke(*, Tuple{AbstractMatrix,AbstractMatrix}, X, Y)
+            @test words(X * Y) == words(expected)
+        end
+    end
+end
+
 @testset "packed product with non-finite entries" begin
     g = SplitMix64(31)
     entry() = Double64(2 * unitfloat!(g) - 1)

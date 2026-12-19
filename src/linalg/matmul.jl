@@ -291,7 +291,15 @@ end
 @inline _matvec_operand(x::Double32) = abs(HI(x)) <= 0x1p30 && _packed_operand(x)
 @inline _matvec_operand(x::Double64) = _packed_operand(x)
 
-function Base.:*(A::Matrix{T}, B::Matrix{T}) where {T<:_NarrowPair}
+# A matrix, or the adjoint or transpose of one: `A' * B` takes the wider
+# product as `A * B` does.
+const _NarrowOperand{T} = Union{
+    Matrix{T},
+    LinearAlgebra.Adjoint{T,Matrix{T}},
+    LinearAlgebra.Transpose{T,Matrix{T}},
+}
+
+function Base.:*(A::_NarrowOperand{T}, B::_NarrowOperand{T}) where {T<:_NarrowPair}
     m, k = size(A)
     kb, n = size(B)
     if k == kb && m >= 4 && n >= 4 && 4 <= k <= 256 && m * n * k >= 4096 &&
