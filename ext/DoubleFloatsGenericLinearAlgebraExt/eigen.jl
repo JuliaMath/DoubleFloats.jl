@@ -35,18 +35,27 @@ function _realeigen(E::LinearAlgebra.Eigen{Complex{DoubleFloat{T}}}) where {T<:I
     return LinearAlgebra.Eigen(real.(E.values), real.(E.vectors))
 end
 
+# An Eigen that is real already, or complex from complex input, is returned
+# as it is.
+_realeigen(E::LinearAlgebra.Eigen) = E
+
+# The part the real and the complex method share: the hermitian shortcut,
+# then the general route.
+function _eigen_dense(A::StridedMatrix, permute::Bool, scale::Bool, sortby)
+    LinearAlgebra.checksquare(A)
+    if ishermitian(A)
+        return GenericSchur.geigen!(Hermitian(Matrix(A)), LinearAlgebra.QRIteration(); sortby = sortby)
+    end
+    return LinearAlgebra.eigen!(Matrix(A); permute = permute, scale = scale, sortby = sortby)
+end
+
 function LinearAlgebra.eigen(
     A::StridedMatrix{DoubleFloat{T}};
     permute::Bool = true,
     scale::Bool = true,
     sortby = LinearAlgebra.eigsortby,
 ) where {T<:IEEEFloat}
-    LinearAlgebra.checksquare(A)
-    if ishermitian(A)
-        return GenericSchur.geigen!(Hermitian(Matrix(A)), LinearAlgebra.QRIteration(); sortby = sortby)
-    end
-    E = LinearAlgebra.eigen!(Matrix(A); permute = permute, scale = scale, sortby = sortby)
-    return _realeigen(E)
+    return _realeigen(_eigen_dense(A, permute, scale, sortby))
 end
 
 function LinearAlgebra.eigen(
@@ -55,11 +64,7 @@ function LinearAlgebra.eigen(
     scale::Bool = true,
     sortby = LinearAlgebra.eigsortby,
 ) where {T<:IEEEFloat}
-    LinearAlgebra.checksquare(A)
-    if ishermitian(A)
-        return GenericSchur.geigen!(Hermitian(Matrix(A)), LinearAlgebra.QRIteration(); sortby = sortby)
-    end
-    return LinearAlgebra.eigen!(Matrix(A); permute = permute, scale = scale, sortby = sortby)
+    return _eigen_dense(A, permute, scale, sortby)
 end
 
 # GenericSchur takes strided storage. StaticArrays owns eigen for its wrappers.
@@ -71,17 +76,21 @@ function LinearAlgebra.eigen(
     return GenericSchur.geigen!(copy(A), alg; sortby = sortby)
 end
 
+function _eigvals_dense(A::StridedMatrix, permute::Bool, scale::Bool, sortby)
+    LinearAlgebra.checksquare(A)
+    if ishermitian(A)
+        return GenericSchur.geigvals!(Hermitian(Matrix(A)), LinearAlgebra.QRIteration(); sortby = sortby)
+    end
+    return LinearAlgebra.eigvals!(Matrix(A); permute = permute, scale = scale, sortby = sortby)
+end
+
 function LinearAlgebra.eigvals(
     A::StridedMatrix{DoubleFloat{T}};
     permute::Bool = true,
     scale::Bool = true,
     sortby = LinearAlgebra.eigsortby,
 ) where {T<:IEEEFloat}
-    LinearAlgebra.checksquare(A)
-    if ishermitian(A)
-        return GenericSchur.geigvals!(Hermitian(Matrix(A)), LinearAlgebra.QRIteration(); sortby = sortby)
-    end
-    vals = LinearAlgebra.eigvals!(Matrix(A); permute = permute, scale = scale, sortby = sortby)
+    vals = _eigvals_dense(A, permute, scale, sortby)
     return all(v -> iszero(imag(v)), vals) ? real.(vals) : vals
 end
 
@@ -91,11 +100,7 @@ function LinearAlgebra.eigvals(
     scale::Bool = true,
     sortby = LinearAlgebra.eigsortby,
 ) where {T<:IEEEFloat}
-    LinearAlgebra.checksquare(A)
-    if ishermitian(A)
-        return GenericSchur.geigvals!(Hermitian(Matrix(A)), LinearAlgebra.QRIteration(); sortby = sortby)
-    end
-    return LinearAlgebra.eigvals!(Matrix(A); permute = permute, scale = scale, sortby = sortby)
+    return _eigvals_dense(A, permute, scale, sortby)
 end
 
 # Double16's precision is too coarse for QR iteration to converge at its
