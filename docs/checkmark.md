@@ -15,9 +15,7 @@ that plan are in force. Nothing has been pushed.
 `reassess-2.1.0` is `reassess-2.0.1` plus its own commits. A fix made
 on `reassess-2.0.1` is brought over by rebasing `reassess-2.1.0` on it;
 that was done twice on 2026-12-19, so the commit names here are those
-after the rebase. `backup-2.1.0-prerebase` and `backup-2.1.0-prerebase2`
-hold the heads before each rebase and can be deleted. `docs-5.4` is
-merged into `reassess-2.0.1`.
+after the rebase.
 
 ## Done and committed
 
