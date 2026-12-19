@@ -47,6 +47,13 @@ that returns something different from 2.0.1.
   for `^` a vector and a scalar exponent. Other shapes were accepted and
   then failed inside `simdmap!`; they are a `MethodError` at the call.
 
+### Deprecated
+
+- `x + (hi, lo)`, `-`, `*`, `/` with the words of one operand as a tuple.
+  Construct the pair: `x + DoubleFloat{T}(hi, lo)`.
+- `v + s` and `v - s` for a `Vector` or `Matrix` of `DoubleFloat{T}` and
+  a scalar `s::T`. Broadcast: `v .+ s`.
+
 ### Changed messages
 
 - `GPUDouble32` with a `Float64` operand throws an `ArgumentError` that
