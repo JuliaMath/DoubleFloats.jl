@@ -136,9 +136,6 @@ true
 """
 const ComplexDF16 = Complex{DoubleFloat{Float16}}
 
-
-Complex{DoubleFloat{F}}(x::T) where {F<:IEEEFloat,T<:Real} = Complex{DoubleFloat{F}}(x, zero(T))
-
 """
     HI(x)
 
