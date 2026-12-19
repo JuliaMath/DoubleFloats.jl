@@ -13,7 +13,7 @@ For real DoubleFloats, `randn(T)` draws a [standard normal sample](glossary.md#g
 `randn(Double16)` evaluates the polar transform in `Double32` so small
 sampled radii stay in range, then rounds the result to `Double16`.
 `randpm(T)` applies a random sign to a uniform sample. For complex
-values, `randpm` applies signs to the two components independently.
+values, `randpm` applies signs to the two words independently.
 
 ```@example random_samples
 using DoubleFloats, Random

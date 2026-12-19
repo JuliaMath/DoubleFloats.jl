@@ -1,7 +1,7 @@
 # Computing on devices
 
 `Double32` and `GPUDouble32` both store two `Float32` words in eight bytes.
-Use `GPUDouble32` for the device operations listed under [Support](#Support)
+Use the [carrier](glossary.md#glossary-carrier) `GPUDouble32` for the device operations listed under [Support](#Support)
 when one `Float32` word is insufficient. Its methods use `Float32`
 arithmetic and fixed-width integers, and also run on the CPU for
 comparison with `HILO`.
@@ -123,7 +123,7 @@ true
 ## Support
 
 For operations with several routes, the table shows the weakest
-guarantee tier and the largest bound in the shared metric.
+guarantee [tier](glossary.md#glossary-tier) and the largest bound in the shared metric.
 Use `DoubleFloats.guarantee(f, GPUDouble32)` to see measured ranges and
 preconditions.
 

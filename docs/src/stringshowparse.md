@@ -6,7 +6,7 @@ Compact display shows up to six significant digits of the value. Use
 `print(x)` or `string(x)` for the full round-trip decimal.
 `repr(x)` wraps those digits in the appropriate string macro, such as
 `df64"…"`. Use `stringtyped(x)` or `showtyped(x)` to inspect the type
-and both components.
+and both words.
 
 ```@example display_value
 using DoubleFloats
@@ -18,7 +18,7 @@ showtyped(x)
 
 These helpers also accept complex values. To retrieve the stored words,
 use `HILO(x)` on a real value or apply it separately to the real and
-imaginary parts of a complex value. [High and low components](glossary.md#glossary-components)
+imaginary parts of a complex value. [High and low words](glossary.md#glossary-components)
 
 ## Read numeric text
 
@@ -45,10 +45,10 @@ nothing
 ```
 
 Decimal output reads back to the same normalized value, including the
-sign of zero. A low component far below the high component can require
-many digits. Decimal output canonicalizes a negative-zero low component
+sign of zero. A low word far below the high word can require
+many digits. Decimal output canonicalizes a negative-zero low word
 and a NaN payload. Save the underlying words when those stored bits
-matter. See [Construct values](construction.md#Working-with-two-components).
+matter. See [Construct values](construction.md#Working-with-two-words).
 
 `Printf` formats the exact value of the pair, so `@sprintf("%.30f", x)`
-uses both components.
+uses both words.

@@ -25,10 +25,10 @@ queries to check the scope of a function's accuracy guarantee.
 
 ## Elementwise operations on vectors
 
-Broadcasting applies the scalar function to each element. Use
+[Broadcasting](glossary.md#glossary-broadcast) applies the scalar function to each element. Use
 `y = sin.(x)` to allocate a result or `y .= sin.(x)` to reuse an array.
 For vector batches, `DoubleFloats.simdmap!` returns the supplied
-destination and can use specialized kernels. `DoubleFloats.simdmap`
+[destination](glossary.md#glossary-destination) and can use specialized kernels. `DoubleFloats.simdmap`
 allocates its destination. For a unary batch, use
 `DoubleFloats.route(f, x)` to inspect kernel eligibility. [API reference](api.md)
 
@@ -82,7 +82,7 @@ custom storage where overlap is uncertain. [Aliasing and snapshots](glossary.md#
 
 By default, the operation runs serially. If a scalar call or assignment
 throws, earlier elements have been written and later elements keep
-their original values. Dense, disjoint `Double64`, `ComplexDF64`, and
+their original values. [Dense, disjoint](glossary.md#glossary-dense-storage) `Double64`, `ComplexDF64`, and
 `Double32` vectors can use SIMD for supported inputs. For example, the
 `Double32` angles below qualify for a native `tan` kernel.
 

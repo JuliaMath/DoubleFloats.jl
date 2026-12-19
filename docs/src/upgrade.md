@@ -60,7 +60,7 @@ julia> Rational(Double64(2^62 + 1)) == 2^62 + 1
 true
 ```
 
-Constructors normalize the pair. A constructor with a nonfinite head
+Constructors normalize the pair. A constructor with a nonfinite high word
 canonicalizes the low word to zero.
 
 ## Request integer rounding explicitly

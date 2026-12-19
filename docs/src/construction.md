@@ -3,7 +3,7 @@
 ## Decimals, integers, and fractions
 
 Use a string literal for a decimal constant, a constructor for text
-read at runtime, or a rational for an exact fraction. Each is rounded
+read at runtime, or a [rational](glossary.md#glossary-rational) for an exact fraction. Each is rounded
 directly to the chosen pair type. [Construction and parsing](glossary.md#glossary-construction)
 
 ```@example construct
@@ -24,7 +24,7 @@ before calling `Double64(0.2)`. Use this constructor to widen existing
 `Float64` data. To read a decimal constant at a smaller precision, use
 `df32"…"` or `df16"…"`. [Widening and narrowing](glossary.md#glossary-widening)
 
-The integer constructor computes the low component from the original
+The integer constructor computes the low word from the original
 integer. It preserves integers the pair can represent exactly, including
 `Double64(2^62 + 1)`. Use `Integer(x)` to convert an integer-valued pair
 back to `Int` or `BigInt`. A fractional or nonfinite pair raises
@@ -34,11 +34,11 @@ Construct a complex value from two values of the same precision, as in
 `ComplexDF64(df64"0.2", df64"0.3")`. To round Julia's `pi` directly to
 `Double64`, use `Double64(pi)`.
 
-## Working with two components
+## Working with two words
 
 Use `DoubleFloat(hi, lo)` to normalize the sum of two floats of the same
 type, or call the corresponding constructor such as `Double64(hi, lo)`.
-Finite, normalized inputs keep both words. A nonfinite head or sum is
+Finite, normalized inputs keep both words. A nonfinite high word or sum is
 stored with a zero low word. Use `HILO(x)` to retrieve the stored pair.
 [Normalized pairs](glossary.md#glossary-normalized-pair)
 
@@ -60,4 +60,4 @@ value once at the requested precision.
 
 See [Display and parse values](stringshowparse.md) to work with decimal
 text, and [Representation and precision](characteristics.md) for the
-meaning of the two components.
+meaning of the two words.
