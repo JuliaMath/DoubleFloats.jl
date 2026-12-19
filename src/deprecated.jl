@@ -1,12 +1,56 @@
 # Compatibility aliases for the 2.x series.
 Base.@deprecate normalize(x::DoubleFloat{T}, y::DoubleFloat{T}) where {T<:IEEEFloat} _unit_pair(x, y) false
 Base.@deprecate nan(T::Type{<:DoubleFloat}) T(NaN)
+"""
+    nan(T)
+
+Return `T(NaN)`. Deprecated: write `T(NaN)`.
+"""
+nan
 Base.@deprecate inf(T::Type{<:DoubleFloat}) T(Inf)
+"""
+    inf(T)
+
+Return `T(Inf)`. Deprecated: write `T(Inf)`.
+"""
+inf
 Base.@deprecate posinf(T::Type{<:DoubleFloat}) T(Inf)
+"""
+    posinf(T)
+
+Return `T(Inf)`. Deprecated: write `T(Inf)`.
+"""
+posinf
 Base.@deprecate neginf(T::Type{<:DoubleFloat}) T(-Inf)
+"""
+    neginf(T)
+
+Return `T(-Inf)`. Deprecated: write `T(-Inf)`.
+"""
+neginf
 Base.@deprecate isposinf(x::DoubleFloat) (isinf(x) && !signbit(x))
+"""
+    isposinf(x)
+
+Return whether `x` is positive infinity. Deprecated: write
+`isinf(x) && !signbit(x)`.
+"""
+isposinf
 Base.@deprecate isneginf(x::DoubleFloat) (isinf(x) && signbit(x))
+"""
+    isneginf(x)
+
+Return whether `x` is negative infinity. Deprecated: write
+`isinf(x) && signbit(x)`.
+"""
+isneginf
 Base.@deprecate showall(x::Union{DoubleFloat,Complex{<:DoubleFloat}}) print(x)
+"""
+    showall(x)
+
+Print `x`. Deprecated: write `print(x)`.
+"""
+showall
 
 # Arithmetic with the two words given as a tuple. The tuple was taken as
 # stored, without normalization, and the deprecated methods still do so.
@@ -27,7 +71,7 @@ end
 # An array of pairs with a scalar word, without a dot.
 for op in (:+, :-), A in (:Vector, :Matrix)
     message = "`a $op x` for an array of DoubleFloats and a scalar is deprecated. Broadcast: `a .$op x`."
-    @eval function Base.$op(a::$A{DoubleFloat{T}}, x::T) where {T}
+    @eval function Base.$op(a::$A{DoubleFloat{T}}, x::T) where {T<:IEEEFloat}
         Base.depwarn($message, $(QuoteNode(op)))
         return broadcast($op, a, x)
     end
