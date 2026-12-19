@@ -59,6 +59,7 @@ plain run shows the new warnings only from `test/unit/deprecated.jl`.
 | 8.5 deprecations | `5b843c62` | Tuple-word arithmetic; array with undotted scalar |
 | matrix square check | `3253a499` | `sqrt`, `log` throw `DimensionMismatch`; in `NEWS.md`, tested |
 | 7.6 | `a9b32c15` | Script and report. Not adopted: `@simd` form 2 of 104 slower, hybrid 0 slower but 7 of 26 faster. Item 2.21 dropped. The machine was not idle; rerun before relying on a ratio near 1.05. The benchmarks are not in `benchmark/benchmarks.jl` |
+| reports | this commit | `docs/reports/accuracy_report.md` regenerated at `3253a499`; it predated the `Double32` ranges |
 
 ## Not started
 
@@ -94,7 +95,9 @@ plain run shows the new warnings only from `test/unit/deprecated.jl`.
    `Complex{Double16}` measure 2.546 and 3.497 unit against a declared
    2.225 (`docs/reports/routes.md`). `Double32` powers with a
    `Double32` exponent measure 6.2 unit on 200,000 arguments, before
-   and after this work.
+   and after this work. `ellipk` for `Double32`
+   measures 3.0 unit on 100,000 arguments of `(0, 1)`, before and after
+   this work; the 250 samples of the accuracy report show 1.17.
 
 ## Deviations from the plan already made
 

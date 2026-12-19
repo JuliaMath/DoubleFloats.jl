@@ -179,14 +179,6 @@ and broadcasting.
 and `div2`. Write the conversion and broadcast directly in new code.
 The macros and the old special-value helpers are deprecated in 2.0.
 
-**In 2.1**, two undocumented forms of arithmetic are deprecated. Each
-still returns what it did and warns under `--depwarn=yes`.
-
-| Deprecated | Write |
-|:--|:--|
-| `x + (hi, lo)`, and `-`, `*`, `/`, with the words of the other operand as a tuple, in either order | `x + DoubleFloat{T}(hi, lo)` |
-| `v + s` and `v - s` for a `Vector` or `Matrix` of `DoubleFloat{T}` and a scalar `s::T` | `v .+ s`, `v .- s` |
-
 ```jldoctest
 julia> using DoubleFloats
 
@@ -199,6 +191,14 @@ true
 julia> HILO(Double64(-Inf))
 (-Inf, 0.0)
 ```
+
+**In 2.1**, two undocumented forms of arithmetic are deprecated. Each
+still returns what it did and warns under `--depwarn=yes`.
+
+| Deprecated | Write |
+|:--|:--|
+| `x + (hi, lo)`, and `-`, `*`, `/`, with the words of the other operand as a tuple, in either order | `x + DoubleFloat{T}(hi, lo)` |
+| `v + s` and `v - s` for a `Vector` or `Matrix` of `DoubleFloat{T}` and a scalar `s::T` | `v .+ s`, `v .- s` |
 
 For the former `normalize(x, y)` helper, use `hypot(x, y)` and divide
 both arguments by the result. Choose how to handle a zero hypotenuse in

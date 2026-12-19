@@ -1012,16 +1012,14 @@ the widened route, so corpus subjects `coth/Double64`, `coth/Double32`,
 
 All `doc` commits. None changes code except 5.3.
 
-**Status, 2026-12-09:** 5.1 and 5.2 are done in the working tree, ahead
-of the order above and not yet committed, together with the three
-`CONTRIBUTING.md` corrections of step 0.1 (the `doc` commit kind of 0.1
-is not yet added). Still open from 5.2: the `test/quality.jl` check that
-`CITATION.cff` and `Project.toml` agree on the version. Changes beyond
-the text of 5.1 and 5.2: `docs/reports/accuracies.jl` now stamps the
-report with the date and the last commit that touched `src/` or `ext/`,
-and the report was regenerated on Julia 1.12.7. `special.md` states the
-present widening of `agm`, `agm1`, and `ellipk`, so 1C.2 must change it
-again.
+**Status, 2026-12-19:** 5.1, 5.2, and 5.3 are committed on
+`reassess-2.0.1`, with `NEWS.md`, the `doc` commit kind of step 0.1, and
+the `test/quality.jl` check that `CITATION.cff` and `Project.toml` agree
+on the version. `docs/reports/accuracies.jl` stamps the report with the
+date and the last commit that touched `src/` or `ext/`. `special.md`
+states that `agm`, `agm1`, and `ellipk` return the type of their
+argument, as 1C.2 made them. Still open: 5.4. The state of every phase
+is in `docs/checkmark.md`.
 
 **5.1 Facts.** (1) The CUDA override list in `docs/src/device.md:16-17`,
 `test/gpu32/README.md:25`, and `LowLevelChanges.md:33-35`: generate the
