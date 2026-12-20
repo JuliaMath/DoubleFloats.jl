@@ -135,7 +135,7 @@ $grids
 """
 end
 
-function exponential_rounding_section(D, random_exp, random_exp2)
+function exponential_rounding_section(D)
     # A low component can be one subnormal step away from an exact
     # integer input. Keep that perturbation in the reference evaluation.
     boundaries = setprecision(BigFloat, 1536) do
@@ -163,8 +163,6 @@ or overflow disagreement compares the outcome with [round-to-nearest](../src/glo
 thresholds for the underlying format. Targeted probes use 1536-bit
 references to resolve low components as small as the underlying
 subnormal spacing.
-
-$(exponential_accuracy_table("Random samples from the main table", (random_exp, random_exp2)))
 
 $(exponential_accuracy_table("Targeted midpoint, zero, and overflow probes", boundaries))
 """
@@ -249,7 +247,7 @@ function scalar_rows(T)
             domain = "1 - 2⁻²⁰⁻⁵⁰",
         ),
     ]
-    return explog, trig, arctrig, hyp, special, exponential_rounding_section(T, exp_results, exp2_results)
+    return explog, trig, arctrig, hyp, special, exponential_rounding_section(T)
 end
 
 # ---------------------------------------------------- matrix functions --

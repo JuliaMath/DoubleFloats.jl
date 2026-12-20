@@ -46,21 +46,6 @@ thresholds for the underlying format. Targeted probes use 1536-bit
 references to resolve low components as small as the underlying
 subnormal spacing.
 
-#### Random samples from the main table
-
-| Function | Inputs | Subnormal | Grid-limited normal | Zero | Infinite | NaN | Outcome disagreements |
-|:---|---:|---:|---:|---:|---:|---:|---:|
-| `exp` | 10000 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `exp2` | 10000 | 0 | 0 | 0 | 0 | 0 | 0 |
-
-| Function | Reference range | Nearest lattice agreements | Worst lattice steps | Worst absolute error |
-|:---|:---|---:|---:|---:|
-| `exp` | Subnormal range | — | — | — |
-| `exp` | Quantization-limited normal range | — | — | — |
-| `exp2` | Subnormal range | — | — | — |
-| `exp2` | Quantization-limited normal range | — | — | — |
-
-
 #### Targeted midpoint, zero, and overflow probes
 
 | Function | Inputs | Subnormal | Grid-limited normal | Zero | Infinite | NaN | Outcome disagreements |
@@ -184,21 +169,6 @@ or overflow disagreement compares the outcome with [round-to-nearest](../src/glo
 thresholds for the underlying format. Targeted probes use 1536-bit
 references to resolve low components as small as the underlying
 subnormal spacing.
-
-#### Random samples from the main table
-
-| Function | Inputs | Subnormal | Grid-limited normal | Zero | Infinite | NaN | Outcome disagreements |
-|:---|---:|---:|---:|---:|---:|---:|---:|
-| `exp` | 10000 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `exp2` | 10000 | 0 | 0 | 0 | 0 | 0 | 0 |
-
-| Function | Reference range | Nearest lattice agreements | Worst lattice steps | Worst absolute error |
-|:---|:---|---:|---:|---:|
-| `exp` | Subnormal range | — | — | — |
-| `exp` | Quantization-limited normal range | — | — | — |
-| `exp2` | Subnormal range | — | — | — |
-| `exp2` | Quantization-limited normal range | — | — | — |
-
 
 #### Targeted midpoint, zero, and overflow probes
 
