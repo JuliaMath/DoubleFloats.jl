@@ -4,8 +4,8 @@ The changes from 1.12 to 2.0.0 are under [2.0.0](#200).
 
 ## 2.1.0
 
-These follow 2.0.1. Each entry under "Results that change" is a call
-that returns something different from 2.0.1.
+These follow 2.0.0. Each entry under "Results that change" is a call
+that returns something different from 2.0.0.
 
 ### Results that change
 
