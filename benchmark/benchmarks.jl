@@ -160,7 +160,9 @@ for T in (Double64, Double32)
     text["parse"] = @benchmarkable foreach(s -> parse($T, s), $strings)
     # Summed as Float64: a pair accumulator would time the conversion of
     # each Float64 back to the pair as well.
-    text["Float64"] = @benchmarkable sumover(Float64, $xs; init = 0.0)
+    if T === Double64
+        text["Float64"] = @benchmarkable sumover(Float64, $xs; init = 0.0)
+    end
     text["BigFloat"] = @benchmarkable foreach(BigFloat, $short)
 
     matrices = group["matrix"] = BenchmarkGroup()
