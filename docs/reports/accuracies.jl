@@ -23,7 +23,7 @@ end
 setprecision(BigFloat, 512)
 Random.seed!(20260718)
 
-const NSAMPLES = 250
+const NSAMPLES = 10_000
 
 # Relative error of a DoubleFloat result against the BigFloat truth, in ulps.
 function ulps(got, want::BigFloat, ulp::BigFloat)
@@ -135,7 +135,7 @@ $grids
 """
 end
 
-function exponential_rounding_section(D, random_exp, random_exp2)
+function exponential_rounding_section(D)
     # A low component can be one subnormal step away from an exact
     # integer input. Keep that perturbation in the reference evaluation.
     boundaries = setprecision(BigFloat, 1536) do
@@ -164,8 +164,6 @@ thresholds for the underlying format. Targeted probes use 1536-bit
 references to resolve low components as small as the underlying
 subnormal spacing.
 
-$(exponential_accuracy_table("Random samples from the main table", (random_exp, random_exp2)))
-
 $(exponential_accuracy_table("Targeted midpoint, zero, and overflow probes", boundaries))
 """
 end
@@ -185,11 +183,15 @@ function scalar_rows(T)
     dom2() = T((2rand() - 1) * 2)
     dom9() = T((2rand() - 1) * 9)
 
-    exp_results = exponential_results(exp, [wide() for _ in 1:NSAMPLES], T)
+    # Double32 results below exp(-70) enter the grid-limited range, where
+    # relative working-precision errors are not comparable to ordinary ones.
+    exp_sample() = T === Double32 ? T(-70 + 150rand()) : wide()
+    exp_domain = T === Double32 ? "(-70, 80) ordinary range" : "(-100, 100) ordinary range"
+    exp_results = exponential_results(exp, [exp_sample() for _ in 1:NSAMPLES], T)
     expm1_row = accrow("expm1", expm1, sym, ulp; domain = "(-1, 1)")
     exp2_results = exponential_results(exp2, [wide() for _ in 1:NSAMPLES], T)
     explog = [
-        accuracy_row("exp", "(-100, 100) ordinary range", exp_results.ordinary),
+        accuracy_row("exp", exp_domain, exp_results.ordinary),
         expm1_row,
         accuracy_row("exp2", "(-100, 100) ordinary range", exp2_results.ordinary),
         accrow("log", log, positive, ulp; domain = "(0, 100)"),
@@ -245,7 +247,7 @@ function scalar_rows(T)
             domain = "1 - 2⁻²⁰⁻⁵⁰",
         ),
     ]
-    return explog, trig, arctrig, hyp, special, exponential_rounding_section(T, exp_results, exp2_results)
+    return explog, trig, arctrig, hyp, special, exponential_rounding_section(T)
 end
 
 # ---------------------------------------------------- matrix functions --
@@ -313,13 +315,25 @@ function batch32_accuracy()
         errs = [ulps(got, f(BigFloat(t)), unit) for (got, t) in zip(y, x)]
         accuracy_row(string(f), "($a, $b)", errs)
     end
-    return join(rows, "\n")
+    return scalar_table(rows)
 end
 
 # -------------------------------------------------------------- assemble --
 
 vinfo = string(VERSION)
 hdr = "| function | domain | samples | median (units) | worst (units) |\n|:---------|:-------|--------:|--------------:|-------------:|"
+function sample_table(header, rows)
+    counts = [strip(split(row, '|')[4]) for row in rows]
+    if all(==(first(counts)), counts) && all(isdigit, first(counts))
+        count = first(counts)
+        without_count(line) = join(deleteat!(split(line, '|'), 4), '|')
+        note = count == string(NSAMPLES) ? "" : "Each row uses $count samples.\n\n"
+        return note * join(without_count.(split(header, '\n')), "\n") * "\n" *
+               join(without_count.(rows), "\n")
+    end
+    return header * "\n" * join(rows, "\n")
+end
+scalar_table(rows) = sample_table(hdr, rows)
 mhdr = "| identity | size | samples | median (units) | worst (units) |\n|:---------|:-----|--------:|--------------:|-------------:|"
 explog64, trig64, arctrig64, hyp64, special64, rounding64 = scalar_rows(Double64)
 matrix64 = matrix_rows(Double64)
@@ -338,25 +352,21 @@ maximum over the listed samples.
 
 ### Exponentials and Logarithms
 
-$hdr
-$(join(explog, "\n"))
+$(scalar_table(explog))
 
 $rounding
 
 ### Trigonometric Functions
 
-$hdr
-$(join(trig, "\n"))
+$(scalar_table(trig))
 
 ### Inverse Trigonometric Functions
 
-$hdr
-$(join(arctrig, "\n"))
+$(scalar_table(arctrig))
 
 ### Hyperbolic and Inverse Hyperbolic Functions
 
-$hdr
-$(join(hyp, "\n"))
+$(scalar_table(hyp))
 
 ### Special Functions
 
@@ -364,8 +374,7 @@ $(join(hyp, "\n"))
 are computed via [`Float128`](../src/glossary.md#glossary-float128) before conversion
 back to the tested type. The errors below include both steps.
 
-$hdr
-$(join(special, "\n"))
+$(scalar_table(special))
 
 ### Matrix Functions (identity residuals)
 
@@ -376,8 +385,7 @@ magnitude, divided by dimension and working epsilon. The logarithm
 and square root rows also divide by the largest input entry magnitude.
 An unavailable row indicates an error during that measurement.
 
-$mhdr
-$(join(matrix, "\n"))
+$(sample_table(mhdr, matrix))
 """
 end
 
@@ -412,6 +420,7 @@ from the source at commit `$srccommit`.*
 
 This report samples a representative subset; **it does not cover all
 available functions**.
+Each scalar accuracy row uses $NSAMPLES samples unless a different count is shown.
 
 $double64_section
 
@@ -425,7 +434,6 @@ of each input in the 512-bit reference. The
 [Technical Guide](../src/technicalguide.md#faster-double32-elementary-kernels)
 describes the scalar and batch ranges.
 
-$hdr
 $(batch32_accuracy())
 """
 
